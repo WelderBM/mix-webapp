@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useProductStore } from "@/store/productStore";
+import { useRibbonProducts } from "@/hooks/useCatalogQueries";
 import { useSettingsStore } from "@/store/settingsStore";
 import { StoreHeader } from "@/components/layout/StoreHeader";
 import { ProductCard } from "@/components/features/ProductCard";
@@ -36,7 +36,8 @@ const ROLLS_PAGE = 12;
 const METER_PAGE = 20;
 
 function FitasContent() {
-  const { allProducts, fetchProducts } = useProductStore();
+  // Só as fitas, não o catálogo inteiro (#399).
+  const { products: allProducts, loading: ribbonsLoading } = useRibbonProducts();
   const { addItem } = useCartStore();
   const { settings, fetchSettings } = useSettingsStore();
   const searchParams = useSearchParams();
@@ -58,9 +59,8 @@ function FitasContent() {
   const hasAutoScrolledRef = useRef(false);
 
   useEffect(() => {
-    fetchProducts();
     fetchSettings();
-  }, [fetchProducts, fetchSettings]);
+  }, [fetchSettings]);
 
   useEffect(() => {
     const tabParam = searchParams.get("aba");
@@ -136,6 +136,22 @@ function FitasContent() {
     () => ribbonProducts.filter((p) => p.ribbonInventory?.status === "ABERTO"),
     [ribbonProducts]
   );
+
+  // Sem rolo fechado em estoque, a aba "Rolos" abriria vazia: começa em
+  // "Por Metro" (#307). Só na primeira carga e só sem `?aba=` no link.
+  const autoTabRef = useRef(false);
+  useEffect(() => {
+    if (autoTabRef.current || ribbonsLoading) return;
+    autoTabRef.current = true;
+    if (searchParams.get("aba")) return;
+    const closedInStock = closedRolls.some((p) => p.inStock !== false);
+    // Só troca se a cliente ainda está na aba de entrada: se ela já tocou em
+    // outra enquanto carregava, fica onde escolheu (revisão do #434).
+    if (!closedInStock && openRibbons.length > 0) {
+      setActiveTab((t) => (t === "rolls" ? "meter" : t));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ribbonsLoading, closedRolls, openRibbons]);
 
   // Filtro + página (#345). A fita do link da vitrine vem primeiro, para
   // estar na primeira página e o scroll até ela funcionar.
@@ -223,7 +239,7 @@ function FitasContent() {
       className="min-h-screen bg-slate-50 pb-32 lg:pb-20 transition-colors"
       style={themeStyles}
     >
-      <StoreHeader />
+      <StoreHeader compact />
 
       {/* Container Principal */}
       <div className="max-w-6xl mx-auto px-0 sm:px-4 -mt-4 relative z-10">

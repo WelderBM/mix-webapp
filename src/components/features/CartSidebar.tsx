@@ -37,6 +37,7 @@ import { DeliveryMethod, PaymentMethod, PaymentTiming } from "@/types";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { rememberOrder } from "@/lib/orderTracking";
+import { useSettingsStore } from "@/store/settingsStore";
 import { waPhone } from "@/lib/orderMessage";
 import { maskPhone } from "@/lib/phoneMask";
 import { getProductImage } from "@/lib/image-utils";
@@ -77,7 +78,7 @@ export function CartIcon() {
     >
       <ShoppingCart className="h-5 w-5 text-slate-700" aria-hidden="true" />
       {count > 0 && (
-        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
           {count}
         </span>
       )}
@@ -96,8 +97,17 @@ export function CartSidebar() {
     getCartTotal,
     clearCart,
   } = useCartStore();
-  const { getProductById, allProducts, isLoading: isLoadingProducts } =
-    useProductStore();
+  const {
+    getProductById,
+    allProducts,
+    isLoading: isLoadingProducts,
+    error: productsError,
+  } = useProductStore();
+  // Leitura do catálogo falhou (rede, cota do Firestore): sem catálogo não dá
+  // para dizer que um item saiu de venda, então nada é marcado indisponível e
+  // o pedido segue — a atendente confere tudo no WhatsApp (#419).
+  const catalogFailed =
+    !isLoadingProducts && productsError != null && allProducts.length === 0;
   // O catálogo da loja é carregado uma vez por visita (cópia da home de até
   // 60 s). Produto publicado depois disso parecia "indisponível" no
   // carrinho. Antes de acusar, recarrega o catálogo uma vez.
@@ -151,14 +161,20 @@ export function CartSidebar() {
   // - Pix: o cliente paga à LOJA o pedido + a corrida, e a loja paga o motoboy;
   // - Dinheiro: o cliente paga ao MOTOBOY o pedido + a corrida.
   // Então "para quem paga" sai da forma de pagamento, sem pergunta na tela.
+  // Configurações › "O motoboy tem maquininha" (#56): libera cartão também
+  // na entrega. Desligado (padrão) é a regra acima.
+  const cardOnDelivery = useSettingsStore(
+    (s) => s.settings.payment?.cardOnDelivery === true
+  );
   useEffect(() => {
     if (
+      !cardOnDelivery &&
       deliveryMethod === "delivery" &&
       (paymentMethod === "credit_card" || paymentMethod === "debit_card")
     ) {
       setPaymentMethod("pix");
     }
-  }, [deliveryMethod, paymentMethod]);
+  }, [cardOnDelivery, deliveryMethod, paymentMethod]);
   useEffect(() => {
     const want =
       deliveryMethod === "delivery" && paymentMethod === "cash" ? "carrier" : "store";
@@ -225,12 +241,27 @@ export function CartSidebar() {
       await useProductStore.getState().ensureProducts();
       liveProducts = useProductStore.getState().allProducts;
     }
-    const reason = items
-      .map((item) => getCartItemUnavailableReason(item, liveProducts))
-      .find((r) => r != null);
-    if (reason) {
-      toast.error(`${reason} Remova esse item para continuar.`);
-      return;
+    // Leitura falhou: tenta mais uma vez antes de desistir de conferir.
+    const failed = () => {
+      const s = useProductStore.getState();
+      return s.error != null && s.allProducts.length === 0;
+    };
+    if (failed()) {
+      await useProductStore.getState().fetchProducts();
+      liveProducts = useProductStore.getState().allProducts;
+    }
+    // Sem catálogo não dá para conferir: o pedido segue com o preço do
+    // carrinho e a atendente confirma no WhatsApp (#419). O aviso só sai
+    // depois de o formulário passar, logo antes de gravar.
+    const stockUnchecked = failed();
+    if (!stockUnchecked) {
+      const reason = items
+        .map((item) => getCartItemUnavailableReason(item, liveProducts))
+        .find((r) => r != null);
+      if (reason) {
+        toast.error(`${reason} Remova esse item para continuar.`);
+        return;
+      }
     }
 
     if (!customerName.trim()) {
@@ -267,6 +298,11 @@ export function CartSidebar() {
       }
     }
 
+    if (stockUnchecked) {
+      toast.info(
+        "Não consegui conferir o estoque agora. A atendente confirma tudo pelo WhatsApp."
+      );
+    }
     setIsCheckingOut(true);
 
     try {
@@ -366,9 +402,10 @@ export function CartSidebar() {
                         item.product?.imageUrl,
                       item.product?.type || "DEFAULT"
                     );
-                    const unavailableReason = isLoadingProducts
-                      ? null
-                      : getCartItemUnavailableReason(item, allProducts);
+                    const unavailableReason =
+                      isLoadingProducts || catalogFailed
+                        ? null
+                        : getCartItemUnavailableReason(item, allProducts);
                     const itemPrice = unavailableReason
                       ? 0
                       : getCartItemTotal(item);
@@ -757,8 +794,8 @@ export function CartSidebar() {
                       </p>
                       <p className="text-xs">
                         O valor depende da distância (quase sempre R$ 10) e a
-                        gente confirma pelo WhatsApp. Na entrega aceitamos só
-                        Pix ou dinheiro:
+                        gente confirma pelo WhatsApp. Na entrega aceitamos
+                        {cardOnDelivery ? " Pix, dinheiro ou cartão:" : " só Pix ou dinheiro:"}
                       </p>
                       <ul className="text-xs list-disc pl-4 space-y-0.5">
                         <li>
@@ -768,6 +805,11 @@ export function CartSidebar() {
                           <b>Dinheiro:</b> você paga ao motoboy o pedido + a
                           corrida, na entrega.
                         </li>
+                        {cardOnDelivery && (
+                          <li>
+                            <b>Cartão:</b> na maquininha do motoboy, na entrega.
+                          </li>
+                        )}
                       </ul>
                     </div>
                   )}
@@ -785,20 +827,20 @@ export function CartSidebar() {
                         <SelectItem value="pix">💠 PIX</SelectItem>
                         <SelectItem
                           value="credit_card"
-                          disabled={deliveryMethod === "delivery"}
+                          disabled={deliveryMethod === "delivery" && !cardOnDelivery}
                         >
                           💳 Cartão de Crédito
                         </SelectItem>
                         <SelectItem
                           value="debit_card"
-                          disabled={deliveryMethod === "delivery"}
+                          disabled={deliveryMethod === "delivery" && !cardOnDelivery}
                         >
                           💳 Cartão de Débito
                         </SelectItem>
                         <SelectItem value="cash">💵 Dinheiro</SelectItem>
                       </SelectContent>
                     </Select>
-                    {deliveryMethod === "delivery" && (
+                    {deliveryMethod === "delivery" && !cardOnDelivery && (
                       <p className="text-xs text-blue-600 mt-1">
                         * Na entrega: só <b>Pix</b> ou <b>Dinheiro</b>. Cartão
                         só na retirada.

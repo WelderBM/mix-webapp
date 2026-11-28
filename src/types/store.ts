@@ -25,6 +25,9 @@ export interface BowSize {
   id: string;
   name: string;
   price: number;
+  // Metros de fita que um laço deste tamanho gasta (#415). Configurável no
+  // admin. Ausente: o laço é vendido, mas não desconta o rolo aberto.
+  meters?: number;
 }
 
 export type SectionType =
@@ -112,5 +115,16 @@ export interface StoreSettings {
   // pré-flag) deve ser tratada como OFF — ver #108.
   features?: {
     customKitEnabled?: boolean;
+  };
+  // Lembrete de importar o Excel do Noturno (#416). Só o período mora aqui;
+  // a data da última importação fica em `intake_meta/import` (leitura só do
+  // admin e fora do "Salvar Configurações", que regrava este documento).
+  noturnoImport?: {
+    periodDays?: number;
+  };
+  // Pagamento (#56). `cardOnDelivery`: o motoboy leva maquininha, então o
+  // cartão vale também na entrega. Ausente/false = só Pix ou dinheiro.
+  payment?: {
+    cardOnDelivery?: boolean;
   };
 }
