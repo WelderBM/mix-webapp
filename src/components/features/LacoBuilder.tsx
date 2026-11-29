@@ -10,7 +10,7 @@ import { getModelSizeIds } from "@/types";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, ShoppingCart, AlertCircle, Package } from "lucide-react";
 import { toast } from "sonner";
-import { BowRibbonPicker } from "@/components/features/BowRibbonPicker";
+import { BowRibbonPicker, isBowRibbon } from "@/components/features/BowRibbonPicker";
 import { SafeImage } from "../ui/SafeImage";
 
 const DEFAULT_BOW_STYLES = [
@@ -311,6 +311,12 @@ export function LacoBuilder() {
                     <p className="text-xs text-slate-500 max-w-[200px] truncate">
                       {selectedRibbon.name}
                     </p>
+                    {!isBowRibbon(selectedRibbon) && (
+                      // Fita que não é plástica: a loja confirma antes de fazer (#436).
+                      <p className="mt-2 text-xs font-medium text-amber-800">
+                        Laço sob consulta: confirmamos pelo WhatsApp.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-col items-center text-slate-400 gap-2">

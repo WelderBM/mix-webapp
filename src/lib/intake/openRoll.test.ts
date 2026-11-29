@@ -29,4 +29,8 @@ describe("openRollEstimate (#436)", () => {
     expect(openRollEstimate("FITA MAXI 32MMX100M LILAS", 12)).toBeNull();
     expect(openRollEstimate("FITA CETIM 10MMX10M", 25)).toEqual({ closedRolls: 2, openMeters: 5 });
   });
+
+  it("nome com acento também é fita plástica (revisão do #471)", () => {
+    expect(openRollEstimate("FITA PLÁSTICA 32MMX100M AZUL", 2.5)).toEqual({ closedRolls: 2, openMeters: 50 });
+  });
 });
