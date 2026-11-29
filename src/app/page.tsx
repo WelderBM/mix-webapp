@@ -14,11 +14,11 @@ import { resolveShelves, type ShelfProducts } from "@/lib/shelves";
 import HomeClient from "@/components/views/HomeClient";
 
 // ISR: home servida do cache (rápida em celular fraco), mas refeita no
-// máximo a cada 60s. Sem isto a rota vira estática PARA SEMPRE após o
+// máximo a cada 10 min (#458; era 60 s, decisão do dono de 28/11). Sem isto a rota vira estática PARA SEMPRE após o
 // #155 remover o `force-dynamic` — nome da loja, vitrine, produtos e
 // preços editados no admin só apareciam no próximo deploy. Mesmo valor
 // de /natura.
-export const revalidate = 60;
+export const revalidate = 600;
 
 async function getInitialData(): Promise<{
   settings: StoreSettings;

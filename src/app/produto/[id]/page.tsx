@@ -9,11 +9,16 @@ import { getEffectiveUnitPrice } from "@/lib/ribbon-pricing";
 import ProductPageClient from "@/components/features/ProductPageClient";
 import { jsonLdString, productJsonLd } from "@/lib/productJsonLd";
 
-// Rota depende de dado que muda a qualquer momento (preço, estoque, imagem
-// escolhida pelo admin) e é acessada via link direto/compartilhado — mesma
-// justificativa histórica de `force-dynamic` (a home hoje usa ISR com
-// `revalidate = 60`, ver src/app/page.tsx).
-export const dynamic = "force-dynamic";
+// ISR de 5 min (#458, decisão do dono de 28/11: até 5 min de atraso em
+// preço e estoque aqui). Antes era `force-dynamic`, uma função por visita.
+// O checkout confere o estoque de novo no carrinho (`ensureProducts`), então
+// a compra nunca fecha com dado velho. `generateStaticParams` vazio: nada é
+// gerado no build; cada produto é montado na primeira visita e guardado.
+export const revalidate = 300;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 interface ProductPageProps {
   params: Promise<{ id: string }>;
@@ -36,7 +41,10 @@ const getProduct = cache(async (id: string): Promise<Product | null> => {
         (error as any)?.message || "Erro desconhecido"
       }`
     );
-    return null;
+    // Com ISR, devolver null aqui guardaria um 404 por 5 min numa falha
+    // passageira (lição do #412). Relançando, a revalidação falha e o Next
+    // continua servindo a última versão boa da página.
+    throw error;
   }
 });
 
