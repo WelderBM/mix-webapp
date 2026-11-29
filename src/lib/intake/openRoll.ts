@@ -23,7 +23,9 @@ export function openRollEstimate(name: string, stock: number): OpenRollEstimate 
   const roll = extractRollMeters(name);
   const fractional = Math.abs(stock - Math.round(stock)) > EPS;
   // Fita plástica de laço é cadastrada em ROLOS: 2,5 = 2 fechados e meio rolo.
-  if (roll && roll > 0 && PLASTIC.test(name.toUpperCase())) {
+  // Sem acento, como o resto da fila ("PLÁSTICA" também casa; revisão do #471).
+  const plain = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  if (roll && roll > 0 && PLASTIC.test(plain)) {
     if (!fractional) return null;
     const closed = Math.floor(stock + EPS);
     return { closedRolls: closed, openMeters: Math.round((stock - closed) * roll * 100) / 100 };

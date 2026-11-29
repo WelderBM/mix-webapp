@@ -54,6 +54,7 @@ import { ProductImageManager } from "./ProductImageManager";
 import { ProductVariationManager } from "./ProductVariationManager";
 import { ProductVariationImageManager } from "./ProductVariationImageManager";
 import { toOptionalPositiveNumber } from "@/lib/ribbon-pricing";
+import { RIBBON_CATEGORY, ribbonTaxonomy } from "@/lib/ribbonSubcategory";
 
 // Definindo o tipo base de dados do formulário (simplificado)
 interface ProductFormData extends Product {
@@ -538,6 +539,13 @@ export const ProductFormDialog: React.FC<ProductFormDialogProps> = ({
       (Object.keys(productData) as (keyof Product)[]).forEach((key) => {
         if (productData[key] === undefined) delete productData[key];
       });
+
+      // Fita em "Fitas para laço" salva sem subcategoria ganha a do
+      // acabamento pelo nome (#453; revisão do #466).
+      if (productData.type === "RIBBON" && productData.name && productData.category === RIBBON_CATEGORY) {
+        const tax = ribbonTaxonomy(productData.name, productData.category, productData.subcategory);
+        if (tax.subcategory && !productData.subcategory) productData.subcategory = tax.subcategory;
+      }
 
       await setDoc(doc(db, "products", productId), productData);
 
