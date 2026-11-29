@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RIBBON_SUBCATEGORIES, ribbonSubcategory } from "./ribbonSubcategory";
+import { RIBBON_SUBCATEGORIES, ribbonSubcategory, ribbonTaxonomy } from "./ribbonSubcategory";
 
 // Nomes reais do banco de produção (29/11), um ou mais por linha da tabela do #453.
 const CASES: [string, string][] = [
@@ -51,5 +51,15 @@ describe("ribbonSubcategory (#453)", () => {
     for (const [n] of CASES) {
       expect(RIBBON_SUBCATEGORIES).toContain(ribbonSubcategory(n).subcategory);
     }
+  });
+});
+
+describe("ribbonTaxonomy (revisão do #466)", () => {
+  it("fita sem categoria nem subcategoria nasce no padrão", () => {
+    expect(ribbonTaxonomy("Fita Maxi Vermelha")).toEqual({ category: "Fitas para laço", subcategory: "Lisa" });
+  });
+  it("o que veio preenchido vale", () => {
+    expect(ribbonTaxonomy("Fita Maxi Vermelha", "Fitas para laço", "Glitter")).toEqual({ category: "Fitas para laço", subcategory: "Glitter" });
+    expect(ribbonTaxonomy("Fita de cetim", "Fitas", null)).toEqual({ category: "Fitas" });
   });
 });

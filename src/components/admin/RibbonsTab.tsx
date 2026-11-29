@@ -1,6 +1,4 @@
 "use client";
-import { RibbonCategoryMigration } from "@/components/admin/RibbonCategoryMigration";
-import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 import { Dispatch, SetStateAction, useMemo, useState } from "react";
 import { doc, setDoc, updateDoc } from "firebase/firestore";
@@ -63,6 +61,8 @@ import {
 } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
+import { RibbonCategoryMigration } from "@/components/admin/RibbonCategoryMigration";
+import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 // O carrinho já compõe o nome do item como "Laço {modelo}" (ver
 // LacoBuilder.tsx). Se o admin também salvar "Laço" dentro do nome do
