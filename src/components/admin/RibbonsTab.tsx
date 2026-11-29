@@ -1,5 +1,6 @@
 "use client";
 import { RibbonCategoryMigration } from "@/components/admin/RibbonCategoryMigration";
+import { RibbonNameMigration } from "@/components/admin/RibbonNameMigration";
 import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 import { Dispatch, SetStateAction, useMemo, useState } from "react";
@@ -261,6 +262,7 @@ export function RibbonsTab({
             products={allProducts}
           />
           <RibbonCategoryMigration products={allProducts} />
+          <RibbonNameMigration products={allProducts} />
 
           <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
             <Button
