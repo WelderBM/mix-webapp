@@ -1,0 +1,20 @@
+// Links de WhatsApp da loja (#460). O número vem das Configurações
+// (`settings.whatsappNumber`); vazio, cai no número da loja.
+
+export const DEFAULT_STORE_WHATSAPP = "5595984244194";
+
+export function storeWhatsAppUrl(number: string | null | undefined, text: string): string {
+  const digits = (number ?? "").replace(/\D/g, "") || DEFAULT_STORE_WHATSAPP;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+// Pergunta pronta do botão "Perguntar no WhatsApp": a atendente já sabe do
+// que se trata sem perguntar de volta.
+export function productQuestionText(productName: string, url?: string): string {
+  const base = `Oi! Vocês têm ${productName.trim()} disponível?`;
+  return url ? `${base} ${url}` : base;
+}
+
+export function pageHelloText(url?: string): string {
+  return url ? `Oi! Vim pelo site da Mix: ${url}` : "Oi! Vim pelo site da Mix.";
+}

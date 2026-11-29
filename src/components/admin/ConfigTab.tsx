@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_IMPORT_PERIOD_DAYS } from "@/lib/noturnoImport";
+import { DEFAULT_STOCK_FRESH_DAYS } from "@/lib/stockFreshness";
 
 interface ConfigTabProps {
   settings: StoreSettings;
@@ -101,6 +102,33 @@ export function ConfigTab({ settings, setSettings }: ConfigTabProps) {
             <p className="text-xs text-slate-600">
               O aviso no topo do painel some quando um Excel é importado e volta
               depois desse prazo. Vazio = {DEFAULT_IMPORT_PERIOD_DAYS} dias.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="stock-fresh-days">
+              A loja diz &quot;estoque conferido&quot; por até (dias)
+            </Label>
+            <Input
+              id="stock-fresh-days"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              placeholder={String(DEFAULT_STOCK_FRESH_DAYS)}
+              value={settings.stockFreshDays ?? ""}
+              onChange={(e) => {
+                const n = Number.parseInt(e.target.value, 10);
+                // Vazio tira o campo (o Firestore recusa undefined).
+                const { stockFreshDays: _old, ...rest } = settings;
+                setSettings(
+                  Number.isFinite(n) && n >= 1 ? { ...rest, stockFreshDays: n } : rest
+                );
+              }}
+            />
+            <p className="text-xs text-slate-600">
+              Contado da última importação do Excel. Depois desse prazo, a página
+              do produto só oferece confirmar no WhatsApp. Vazio ={" "}
+              {DEFAULT_STOCK_FRESH_DAYS} dias.
             </p>
           </div>
         </div>

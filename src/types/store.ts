@@ -116,6 +116,9 @@ export interface StoreSettings {
   features?: {
     customKitEnabled?: boolean;
   };
+  // Até quantos dias depois da importação do Noturno a loja diz "estoque
+  // conferido" (#460). Ausente = 2. A data fica em `settings/stockMeta`.
+  stockFreshDays?: number;
   // Lembrete de importar o Excel do Noturno (#416). Só o período mora aqui;
   // a data da última importação fica em `intake_meta/import` (leitura só do
   // admin e fora do "Salvar Configurações", que regrava este documento).
