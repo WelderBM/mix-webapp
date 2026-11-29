@@ -31,7 +31,7 @@ import {
   Sun,
 } from "lucide-react";
 
-export const revalidate = 60;
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title:
@@ -58,7 +58,7 @@ interface NaturaPageSettings {
   sections: StoreSection[];
 }
 
-// Com `revalidate = 60` (sem `force-dynamic`, issue #113) a rota vira
+// Com `revalidate` (sem `force-dynamic`, issue #113) a rota vira
 // elegível a prerender em build time — `next build` chama este componente
 // de verdade durante o build, inclusive no CI, onde as credenciais do
 // Firebase são dummy (ver .github/workflows). Sem o try/catch, o

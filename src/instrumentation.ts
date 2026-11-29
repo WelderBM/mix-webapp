@@ -17,14 +17,14 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     Sentry.init({
       dsn: env.NEXT_PUBLIC_SENTRY_DSN,
-      tracesSampleRate: 1,
+      tracesSampleRate: 0.1,
     });
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {
     Sentry.init({
       dsn: env.NEXT_PUBLIC_SENTRY_DSN,
-      tracesSampleRate: 1,
+      tracesSampleRate: 0.1,
     });
   }
 }
