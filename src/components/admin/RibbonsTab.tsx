@@ -62,6 +62,7 @@ import {
 import { cn, formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { RibbonCategoryMigration } from "@/components/admin/RibbonCategoryMigration";
+import { RibbonNameMigration } from "@/components/admin/RibbonNameMigration";
 import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 // O carrinho já compõe o nome do item como "Laço {modelo}" (ver
@@ -261,6 +262,7 @@ export function RibbonsTab({
             products={allProducts}
           />
           <RibbonCategoryMigration products={allProducts} />
+          <RibbonNameMigration products={allProducts} />
 
           <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
             <Button
