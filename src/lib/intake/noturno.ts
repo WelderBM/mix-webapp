@@ -8,6 +8,7 @@ import type {
   IntakeSuggestedStatus,
 } from "@/types/intake";
 import type { ProductType, Unit } from "@/types/product";
+import { openRollEstimate } from "./openRoll";
 
 // Análise do cadastro exportado do Noturno Softwares (issue #198).
 // Formato-agnóstico: os leitores (Excel, PDF) só produzem `NoturnoRow`;
@@ -133,7 +134,7 @@ const CATEGORY_BY_FAMILY: Record<string, string> = {
 };
 
 const ERROR_FLAGS: IntakeFlag[] = ["placeholder", "ean_invalido", "estoque_suspeito"];
-const INFO_FLAGS: IntakeFlag[] = ["estoque_unico", "cadastro_antigo", "sem_ean"];
+const INFO_FLAGS: IntakeFlag[] = ["estoque_unico", "cadastro_antigo", "sem_ean", "rolo_aberto"];
 const DISCARD_FLAGS: IntakeFlag[] = ["datado", "obsoleto", "perecivel"];
 
 function eanValid(ref: string | null): boolean | null {
@@ -187,6 +188,11 @@ export function analyzeNoturnoRows(rows: NoturnoRow[]): IntakeSourceFields[] {
     if (r.stock === 1) flags.push("estoque_unico");
     if (r.code.length <= 7 && Number(r.code) < 10000) flags.push("cadastro_antigo");
     if (ean !== true) flags.push("sem_ean");
+
+    // Fita com rolo aberto (#436): calculado aqui com o mesmo isRibbon de baixo.
+    if (family === "FITA" && !RE_FITA_NAO_LACO.test(d) && openRollEstimate(name, r.stock)) {
+      flags.push("rolo_aberto");
+    }
 
     const reviewCount = flags.filter(
       (f) => !ERROR_FLAGS.includes(f) && !INFO_FLAGS.includes(f)
