@@ -1,40 +1,82 @@
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { RibbonSection } from "@/lib/ribbon-sections";
+import type { RibbonFacet } from "@/lib/ribbon-facets";
 
-// Seções por linha + busca da loja de fitas (#345). As seções rolam de
-// lado no celular, para não ocupar várias linhas da tela.
-export function RibbonSectionFilter({
-  sections,
+// Busca + filtros da loja de fitas. #345 criou; #454 trocou a linha técnica
+// (Maxi, Master…) por TAMANHO e ACABAMENTO, que se combinam. Os chips rolam
+// de lado no celular, para não ocupar várias linhas da tela.
+function ChipRow({
+  label,
+  allLabel,
   total,
-  section,
-  onSection,
-  query,
-  onQuery,
+  items,
+  value,
+  onChange,
 }: {
-  sections: RibbonSection[];
+  label: string;
+  allLabel: string;
   total: number;
-  section: string;
-  onSection: (key: string) => void;
-  query: string;
-  onQuery: (q: string) => void;
+  items: RibbonFacet[];
+  value: string;
+  onChange: (key: string) => void;
 }) {
-  const chip = (key: string, label: string, count: number) => (
+  if (items.length < 2 && !value) return null;
+  const chip = (key: string, text: string, count: number) => (
     <button
-      key={key || "todas"}
+      key={key || "todos"}
       type="button"
-      aria-pressed={section === key}
-      onClick={() => onSection(key)}
+      aria-pressed={value === key}
+      onClick={() => onChange(key)}
       className={cn(
         "min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors",
-        section === key
+        value === key
           ? "border-primary bg-primary text-white"
           : "border-slate-200 bg-white text-slate-700 hover:border-primary",
       )}
     >
-      {label} <span className={section === key ? "text-white" : "text-slate-500"}>({count})</span>
+      {text} <span className={value === key ? "text-white" : "text-slate-500"}>({count})</span>
     </button>
   );
+  return (
+    <div>
+      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500" id={`chips-${label}`}>
+        {label}
+      </p>
+      <div
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+        role="group"
+        aria-labelledby={`chips-${label}`}
+      >
+        {chip("", allLabel, total)}
+        {items.map((s) => chip(s.key, s.label, s.count))}
+      </div>
+    </div>
+  );
+}
+
+export function RibbonSectionFilter({
+  sizes,
+  finishes,
+  sizeTotal,
+  finishTotal,
+  size,
+  onSize,
+  finish,
+  onFinish,
+  query,
+  onQuery,
+}: {
+  sizes: RibbonFacet[];
+  finishes: RibbonFacet[];
+  sizeTotal: number;
+  finishTotal: number;
+  size: string;
+  onSize: (key: string) => void;
+  finish: string;
+  onFinish: (key: string) => void;
+  query: string;
+  onQuery: (q: string) => void;
+}) {
   return (
     <div className="mb-4 space-y-3">
       <label className="relative block">
@@ -48,12 +90,8 @@ export function RibbonSectionFilter({
           className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-base outline-none focus:border-primary"
         />
       </label>
-      {sections.length > 1 && (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Linhas de fita">
-          {chip("", "Todas", total)}
-          {sections.map((s) => chip(s.key, s.label, s.count))}
-        </div>
-      )}
+      <ChipRow label="Tamanho" allLabel="Todos" total={sizeTotal} items={sizes} value={size} onChange={onSize} />
+      <ChipRow label="Acabamento" allLabel="Todos" total={finishTotal} items={finishes} value={finish} onChange={onFinish} />
     </div>
   );
 }
