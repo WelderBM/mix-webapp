@@ -17,8 +17,8 @@ describe("FloatingWhatsApp (#460)", () => {
     expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain("/produto/abc");
   });
 
-  it("não aparece no admin", () => {
-    pathname = "/admin/pedidos";
+  it.each(["/admin/pedidos", "/meu-pedido", "/meu-pedido/abc"])("não aparece em %s", (path) => {
+    pathname = path;
     render(<FloatingWhatsApp />);
     expect(screen.queryByRole("link")).toBeNull();
   });

@@ -1,7 +1,4 @@
 "use client";
-import { StockNote } from "@/components/features/StockNote";
-import { productQuestionText } from "@/lib/whatsapp";
-import { SITE_URL } from "@/lib/siteUrl";
 
 import { useEffect, useState } from "react";
 import { Product, ProductVariant, ProductImage, CartItem } from "@/types";
@@ -16,6 +13,9 @@ import { cn } from "@/lib/utils";
 import { getEffectiveUnitPrice, getEffectiveUnitLabel } from "@/lib/ribbon-pricing";
 import { useRecentlyViewed } from "@/hooks/useRecentlyViewed";
 import { useProductNeighbors } from "@/hooks/useCatalogQueries";
+import { StockNote } from "@/components/features/StockNote";
+import { productQuestionText } from "@/lib/whatsapp";
+import { SITE_URL } from "@/lib/siteUrl";
 
 // Cap de exibição das duas vitrines novas (issue #168) — mesma ordem de
 // grandeza de MAX_RECENTLY_VIEWED (useRecentlyViewed.ts), o bastante pra

@@ -1,4 +1,5 @@
 "use client";
+import { STORE_ADDRESS } from "@/lib/storeAddress";
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -377,8 +378,8 @@ export function OrdersTab() {
     }
 
     const text = `Local de Retirada (Nossa Loja):
-Rua Pedro Aldemar Bantim, 945
-Bairro Doutor Sílvio Botelho
+${STORE_ADDRESS.street}
+Bairro ${STORE_ADDRESS.neighborhood}
 
 Destino (Cliente):
 ${order.customerName}

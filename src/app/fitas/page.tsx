@@ -1,6 +1,4 @@
 "use client";
-import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
-import { productQuestionText } from "@/lib/whatsapp";
 
 import { useEffect, useRef, useState, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -32,6 +30,8 @@ import { useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 import { RibbonSectionFilter } from "@/components/features/RibbonSectionFilter";
 import { clampMeters, formatMeters, stepMeters } from "@/lib/meters";
+import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
+import { productQuestionText } from "@/lib/whatsapp";
 
 // Quantas fitas aparecem por vez (#345): celular simples sofre com 79 cards.
 const ROLLS_PAGE = 12;
@@ -203,6 +203,9 @@ function FitasContent() {
       toast.error("Essa fita ainda não tem preço por metro configurado.");
       return;
     }
+    // Sem teto pela metragem estimada do rolo aberto (#460): o número do site
+    // é estimativa (o balcão vende sem lançar) e não pode barrar uma venda
+    // que a loja consegue fazer. A metragem é conferida antes do corte.
     const meters = clampMeters(meterAmount);
     const totalPrice = meterPrice * meters;
     addItem({
@@ -224,10 +227,6 @@ function FitasContent() {
   const selectedMeterProduct = openRibbons.find(
     (p) => p.id === selectedRibbonId
   );
-  // Sem teto pela metragem estimada do rolo aberto (#460): o número do site
-  // é estimativa (o balcão vende sem lançar), então ele não pode barrar uma
-  // venda que a loja consegue fazer. A metragem é conferida antes do corte.
-  const meterMax = null;
   // Campo vazio no meio da digitação: mostra 0, não "NaN" (revisão do #387).
   const shownMeters = Number.isFinite(meterAmount) ? meterAmount : 0;
   const selectedMeterPrice = selectedMeterProduct
@@ -495,7 +494,7 @@ function FitasContent() {
                       <div className="flex items-center border rounded-xl bg-white overflow-hidden shadow-sm h-12 sm:h-14">
                         <button
                           onClick={() =>
-                            setMeterAmount(stepMeters(meterAmount, -1, meterMax))
+                            setMeterAmount(stepMeters(meterAmount, -1))
                           }
                           aria-label="Menos meio metro"
                           className="w-12 sm:w-14 h-full hover:bg-slate-50 text-slate-500 border-r text-xl flex items-center justify-center active:bg-slate-100 touch-manipulation"
@@ -515,13 +514,13 @@ function FitasContent() {
                           // Mínimo de 0,5 m (relatório 27/10): corrige ao
                           // sair do campo, para não brigar com a digitação.
                           onBlur={() =>
-                            setMeterAmount(clampMeters(meterAmount, meterMax))
+                            setMeterAmount(clampMeters(meterAmount))
                           }
                           className="w-20 sm:w-24 text-center border-none font-bold text-lg sm:text-xl focus:ring-0 outline-none text-slate-800"
                         />
                         <button
                           onClick={() =>
-                            setMeterAmount(stepMeters(meterAmount, 1, meterMax))
+                            setMeterAmount(stepMeters(meterAmount, 1))
                           }
                           aria-label="Mais meio metro"
                           className="w-12 sm:w-14 h-full hover:bg-slate-50 text-slate-500 border-l text-xl flex items-center justify-center active:bg-slate-100 touch-manipulation"

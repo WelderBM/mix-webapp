@@ -9,11 +9,13 @@ import { SITE_URL } from "@/lib/siteUrl";
 
 // Botão flutuante de WhatsApp em toda a loja (#460), fora do admin.
 // Em /fitas há uma barra fixa no rodapé do celular (Por Metro e laço), então
-// o botão sobe para não cobrir o "Adicionar".
+// o botão sobe para não cobrir o "Adicionar". Em /meu-pedido não aparece: a
+// página já fala do pedido no WhatsApp e tem o convite do grupo fixo no
+// rodapé, que o botão cobriria (revisão do #465).
 export function FloatingWhatsApp() {
   const pathname = usePathname() ?? "/";
   const number = useSettingsStore((s) => s.settings.whatsappNumber);
-  if (pathname.startsWith("/admin")) return null;
+  if (pathname.startsWith("/admin") || pathname.startsWith("/meu-pedido")) return null;
   const lifted = pathname.startsWith("/fitas");
   return (
     <a

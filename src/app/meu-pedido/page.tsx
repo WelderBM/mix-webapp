@@ -1,4 +1,5 @@
 "use client";
+import { STORE_ADDRESS } from "@/lib/storeAddress";
 
 import { Suspense, useEffect, useState, useRef } from "react";
 import { doc, getDoc, onSnapshot, Unsubscribe } from "firebase/firestore";
@@ -446,7 +447,7 @@ export function TrackOrderContent() {
               <p className="text-sm text-slate-600">
                 {order.deliveryMethod === "delivery"
                   ? order.address
-                  : "Retirada na Loja Mix Novidades - Dr. Silvio Botelho."}
+                  : `Retirada na Loja Mix Novidades - ${STORE_ADDRESS.street}, ${STORE_ADDRESS.neighborhood}.`}
               </p>
               {order.deliveryMethod === "delivery" &&
                 order.addressDetails?.reference != null && (
