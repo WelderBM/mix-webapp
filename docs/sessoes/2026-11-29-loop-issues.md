@@ -6,7 +6,7 @@
 
 - **Produção:** o `dev` foi promovido pelo dono no #452, antes deste loop. Tudo abaixo está no `dev` e vai para o ar na próxima promoção, que continua sendo feita pelo dono.
 - **Acesso ao banco:** a sessão passou a ler produção e staging com contas de serviço só de leitura (variáveis de ambiente `FIREBASE_SERVICE_ACCOUNT_JSON_PROD` e `FIREBASE_SERVICE_ACCOUNT_JSON`, em base64). Nada foi gravado no banco.
-- **Loop:** 12 PRs mergeados no `dev` (#461, #463, #464, #465, #466, #468, #469) e 2 em revisão (#470, #471) quando este documento foi escrito.
+- **Loop:** 13 PRs de código mergeados no `dev` (#461, #463, #464, #465, #466, #468, #469, #470, #471, #473, #474, #475) mais este documento (#472).
 
 ## Decisões do dono nesta conversa
 
@@ -35,8 +35,11 @@
 | #466 | #453 | Categoria única "Fitas para laço" com acabamento; botão "Padronizar categoria" (prévia, grava ao confirmar) |
 | #468 | #449, #455 (fatia 1) | Nome "Fita {Modelo} {Cor} {Largura} × {Comprimento}"; botão "Padronizar nomes" com marca do Noturno |
 | #469 | #454 | Filtros de /fitas por tamanho e acabamento |
-| #470 | #451, #436 | Padrão único de listas; montador de laço com plásticas primeiro (em revisão) |
-| #471 | #436 | Alerta "provável rolo aberto" na fila do Lançamento (em revisão) |
+| #470 | #451, #436 | Padrão único de listas; montador de laço com plásticas primeiro |
+| #471 | #436 | Alerta "provável rolo aberto" na fila do Lançamento |
+| #473 | #436, #453 | Sugestões das revisões: subcategoria ao salvar fita, "sob consulta" no resumo do laço, acento em PLÁSTICA |
+| #474 | #455 (fatia 2) | Ficha técnica e "Como comprar na Mix" na página de produto |
+| #475 | #455 | Ficha não afirma forma de venda sem cadastro; contagem deste documento |
 
 Conferido nos 140 nomes reais de produção (só leitura): depois das duas migrações, nada mais a mudar e 140 nomes únicos.
 

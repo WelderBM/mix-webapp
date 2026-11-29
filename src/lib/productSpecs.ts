@@ -20,10 +20,10 @@ export function productSpecs(p: Product): ProductSpec[] {
     const meters = p.ribbonInventory?.totalRollMeters;
     if (typeof meters === "number" && meters > 0) out.push({ label: "Comprimento do rolo", value: `${meters} m` });
     if (p.subcategory && FINISHES.includes(p.subcategory)) out.push({ label: "Acabamento", value: p.subcategory });
-    out.push({
-      label: "Venda",
-      value: p.ribbonInventory?.status === "ABERTO" ? "Por metro (a partir de 0,5 m)" : "Rolo fechado",
-    });
+    // Só afirma a forma de venda quando o cadastro diz qual é (revisão do #474).
+    const status = p.ribbonInventory?.status;
+    if (status === "ABERTO") out.push({ label: "Venda", value: "Por metro (a partir de 0,5 m)" });
+    else if (status === "FECHADO") out.push({ label: "Venda", value: "Rolo fechado" });
   }
   if (typeof p.packQty === "number" && p.packQty > 1) out.push({ label: "Embalagem", value: `${p.packQty} unidades` });
   if (p.sourceCode) out.push({ label: "Código", value: p.sourceCode });

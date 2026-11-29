@@ -25,4 +25,9 @@ describe("productSpecs (#455 fatia 2)", () => {
     ]);
     expect(productSpecs({ id: "c", name: "X", type: "SIMPLE" } as unknown as Product)).toEqual([]);
   });
+
+  it("fita sem estoque cadastrado não afirma forma de venda", () => {
+    const specs = productSpecs({ id: "d", name: "Fita", type: "RIBBON", width: 32 } as unknown as Product);
+    expect(specs.find((s) => s.label === "Venda")).toBeUndefined();
+  });
 });
