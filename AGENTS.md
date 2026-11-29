@@ -58,6 +58,7 @@ As skills do repositório estão centralizadas no ambiente global (`~/.agents/sk
 ## 6. Ambientes & Documentação Viva
 - **Produção**: Firebase `mix-webapp` | Domain: `www.mixnovidades.com`
 - **Staging**: Firebase `mix-webapp-staging` (usado em preview Vercel e `.env` local)
+- **Deploys da Vercel (#457)**: só `master`, `dev` e `preview/**` buildam; branch de PR não gera preview, e push só de docs não builda. A validação de PR é o CI do GitHub; preview sob demanda com `git push origin HEAD:preview/<nome>`. Detalhes na skill `deploy-vercel`.
 - **Documentação de Lições**: `docs/claude-lessons.md` — Registro obrigatório de qualquer gotcha, bug sutil ou decisão de arquitetura descoberta durante a sessão.
 - **Continuidade entre conversas (regra do dono, 23/10/2026)** — nada minimamente importante pode ficar só no chat:
   - **Ao começar**: ler o `docs/sessoes/*.md` mais recente (estado, perguntas abertas ao dono, pendências).
