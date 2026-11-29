@@ -54,3 +54,17 @@ export function ribbonSubcategory(name: string): RibbonSubcategoryGuess {
 export const LEGACY_SUBCATEGORY_RENAMES: Record<string, RibbonSubcategory> = {
   Nacorado: "Nacarado",
 };
+
+// Categoria e subcategoria de uma fita que entra por cadastro avulso ou
+// importação em lote: o que veio preenchido vale; o que faltou nasce no padrão
+// (#453; revisão do #466: a importação em lote gravava sem subcategoria).
+export function ribbonTaxonomy(
+  name: string,
+  category?: string | null,
+  subcategory?: string | null
+): { category: string; subcategory?: string } {
+  const cat = category?.trim() || RIBBON_CATEGORY;
+  const sub = subcategory?.trim();
+  if (sub) return { category: cat, subcategory: sub };
+  return cat === RIBBON_CATEGORY ? { category: cat, subcategory: ribbonSubcategory(name).subcategory } : { category: cat };
+}

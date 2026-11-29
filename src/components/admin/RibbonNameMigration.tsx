@@ -141,7 +141,8 @@ export function RibbonNameMigration({ products }: { products: Product[] }) {
                       <span className="min-w-0">
                         <span className="block text-slate-600 line-through decoration-slate-400">{m.from.name}</span>
                         <span className="flex flex-wrap items-center gap-1 font-medium text-slate-900">
-                          <ArrowRight size={12} aria-label="vira" />
+                          <ArrowRight size={12} aria-hidden="true" />
+                          <span className="sr-only">vira</span>
                           {m.to.name}
                           {m.to.brand && m.to.brand !== m.from.brand && (
                             <span className="text-xs font-normal text-slate-600">· marca {m.to.brand}</span>

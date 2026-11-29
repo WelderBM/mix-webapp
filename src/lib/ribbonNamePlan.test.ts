@@ -45,4 +45,22 @@ describe("ribbonNamePlan (#455 / #449)", () => {
       })
     ).toEqual([]);
   });
+
+  it("rodar de novo sobre o resultado não muda nada (revisão do #468)", () => {
+    const brands = { "1": "Albano", "2": "Xingo", "12996": "Albano", "13801": "Albano" };
+    const first = [
+      fita("a", "Fita Maxi 32mm Verde Escuro", 100, "1", { subcategory: "Lisa" }),
+      fita("b", "Fita Master 32mm Xingo Verde Escuro", 100, "2", { subcategory: "Lisa" }),
+      fita("c", "Fita Maxi 32mm Modern Love Rose/ouro (cód. 12996)", 100, "12996", { subcategory: "Decorada" }),
+      fita("d", "Fita Maxi 32mm Modern Love Rose/ouro (cód. 13801)", 100, "13801", { subcategory: "Decorada" }),
+      fita("e", "Fita Maxi 32mm Nova Eva Lilas", 100, "1", { subcategory: "Decorada" }),
+    ];
+    const plan = ribbonNamePlan(first, brands);
+    const after = first.map((p) => {
+      const m = plan.find((x) => x.id === p.id);
+      return m ? ({ ...p, name: m.to.name, brand: m.to.brand } as Product) : p;
+    });
+    expect(ribbonNamePlan(after, brands)).toEqual([]);
+  });
 });
+

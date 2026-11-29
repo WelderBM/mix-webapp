@@ -72,6 +72,9 @@ export function ribbonNameParts(name: string): RibbonNameParts {
   const perMeter = /\bp\.? ?\/? ?metro\b/i.test(s);
   s = s.replace(/\bp\.? ?\/? ?metro\b/gi, " ");
   s = s.replace(/\(c[oó]d\.?\s*\d+\)/gi, " ");
+  // Desempate por marca de uma rodada anterior ("… 32mm × 100m (Xingo)"):
+  // sai do nome para a padronização ser idempotente (revisão do #468).
+  s = s.replace(/\(\s*[^()]*\)\s*$/, " ");
   const wm = /(\d{1,3}) ?mm(?=\s*[x×]|\b)/i.exec(s);
   const widthMm = wm ? Number(wm[1]) : null;
   s = s
