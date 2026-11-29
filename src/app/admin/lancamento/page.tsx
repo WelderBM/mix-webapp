@@ -64,6 +64,7 @@ import {
   subscribeAreasMeta,
   type AreasMeta,
 } from "@/lib/intake/areasMeta";
+import { openRollEstimate, openRollLabel } from "@/lib/intake/openRoll";
 
 // Fila de lançamento (issue #199): a atendente, na frente da prateleira,
 // acha o item em segundos — por ÁREA da loja (#231) → família, ou busca
@@ -717,6 +718,8 @@ function GroupRow({
 
 function IntakeRow({ item, onOpen }: { item: IntakeItem; onOpen: () => void }) {
   const discard = item.flags.map((f) => DISCARD_HINT[f]).filter(Boolean);
+  // Sugestão de criar o "p/ metro" (#436). Não bloqueia nada.
+  const openRoll = item.flags.includes("rolo_aberto") ? openRollEstimate(item.name, item.stock) : null;
   return (
     <li>
       <button
@@ -734,6 +737,11 @@ function IntakeRow({ item, onOpen }: { item: IntakeItem; onOpen: () => void }) {
             {item.stock.toLocaleString("pt-BR")} em estoque
           </p>
         </div>
+        {openRoll && (
+          <span className="shrink-0 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-medium text-purple-800">
+            {openRollLabel(openRoll)}
+          </span>
+        )}
         {discard.length > 0 && (
           <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
             {discard.join(" · ")}

@@ -92,6 +92,17 @@ describe("analyzeNoturnoRows", () => {
     expect(a.suggestedUnit).toBe("m");
   });
 
+  it("fita com estoque fora de múltiplo do rolo: provável rolo aberto (#436)", () => {
+    const [a, b, c] = analyzeNoturnoRows([
+      row({ code: "11", description: "FITA DEC CETIM C/H EU TE AMO ROSE 21,5MMX10M", stock: 22.47 }),
+      row({ code: "12", description: "FITA MAXI 32MMX100M LILAS", stock: 3 }),
+      row({ code: "13", description: "TNT BRANCO ROLO", stock: 12.5 }),
+    ]);
+    expect(a.flags).toContain("rolo_aberto");
+    expect(b.flags).not.toContain("rolo_aberto");
+    expect(c.flags).not.toContain("rolo_aberto"); // não é fita
+  });
+
   it("canoniza marca com grafia variante", () => {
     const [a] = analyzeNoturnoRows([row({ brand: "BELO CHARME" })]);
     expect(a.brand).toBe("BELLO CHARME");
