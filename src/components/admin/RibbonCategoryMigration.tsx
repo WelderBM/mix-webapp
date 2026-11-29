@@ -46,6 +46,15 @@ export function RibbonCategoryMigration({ products }: { products: Product[] }) {
         toast.error(`A categoria "${RIBBON_CATEGORY}" não existe. Crie em Categorias e tente de novo.`);
         return;
       }
+      // O doc da categoria vai PRIMEIRO (revisão do #466): é idempotente, e
+      // se um lote de produtos falhar depois, o plano continua aparecendo
+      // para repetir. Na ordem inversa, uma falha aqui deixaria os produtos
+      // movidos sem as subcategorias no menu e o botão já sumido.
+      const subs = ribbonCategorySubcategories(
+        { subcategories: (catDoc.data().subcategories ?? []) as CategorySubcategory[] },
+        [...new Set(plan.map((m) => m.to.subcategory))]
+      );
+      await updateDoc(catDoc.ref, { subcategories: subs });
       for (let i = 0; i < plan.length; i += BATCH) {
         const batch = writeBatch(db);
         for (const mv of plan.slice(i, i + BATCH)) {
@@ -56,11 +65,6 @@ export function RibbonCategoryMigration({ products }: { products: Product[] }) {
         }
         await batch.commit();
       }
-      const subs = ribbonCategorySubcategories(
-        { subcategories: (catDoc.data().subcategories ?? []) as CategorySubcategory[] },
-        [...new Set(plan.map((m) => m.to.subcategory))]
-      );
-      await updateDoc(catDoc.ref, { subcategories: subs });
       toast.success(`${plan.length} fitas em "${RIBBON_CATEGORY}".`);
       setOpen(false);
     } catch (err) {
