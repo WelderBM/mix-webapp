@@ -26,7 +26,7 @@ import { getProductImage } from "@/lib/image-utils";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { getEffectiveUnitPrice } from "@/lib/ribbon-pricing";
 import { filterRibbonsBy, ribbonFacets } from "@/lib/ribbon-facets";
-import { useShowMore } from "@/hooks/useShowMore";
+import { PAGE_PRODUCTS, PAGE_SWATCHES, useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 import { RibbonSectionFilter } from "@/components/features/RibbonSectionFilter";
 import { clampMeters, formatMeters, stepMeters } from "@/lib/meters";
@@ -34,8 +34,10 @@ import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
 import { productQuestionText } from "@/lib/whatsapp";
 
 // Quantas fitas aparecem por vez (#345): celular simples sofre com 79 cards.
-const ROLLS_PAGE = 12;
-const METER_PAGE = 20;
+// Padrão de listas do #451: rolos são grade de produtos (12), fitas por
+// metro são grade de amostras (18).
+const ROLLS_PAGE = PAGE_PRODUCTS;
+const METER_PAGE = PAGE_SWATCHES;
 
 function FitasContent() {
   // Só as fitas, não o catálogo inteiro (#399).
@@ -201,7 +203,10 @@ function FitasContent() {
   const countWithout = (list: typeof closedRolls, f: typeof rollFilter, mode: "roll" | "meter", skip: "size" | "finish") =>
     filterRibbonsBy(list, { ...f, [skip]: "" }, mode).length;
   const rollsPage = useShowMore(filteredRolls, ROLLS_PAGE, `${rollFilter.size}|${rollFilter.finish}|${ribbonQuery}`);
-  const openPage = useShowMore(filteredOpen, METER_PAGE, `${meterFilter.size}|${meterFilter.finish}|${ribbonQuery}`);
+  const openPage = useShowMore(filteredOpen, METER_PAGE, `${meterFilter.size}|${meterFilter.finish}|${ribbonQuery}`, {
+    // A fita escolhida continua visível mesmo além do corte (#451).
+    pinned: (p) => p.id === selectedRibbonId,
+  });
 
   const handleAddRoll = (product: any) => {
     const rollPrice = getEffectiveUnitPrice(product);
@@ -370,9 +375,10 @@ function FitasContent() {
                   </p>
                 )}
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-                  {rollsPage.visible.map((product) => (
+                  {rollsPage.visible.map((product, i) => (
                     <div
                       key={product.id}
+                      ref={rollsPage.itemRef(i)}
                       id={`ribbon-${product.id}`}
                       className={`relative rounded-xl transition-all ${
                         highlightedRibbonId === product.id
@@ -396,6 +402,8 @@ function FitasContent() {
                   remaining={rollsPage.remaining}
                   pageSize={ROLLS_PAGE}
                   onClick={rollsPage.showMore}
+                  shown={rollsPage.shown}
+                  total={rollsPage.total}
                 />
                 </>
               )}
@@ -446,8 +454,9 @@ function FitasContent() {
                         </p>
                       )}
                       {/* Grid responsivo ajustado para mobile e desktop */}
-                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[50vh] sm:max-h-[400px] overflow-y-auto p-1 custom-scrollbar">
-                        {openPage.visible.map((ribbon) => {
+                      {/* Sem caixa com rolagem própria (#451): a página rola com um gesto só. */}
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 p-1">
+                        {openPage.visible.map((ribbon, i) => {
                           const imgUrl = getProductImage(
                             ribbon.imageUrl,
                             ribbon.type
@@ -457,10 +466,21 @@ function FitasContent() {
                           return (
                             <div
                               key={ribbon.id}
+                              ref={openPage.itemRef(i)}
                               id={`ribbon-${ribbon.id}`}
+                              role="button"
+                              tabIndex={unavailable ? -1 : 0}
+                              aria-pressed={selectedRibbonId === ribbon.id}
+                              aria-disabled={unavailable || undefined}
                               onClick={() =>
                                 !unavailable && setSelectedRibbonId(ribbon.id)
                               }
+                              onKeyDown={(e) => {
+                                if (!unavailable && (e.key === "Enter" || e.key === " ")) {
+                                  e.preventDefault();
+                                  setSelectedRibbonId(ribbon.id);
+                                }
+                              }}
                               className={`rounded-lg border p-2 flex flex-col items-center gap-2 transition-all relative group ${
                                 unavailable
                                   ? "opacity-50 grayscale cursor-not-allowed border-slate-200 bg-white"
@@ -502,6 +522,8 @@ function FitasContent() {
                         remaining={openPage.remaining}
                         pageSize={METER_PAGE}
                         onClick={openPage.showMore}
+                        shown={openPage.shown}
+                        total={openPage.total}
                       />
                       </>
                     )}

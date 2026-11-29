@@ -5,7 +5,13 @@ import { Product, StoreSection } from "@/types";
 import { ProductCard } from "@/components/features/ProductCard";
 import { useCartStore } from "@/store/cartStore";
 import { useCategoryStore } from "@/store/categoryStore";
-import { resolveSectionProducts } from "@/lib/sections";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { normalizeSectionSource, resolveSectionProducts } from "@/lib/sections";
+
+// Carrossel da home e de /natura (#451): no máximo 12 cards, e o último é
+// "Ver todos" quando a vitrine é de uma categoria.
+const SHELF_MAX = 12;
 
 interface SectionProductShelfProps {
   section: StoreSection;
@@ -38,6 +44,12 @@ export const SectionProductShelf = ({
     : resolveSectionProducts(section, allProducts, categories);
 
   if (sectionProducts.length === 0) return null;
+  const shown = sectionProducts.slice(0, SHELF_MAX);
+  const source = normalizeSectionSource(section);
+  const seeAllHref =
+    source?.mode === "category" && source.categoryId
+      ? `/categoria/${source.categoryId}${source.subcategoryId ? `?sub=${source.subcategoryId}` : ""}`
+      : null;
 
   // Lógica de adição direta (movida do HomeClient para cá)
   const handleDirectAdd = (product: Product) => {
@@ -63,7 +75,7 @@ export const SectionProductShelf = ({
       )}
       <div className="flex-1 flex flex-col justify-center">
         <div className="flex gap-4 overflow-x-auto pb-4 -mx-4 px-4 scrollbar-hide snap-x md:mx-0 md:px-0 items-stretch h-full">
-          {sectionProducts.map((product) => (
+          {shown.map((product) => (
             <div
               key={product.id}
               className="min-w-[200px] w-[200px] md:w-[220px] snap-center h-full shrink-0"
@@ -82,6 +94,20 @@ export const SectionProductShelf = ({
               />
             </div>
           ))}
+          {seeAllHref && (
+            <Link
+              href={seeAllHref}
+              className="min-w-[160px] w-[160px] snap-center shrink-0 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <ArrowRight aria-hidden="true" />
+              Ver todos
+              {sectionProducts.length > SHELF_MAX && (
+                <span className="text-xs font-normal text-slate-500">
+                  +{sectionProducts.length - SHELF_MAX} produtos
+                </span>
+              )}
+            </Link>
+          )}
         </div>
       </div>
     </div>

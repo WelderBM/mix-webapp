@@ -67,14 +67,23 @@ export interface RibbonNameParts {
 
 // Tira do nome atual (ou da DESCRICAO) o que vira atributo: "Fita", linha,
 // marca, largura, comprimento, "p/ metro" e "(cód. N)".
-export function ribbonNameParts(name: string): RibbonNameParts {
+const KNOWN_BRANDS = /^(albano|xingo|cromus|rizzo|diversos)$/i;
+function isBrandWord(word: string, brand?: string): boolean {
+  const w = word.trim();
+  return KNOWN_BRANDS.test(w) || (!!brand && w.toLowerCase() === brand.trim().toLowerCase());
+}
+
+export function ribbonNameParts(name: string, brand?: string): RibbonNameParts {
   let s = ` ${name} `;
   const perMeter = /\bp\.? ?\/? ?metro\b/i.test(s);
   s = s.replace(/\bp\.? ?\/? ?metro\b/gi, " ");
   s = s.replace(/\(c[oó]d\.?\s*\d+\)/gi, " ");
   // Desempate por marca de uma rodada anterior ("… 32mm × 100m (Xingo)"):
-  // sai do nome para a padronização ser idempotente (revisão do #468).
-  s = s.replace(/\(\s*[^()]*\)\s*$/, " ");
+  // sai do nome para a padronização ser idempotente (revisão do #468). Só
+  // parêntese que é marca: "(claro)" editado à mão fica (revisão do #468).
+  s = s.replace(/\(\s*([^()]*)\)\s*$/, (all, inner: string) =>
+    isBrandWord(inner, brand) ? " " : all
+  );
   const wm = /(\d{1,3}) ?mm(?=\s*[x×]|\b)/i.exec(s);
   const widthMm = wm ? Number(wm[1]) : null;
   s = s
@@ -117,9 +126,10 @@ const LISA_MODELS = /^(Select|FM)\b/;
 export function ribbonDisplayName(
   name: string,
   meters: number | null | undefined,
-  subcategory?: string
+  subcategory?: string,
+  brand?: string
 ): string {
-  const parts = ribbonNameParts(name);
+  const parts = ribbonNameParts(name, brand);
   const isLisa = subcategory === "Lisa";
   const label =
     isLisa && parts.label && !LISA_MODELS.test(parts.label) && !/^Lisa\b/.test(parts.label)

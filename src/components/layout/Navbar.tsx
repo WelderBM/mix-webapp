@@ -35,6 +35,9 @@ import { getVisibleCategories } from "@/lib/categories";
 import { useMenuCounts } from "@/hooks/useMenuCounts";
 import { cn } from "@/lib/utils";
 
+// Subcategorias por categoria no menu do celular (#451).
+const MOBILE_SUBS_MAX = 6;
+
 const Navbar = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const pathname = usePathname();
@@ -274,7 +277,7 @@ const Navbar = () => {
                   openGroup === "Loja" && "opacity-100 visible translate-y-0"
                 )}
               >
-                <div className="bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden p-2 max-h-[70vh] overflow-y-auto">
+                <div className="bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden p-2 max-h-[70vh] overflow-y-auto overscroll-contain">
                   {visibleCategories.map((category) => (
                     <div key={category.id} className="p-1">
                       <Link
@@ -348,7 +351,7 @@ const Navbar = () => {
             </SheetTitle>
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto py-6 px-4 space-y-6">
+          <div className="flex-1 overflow-y-auto overscroll-contain py-6 px-4 space-y-6">
             {navCategories.map((cat) => (
               <div key={cat.label} className="space-y-3">
                 {cat.type === "link" ? (
@@ -437,7 +440,9 @@ const Navbar = () => {
 
                       {category.visibleSubcategories.length > 0 && (
                         <div className="flex flex-wrap gap-2 pl-2">
-                          {category.visibleSubcategories.map((sub) => (
+                          {/* Até 6 subcategorias no menu do celular (#451); o resto
+                              fica na página da categoria. */}
+                          {category.visibleSubcategories.slice(0, MOBILE_SUBS_MAX).map((sub) => (
                             <Link
                               key={sub.id}
                               href={`/categoria/${category.id}?sub=${sub.id}`}
@@ -447,6 +452,15 @@ const Navbar = () => {
                               {sub.name}
                             </Link>
                           ))}
+                          {category.visibleSubcategories.length > MOBILE_SUBS_MAX && (
+                            <Link
+                              href={`/categoria/${category.id}`}
+                              onClick={() => setIsMobileMenuOpen(false)}
+                              className="min-h-11 flex items-center justify-center text-xs font-semibold text-purple-700 bg-white border border-dashed border-purple-200 rounded-full px-3 py-2"
+                            >
+                              Ver todas ({category.visibleSubcategories.length})
+                            </Link>
+                          )}
                         </div>
                       )}
                     </div>

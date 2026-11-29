@@ -28,6 +28,9 @@ const BATCH = 400;
 export function RibbonNameMigration({ products }: { products: Product[] }) {
   const [open, setOpen] = useState(false);
   const [brands, setBrands] = useState<Record<string, string | undefined> | null>(null);
+  // Leitura das marcas incompleta: aplicar gravaria desempates errados que a
+  // próxima rodada trocaria (revisão do #468). Bloqueia o "Aplicar".
+  const [brandsError, setBrandsError] = useState(false);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
@@ -36,7 +39,14 @@ export function RibbonNameMigration({ products }: { products: Product[] }) {
 
   // Marca de cada fita pela fila do Noturno (intake_items/{sourceCode}).
   useEffect(() => {
-    if (!open || brands) return;
+    if (!open) {
+      if (brandsError) {
+        setBrandsError(false);
+        setBrands(null);
+      }
+      return;
+    }
+    if (brands) return;
     let alive = true;
     (async () => {
       const codes = [...new Set(ribbons.map((p) => p.sourceCode).filter(Boolean) as string[])];
@@ -52,14 +62,14 @@ export function RibbonNameMigration({ products }: { products: Product[] }) {
         }
       } catch (err) {
         console.error(err);
-        toast.error("Não consegui ler as marcas do Noturno. Os nomes aparecem mesmo assim.");
+        if (alive) setBrandsError(true);
       }
       if (alive) setBrands(out);
     })();
     return () => {
       alive = false;
     };
-  }, [open, brands, ribbons]);
+  }, [open, brands, brandsError, ribbons]);
 
   // Padrão: marca tudo que não parece editado à mão.
   useEffect(() => {
@@ -111,6 +121,11 @@ export function RibbonNameMigration({ products }: { products: Product[] }) {
           {!brands ? (
             <p className="flex items-center gap-2 text-sm text-slate-600">
               <Loader2 size={16} className="animate-spin" /> Lendo as marcas no Noturno…
+            </p>
+          ) : brandsError ? (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+              Não consegui ler as marcas no Noturno. Feche e abra de novo para tentar outra vez; sem as
+              marcas, os nomes repetidos sairiam desempatados errado.
             </p>
           ) : plan.length === 0 ? (
             <p className="text-sm text-slate-600">Todas as fitas já estão no padrão.</p>
@@ -165,7 +180,7 @@ export function RibbonNameMigration({ products }: { products: Product[] }) {
             <Button variant="ghost" className="h-11" disabled={saving} onClick={() => setOpen(false)}>
               Cancelar
             </Button>
-            <Button className="h-11 gap-2" disabled={saving || chosen.length === 0} onClick={apply}>
+            <Button className="h-11 gap-2" disabled={saving || brandsError || chosen.length === 0} onClick={apply}>
               {saving && <Loader2 size={16} className="animate-spin" />}
               Aplicar em {chosen.length} fitas
             </Button>

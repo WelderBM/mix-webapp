@@ -31,6 +31,8 @@ import { useCartStore } from "@/store/cartStore";
 import { Product } from "@/types";
 import { cn, formatCurrency } from "@/lib/utils";
 import { SafeImage } from "../ui/SafeImage";
+import { PagedGrid } from "@/components/ui/PagedGrid";
+import { PAGE_PRODUCTS } from "@/hooks/useShowMore";
 
 // Helper de soma segura para evitar 0.1 + 0.2 = 0.3000004
 const safeSum = (a: number, b: number) => Number((a + b).toFixed(2));
@@ -185,7 +187,7 @@ export function KitBuilderModal() {
 
         <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
           <div className="flex-1 flex flex-col border-r min-h-0">
-            <div className="flex-1 overflow-y-auto p-6 pb-24 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-6 pb-24 custom-scrollbar">
               {/* PASSO 1 */}
               {currentStep === 1 && (
                 <div className="space-y-6">
@@ -231,8 +233,14 @@ export function KitBuilderModal() {
                             </button>
                             {isExpanded && (
                               <div className="p-4 bg-white border-t animate-in slide-in-from-top-2 fade-in duration-200">
-                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                                  {items.map((p) => {
+                                {/* 12 itens por vez em cada categoria (#451). */}
+                                <PagedGrid
+                                  className="grid grid-cols-2 sm:grid-cols-3 gap-4"
+                                  items={items}
+                                  pageSize={PAGE_PRODUCTS}
+                                  resetKey={category}
+                                  getKey={(p) => p.id}
+                                  render={(p) => {
                                     const qty = getItemQuantity(p.id);
                                     return (
                                       <div
@@ -309,8 +317,8 @@ export function KitBuilderModal() {
                                         </div>
                                       </div>
                                     );
-                                  })}
-                                </div>
+                                  }}
+                                />
                               </div>
                             )}
                           </div>
@@ -547,7 +555,7 @@ export function KitBuilderModal() {
             <h4 className="font-bold text-slate-700 flex items-center gap-2 text-sm uppercase tracking-wider shrink-0">
               <List size={14} /> Seu Kit
             </h4>
-            <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto overscroll-contain pr-2 custom-scrollbar">
               <div className="space-y-3">
                 {composition.internalItems.map((item) => (
                   <div

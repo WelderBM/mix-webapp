@@ -46,7 +46,12 @@ const FINISHES: readonly string[] = RIBBON_SUBCATEGORIES;
 export function ribbonFinishOf(p: P): string | null {
   if (p.subcategory && FINISHES.includes(p.subcategory)) return p.subcategory;
   if (p.subcategory === "Nacorado") return "Nacarado";
-  if (p.subcategory === "Fita para laço") return ribbonSubcategory(p.name ?? "").subcategory;
+  if (p.subcategory === "Fita para laço") {
+    // Só quando uma regra casou: o "Decorada" de reserva fica sem chip
+    // (revisão do #469).
+    const g = ribbonSubcategory(p.name ?? "");
+    return g.matched ? g.subcategory : null;
+  }
   return null;
 }
 
@@ -94,6 +99,14 @@ export function ribbonFacets(
         finishes.set(fin, cur);
       }
     }
+  }
+  // O chip escolhido nunca some da linha, mesmo com contagem 0 (busca que não
+  // casa com nada): senão a linha ficaria sem nenhum chip marcado com o filtro
+  // ainda ativo (revisão do #469).
+  if (f.finish && !finishes.has(f.finish)) finishes.set(f.finish, { key: f.finish, label: f.finish, count: 0 });
+  if (f.size && !sizes.has(f.size)) {
+    const [w, l] = f.size.split("x").map(Number);
+    sizes.set(f.size, { key: f.size, label: l ? `${w}mm × ${l}m` : `${w}mm`, count: 0, w: w || 0, l: l || 0 });
   }
   return {
     sizes: [...sizes.values()]

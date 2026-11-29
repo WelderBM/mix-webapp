@@ -30,7 +30,7 @@ export function ribbonNamePlan(
       return {
         p,
         brand,
-        name: ribbonDisplayName(p.name, p.ribbonInventory?.totalRollMeters, sub),
+        name: ribbonDisplayName(p.name, p.ribbonInventory?.totalRollMeters, sub, brand),
         tieBreak: undefined as RibbonRename["tieBreak"],
       };
     });

@@ -12,16 +12,23 @@ export function StockNote({
   checkedAt,
   freshDays,
   question,
+  soldOut = false,
 }: {
   checkedAt: string | null;
   freshDays?: number;
   question: string;
+  // Produto esgotado: não fala em "estoque conferido" (revisão do #465).
+  soldOut?: boolean;
 }) {
   const [state, setState] = useState<StockFreshness | null>(null);
   useEffect(() => {
     const ms = checkedAt ? Date.parse(checkedAt) : NaN;
-    setState(stockFreshness(Number.isFinite(ms) ? ms : null, freshDays, Date.now()));
-  }, [checkedAt, freshDays]);
+    setState(
+      soldOut
+        ? { kind: "unknown" }
+        : stockFreshness(Number.isFinite(ms) ? ms : null, freshDays, Date.now())
+    );
+  }, [checkedAt, freshDays, soldOut]);
 
   return (
     <div className="mt-4 space-y-2 text-center" aria-live="polite">
