@@ -1,3 +1,4 @@
+import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
 import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
     "artigos de festa boa vista",
     "balões são roque boa vista",
     "decoração de festa roraima",
-    "loja de balões sen helio campos",
+    "loja de balões doutor silvio botelho",
   ],
   alternates: {
     // Relativo: o metadataBase do layout completa com o domínio certo (#400).
@@ -49,7 +50,7 @@ export default function BaloesBoaVistaPage() {
           </h1>
           <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
             Encontre balões São Roque, metalizados, candy colors e tudo para sua
-            decoração no bairro Sen. Hélio Campos. Simule seu pedido online e
+            decoração no bairro {STORE_ADDRESS.neighborhood}. Simule seu pedido online e
             retire na loja!
           </p>
 
@@ -90,7 +91,7 @@ export default function BaloesBoaVistaPage() {
                 />
                 <FeatureItem
                   title="Localização Acessível"
-                  desc="Estamos no coração do Sen. Hélio Campos, fácil de chegar e estacionar."
+                  desc={`Estamos no bairro ${STORE_ADDRESS.neighborhood}, fácil de chegar e estacionar.`}
                 />
                 <FeatureItem
                   title="Preços Competitivos"
@@ -102,7 +103,7 @@ export default function BaloesBoaVistaPage() {
             <div className="relative h-[500px] rounded-3xl overflow-hidden shadow-2xl group border-4 border-white">
               <SafeImage
                 src="/loja-fachada.webp"
-                alt="Loja Mix Novidades em Boa Vista - Sen. Hélio Campos"
+                alt={`Loja Mix Novidades em Boa Vista - ${STORE_ADDRESS.neighborhood}`}
                 name="Fachada Mix Novidades"
                 fill
                 sizes="(min-width: 768px) 50vw, 100vw"
@@ -114,8 +115,8 @@ export default function BaloesBoaVistaPage() {
                   <MapPin size={18} className="text-purple-400" /> Mix Novidades
                 </p>
                 <p className="text-sm opacity-90 pl-6">
-                  Rua Pedro Aldemar Bantim, 945
-                  <br /> Sen. Hélio Campos
+                  {STORE_ADDRESS.street}
+                  <br /> {STORE_ADDRESS.neighborhood}
                 </p>
               </div>
             </div>
@@ -133,7 +134,7 @@ export default function BaloesBoaVistaPage() {
           <div className="grid gap-6">
             <FaqItem
               q="Onde comprar balões baratos em Boa Vista?"
-              a="Na Mix Novidades você encontra balões a partir de preços acessíveis com a qualidade São Roque. Nossa loja fica no Senador Hélio Campos."
+              a={`Na Mix Novidades você encontra balões a partir de preços acessíveis com a qualidade São Roque. Nossa loja fica no bairro ${STORE_ADDRESS.neighborhood}.`}
             />
             <FaqItem
               q="Quais marcas de balão vocês trabalham?"
@@ -154,7 +155,7 @@ export default function BaloesBoaVistaPage() {
             Venha nos visitar
           </h2>
           <p className="text-slate-500 mb-8">
-            Rua Pedro Aldemar Bantim, 945 - Sen. Hélio Campos - Boa Vista RR
+            {STORE_ADDRESS_LINE}
           </p>
 
           <div className="max-w-5xl mx-auto h-96 rounded-3xl overflow-hidden shadow-xl border border-slate-200 bg-slate-200 relative">

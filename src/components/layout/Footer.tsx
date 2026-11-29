@@ -1,4 +1,5 @@
 "use client";
+import { STORE_ADDRESS, STORE_CITY_LINE } from "@/lib/storeAddress";
 import {
   MapPin,
   Phone,
@@ -85,11 +86,11 @@ export function Footer() {
               <MapPin className="text-white shrink-0" size={20} />
             </div>
             <p className="text-sm leading-relaxed mt-1">
-              Rua Pedro Aldemar Bantim, 945
+              {STORE_ADDRESS.street}
               <br />
-              Sen. Hélio Campos
+              {STORE_ADDRESS.neighborhood}
               <br />
-              Boa Vista - RR
+              {STORE_CITY_LINE}
             </p>
           </a>
           <a
