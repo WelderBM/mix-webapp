@@ -31,14 +31,15 @@ describe("SectionProductShelf (#451)", () => {
     expect(link.textContent).toContain("+8 produtos");
   });
 
-  it("vitrine manual não ganha 'Ver todos'", () => {
+  it("vitrine manual não ganha 'Ver todos' nem corta os produtos (revisão do #470)", () => {
     render(
       <SectionProductShelf
         preResolved
-        allProducts={prods.slice(0, 3)}
+        allProducts={prods.slice(0, 15)}
         section={{ id: "s", title: "X", type: "product_shelf", width: "full", isActive: true, source: { mode: "manual", productIds: [] } } as never}
       />
     );
     expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getAllByTestId("card")).toHaveLength(15);
   });
 });

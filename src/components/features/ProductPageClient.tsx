@@ -137,6 +137,17 @@ export default function ProductPageClient({
   const recentlyViewedProducts = recentAll.slice(0, RELATED_PRODUCTS_LIMIT);
   // Grupos de opções abertos por inteiro ("Ver todas as N opções", #451).
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  // Ao abrir um grupo, o foco vai para o primeiro chip que apareceu (padrão
+  // do #451; revisão do #470).
+  const [focusGroup, setFocusGroup] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusGroup) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-options-group="${CSS.escape(focusGroup)}"] button:nth-of-type(${PAGE_OPTIONS + 1})`
+    );
+    el?.focus();
+    setFocusGroup(null);
+  }, [focusGroup]);
   const capOptions = <T,>(group: string, list: T[], isSelected: (x: T) => boolean): T[] =>
     openGroups[group] || list.length <= PAGE_OPTIONS
       ? list
@@ -148,7 +159,10 @@ export default function ProductPageClient({
         remaining={total - shown}
         pageSize={total}
         total={total}
-        onClick={() => setOpenGroups((g) => ({ ...g, [group]: true }))}
+        onClick={() => {
+          setOpenGroups((g) => ({ ...g, [group]: true }));
+          setFocusGroup(group);
+        }}
       />
     ) : null;
 
@@ -477,7 +491,7 @@ export default function ProductPageClient({
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {key}
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2" data-options-group={`dim:${key}`}>
                       {(() => {
                         const values = dimensionOptions[key].filter((value) =>
                           isOptionAvailable(
@@ -529,7 +543,7 @@ export default function ProductPageClient({
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {type}
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2" data-options-group={`var:${type}`}>
                       {capOptions(`var:${type}`, options, (v) => selectedVariantId === v.id).map((variant) => {
                         const isSelected = selectedVariantId === variant.id;
                         const outOfStock = variant.inStock === false;

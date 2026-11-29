@@ -9,8 +9,9 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { normalizeSectionSource, resolveSectionProducts } from "@/lib/sections";
 
-// Carrossel da home e de /natura (#451): no máximo 12 cards, e o último é
-// "Ver todos" quando a vitrine é de uma categoria.
+// Carrossel da home e de /natura (#451): vitrine de categoria mostra no máximo
+// 12 cards, e o último é "Ver todos". Vitrine manual, de tag ou de estoque
+// baixo não tem página de destino, então não corta (revisão do #470).
 const SHELF_MAX = 12;
 
 interface SectionProductShelfProps {
@@ -44,12 +45,12 @@ export const SectionProductShelf = ({
     : resolveSectionProducts(section, allProducts, categories);
 
   if (sectionProducts.length === 0) return null;
-  const shown = sectionProducts.slice(0, SHELF_MAX);
   const source = normalizeSectionSource(section);
   const seeAllHref =
     source?.mode === "category" && source.categoryId
       ? `/categoria/${source.categoryId}${source.subcategoryId ? `?sub=${source.subcategoryId}` : ""}`
       : null;
+  const shown = seeAllHref ? sectionProducts.slice(0, SHELF_MAX) : sectionProducts;
 
   // Lógica de adição direta (movida do HomeClient para cá)
   const handleDirectAdd = (product: Product) => {
