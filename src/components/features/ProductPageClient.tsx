@@ -18,6 +18,7 @@ import { productQuestionText } from "@/lib/whatsapp";
 import { SITE_URL } from "@/lib/siteUrl";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 import { PAGE_OPTIONS } from "@/hooks/useShowMore";
+import { ProductDetails } from "@/components/features/ProductDetails";
 
 // Cap de exibição das duas vitrines novas (issue #168) — mesma ordem de
 // grandeza de MAX_RECENTLY_VIEWED (useRecentlyViewed.ts), o bastante pra
@@ -581,6 +582,8 @@ export default function ProductPageClient({
                 {product.description}
               </p>
             )}
+
+            <ProductDetails product={product} />
 
             <div className="mt-8 space-y-4 relative">
               {" "}
