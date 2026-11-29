@@ -333,6 +333,13 @@ export default function NoturnoImportPage() {
         { lastImportedAt: serverTimestamp() },
         { merge: true },
       );
+      // Data pública da conferência do estoque, para o texto honesto da
+      // loja (#460). `intake_meta` só o admin lê; esta cópia é só a data.
+      await setDoc(
+        doc(db, "settings", "stockMeta"),
+        { checkedAt: serverTimestamp() },
+        { merge: true },
+      );
       setDone({
         ...merge,
         soldOut: stockSync.filter((u) => !u.inStock).length,

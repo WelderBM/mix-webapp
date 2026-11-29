@@ -1,11 +1,14 @@
 "use client";
+import { StockNote } from "@/components/features/StockNote";
+import { productQuestionText } from "@/lib/whatsapp";
+import { SITE_URL } from "@/lib/siteUrl";
 
 import { useEffect, useState } from "react";
 import { Product, ProductVariant, ProductImage, CartItem } from "@/types";
 import { useCartStore } from "@/store/cartStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ShoppingCart, Check, ShieldCheck } from "lucide-react";
+import { ShoppingCart, ShieldCheck } from "lucide-react";
 import { ProductImageGallery } from "@/components/features/ProductImageGallery";
 import { ProductCard } from "@/components/features/ProductCard";
 import { BackButton } from "@/components/ui/BackButton";
@@ -83,9 +86,16 @@ function isImageRelevant(
 
 interface ProductPageClientProps {
   product: Product;
+  // Última importação do Noturno (ISO) e prazo das Configurações (#460).
+  stockCheckedAt?: string | null;
+  stockFreshDays?: number;
 }
 
-export default function ProductPageClient({ product }: ProductPageClientProps) {
+export default function ProductPageClient({
+  product,
+  stockCheckedAt = null,
+  stockFreshDays,
+}: ProductPageClientProps) {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
@@ -566,12 +576,20 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
                   ? "Selecione uma Variação"
                   : "Adicionar ao Carrinho"}
               </Button>
-              <div className="flex items-center justify-center gap-6 text-xs text-slate-400 mt-4">
+              {/* Sem selo fixo de "Estoque Disponível" (#460): ele aparecia
+                  até em produto esgotado. O texto depende da idade da
+                  última importação do Noturno. */}
+              <StockNote
+                checkedAt={stockCheckedAt}
+                freshDays={stockFreshDays}
+                question={productQuestionText(
+                  product.name,
+                  `${SITE_URL}/produto/${product.id}`
+                )}
+              />
+              <div className="flex items-center justify-center gap-6 text-xs text-slate-500 mt-4">
                 <span className="flex items-center gap-1">
                   <ShieldCheck size={14} /> Compra Segura
-                </span>
-                <span className="flex items-center gap-1">
-                  <Check size={14} /> Estoque Disponível
                 </span>
               </div>
             </div>

@@ -1,4 +1,6 @@
 "use client";
+import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
+import { productQuestionText } from "@/lib/whatsapp";
 
 import { useEffect, useRef, useState, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -29,7 +31,7 @@ import { filterRibbons, ribbonSections } from "@/lib/ribbon-sections";
 import { useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 import { RibbonSectionFilter } from "@/components/features/RibbonSectionFilter";
-import { clampMeters, stepMeters } from "@/lib/meters";
+import { clampMeters, formatMeters, stepMeters } from "@/lib/meters";
 
 // Quantas fitas aparecem por vez (#345): celular simples sofre com 79 cards.
 const ROLLS_PAGE = 12;
@@ -201,10 +203,7 @@ function FitasContent() {
       toast.error("Essa fita ainda não tem preço por metro configurado.");
       return;
     }
-    const meters = clampMeters(
-      meterAmount,
-      product.ribbonInventory?.remainingMeters
-    );
+    const meters = clampMeters(meterAmount);
     const totalPrice = meterPrice * meters;
     addItem({
       cartId: crypto.randomUUID(),
@@ -225,7 +224,10 @@ function FitasContent() {
   const selectedMeterProduct = openRibbons.find(
     (p) => p.id === selectedRibbonId
   );
-  const meterMax = selectedMeterProduct?.ribbonInventory?.remainingMeters;
+  // Sem teto pela metragem estimada do rolo aberto (#460): o número do site
+  // é estimativa (o balcão vende sem lançar), então ele não pode barrar uma
+  // venda que a loja consegue fazer. A metragem é conferida antes do corte.
+  const meterMax = null;
   // Campo vazio no meio da digitação: mostra 0, não "NaN" (revisão do #387).
   const shownMeters = Number.isFinite(meterAmount) ? meterAmount : 0;
   const selectedMeterPrice = selectedMeterProduct
@@ -531,6 +533,19 @@ function FitasContent() {
                         metros lineares
                       </span>
                     </div>
+                    <p className="mt-3 text-sm text-slate-600">
+                      A metragem é conferida antes do corte.
+                    </p>
+                    <AskWhatsAppButton
+                      className="mt-2 sm:w-auto"
+                      text={
+                        selectedMeterProduct
+                          ? productQuestionText(
+                              `${selectedMeterProduct.name} (${formatMeters(shownMeters)} m)`
+                            )
+                          : "Oi! Tenho uma dúvida sobre as fitas por metro."
+                      }
+                    />
                   </section>
                 </div>
 

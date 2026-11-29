@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/providers/ThemeProvider";
 import Navbar from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import ConditionalFooter from "@/components/layout/ConditionalFooter";
+import { FloatingWhatsApp } from "@/components/layout/FloatingWhatsApp";
 import { Toaster } from "@/components/ui/sonner";
 import { CartSidebar } from "@/components/features/CartSidebar";
 // 1. IMPORT DO MODAL (lazy via wrapper client — ver KitBuilderModalLoader.tsx.
@@ -94,6 +95,7 @@ export default function RootLayout({
           <div className="min-h-screen">{children}</div>
 
           <ConditionalFooter />
+          <FloatingWhatsApp />
           <CartSidebar />
           <CatalogOnDemand />
           <Toaster

@@ -1,0 +1,31 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, afterEach, vi } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
+
+let pathname = "/";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
+
+import { FloatingWhatsApp } from "./FloatingWhatsApp";
+
+afterEach(cleanup);
+
+describe("FloatingWhatsApp (#460)", () => {
+  it("aparece na loja com a página de origem na mensagem", () => {
+    pathname = "/produto/abc";
+    render(<FloatingWhatsApp />);
+    const link = screen.getByRole("link", { name: "Falar com a Mix no WhatsApp" });
+    expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain("/produto/abc");
+  });
+
+  it("não aparece no admin", () => {
+    pathname = "/admin/pedidos";
+    render(<FloatingWhatsApp />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("em /fitas sobe para não cobrir a barra fixa do celular", () => {
+    pathname = "/fitas";
+    render(<FloatingWhatsApp />);
+    expect(screen.getByRole("link").className).toContain("6.5rem");
+  });
+});

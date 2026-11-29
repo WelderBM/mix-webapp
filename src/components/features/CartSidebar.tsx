@@ -416,7 +416,8 @@ export function CartSidebar() {
                     // Fita por metro: passo de 0,5 m; o "−" para em 0,5 m
                     // e não remove o item (relatório 27/10).
                     const perMeter = isPerMeterCartItem(item);
-                    const meterMax = item.product?.ribbonInventory?.remainingMeters;
+                    // Sem teto pela metragem estimada (#460): conferida antes do corte.
+                    const meterMax = null;
                     const unitLabel = item.product ? getEffectiveUnitLabel(item.product) : "un";
 
                     return (
