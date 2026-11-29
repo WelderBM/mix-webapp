@@ -61,6 +61,8 @@ import {
 } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
+import { RibbonCategoryMigration } from "@/components/admin/RibbonCategoryMigration";
+import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 // O carrinho já compõe o nome do item como "Laço {modelo}" (ver
 // LacoBuilder.tsx). Se o admin também salvar "Laço" dentro do nome do
@@ -258,6 +260,7 @@ export function RibbonsTab({
             onOpenChange={setPhotoRefreshOpen}
             products={allProducts}
           />
+          <RibbonCategoryMigration products={allProducts} />
 
           <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
             <Button
@@ -307,7 +310,7 @@ export function RibbonsTab({
               onEditProduct({
                 id: "",
                 name: "",
-                category: "Fitas",
+                category: RIBBON_CATEGORY,
                 type: "RIBBON",
                 imageUrl: "",
                 inStock: true,
