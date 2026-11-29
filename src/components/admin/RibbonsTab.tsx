@@ -1,4 +1,6 @@
 "use client";
+import { RibbonCategoryMigration } from "@/components/admin/RibbonCategoryMigration";
+import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 import { Dispatch, SetStateAction, useMemo, useState } from "react";
 import { doc, setDoc, updateDoc } from "firebase/firestore";
@@ -258,6 +260,7 @@ export function RibbonsTab({
             onOpenChange={setPhotoRefreshOpen}
             products={allProducts}
           />
+          <RibbonCategoryMigration products={allProducts} />
 
           <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
             <Button
@@ -307,7 +310,7 @@ export function RibbonsTab({
               onEditProduct({
                 id: "",
                 name: "",
-                category: "Fitas",
+                category: RIBBON_CATEGORY,
                 type: "RIBBON",
                 imageUrl: "",
                 inStock: true,

@@ -120,8 +120,9 @@ describe("fitas de plástico por linha (nomes reais do Noturno)", () => {
     expect(p).toMatchObject({
       name: "Fita Maxi 32mm Amor Sem Fim Rosa",
       type: "RIBBON",
-      category: "Fitas",
-      subcategory: "Fita para laço",
+      // #453: categoria única; "Amor Sem Fim" é Decorada (Albano).
+      category: "Fitas para laço",
+      subcategory: "Decorada",
       unit: "m",
       price: 0.5,
       rollPrice: 18.9,

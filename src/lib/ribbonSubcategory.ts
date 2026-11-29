@@ -1,0 +1,56 @@
+// Categoria única das fitas de laço (#453, decisão do dono de 28/11): tudo em
+// "Fitas para laço", com a subcategoria pelo ACABAMENTO. Quando existe, vale
+// a classificação do fabricante (Albano separa a Fita Maxi em Lisa, Laminada,
+// Decorada e Paper Look, lojaalbano.com.br, 28/11).
+
+export const RIBBON_CATEGORY = "Fitas para laço";
+
+export const RIBBON_SUBCATEGORIES = [
+  "Lisa",
+  "Decorada",
+  "Paper Look",
+  "Laminada",
+  "Listrada",
+  "Glitter",
+  "Textura",
+  "Nacarado",
+] as const;
+export type RibbonSubcategory = (typeof RIBBON_SUBCATEGORIES)[number];
+
+// Da mais específica para a mais geral: Metal Shine antes de Select,
+// Paper Look e Listrada antes da regra de cor.
+const RULES: { test: RegExp; sub: RibbonSubcategory }[] = [
+  { test: /\bMETAL ?SHINE\b/, sub: "Laminada" },
+  { test: /\bPAPER ?LOOK\b/, sub: "Paper Look" },
+  { test: /\bLISTRAD[AO]S?\b/, sub: "Listrada" },
+  { test: /\bGLITT?ER\b/, sub: "Glitter" },
+  { test: /\bTEXTURA\b/, sub: "Textura" },
+  { test: /\bNACARAD[AO]\b/, sub: "Nacarado" },
+  {
+    test: /\b(DECORAD[AO]|FLORAL|FM ?03D|LINE|NOVA EVA|TRAMA|LOVE|PRA VOCE|AMOR SEM FIM|VALENTINE|BUNNIES|BLOSSOM|FLORES COM AMOR|PRIMAVERA|CECILIA|FIORELLA|BELLA FLORA|PRA TE VER SORRIR|COM AMOR)\b/,
+    sub: "Decorada",
+  },
+  // Linhas de cor única: Maxi de cor, FM 100L, Select, Master Xingo,
+  // Plástica Cromus de cor.
+  { test: /\b(SELECT|FM ?100L|MAXI|MASTER|PLASTICA|CROMUS|XINGO)\b/, sub: "Lisa" },
+];
+
+const normalize = (s: string) =>
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+
+export interface RibbonSubcategoryGuess {
+  subcategory: RibbonSubcategory;
+  // false = nenhuma regra casou; caiu em "Decorada" e a prévia avisa.
+  matched: boolean;
+}
+
+export function ribbonSubcategory(name: string): RibbonSubcategoryGuess {
+  const n = normalize(name);
+  const rule = RULES.find((r) => r.test.test(n));
+  return rule ? { subcategory: rule.sub, matched: true } : { subcategory: "Decorada", matched: false };
+}
+
+// Nome antigo com erro de digitação, no doc da categoria e nos produtos.
+export const LEGACY_SUBCATEGORY_RENAMES: Record<string, RibbonSubcategory> = {
+  Nacorado: "Nacarado",
+};

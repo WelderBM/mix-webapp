@@ -1,3 +1,4 @@
+import { RIBBON_CATEGORY, ribbonSubcategory } from "@/lib/ribbonSubcategory";
 import type { Product } from "@/types";
 import type { IntakeItem } from "@/types/intake";
 import { classifySubcategory } from "./subcategories";
@@ -221,8 +222,9 @@ export function buildRibbonProduct(
   return {
     name,
     type: "RIBBON",
-    category: "Fitas",
-    subcategory: "Fita para laço",
+    // Padrão novo (#453): categoria única, subcategoria pelo acabamento.
+    category: RIBBON_CATEGORY,
+    subcategory: ribbonSubcategory(name).subcategory,
     unit: "m",
     price: prices.meterPrice,
     rollPrice: prices.rollPrice,

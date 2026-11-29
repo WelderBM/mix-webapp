@@ -1,4 +1,5 @@
 "use client";
+import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import {
@@ -238,7 +239,7 @@ export default function BatchImportPage() {
               rollPrice: toOptionalPositiveNumber(item.rollPrice),
               originalPrice: item.originalPrice ?? undefined,
               type: item.type || "RIBBON",
-              category: item.category || "Fitas",
+              category: item.category || RIBBON_CATEGORY,
               imageUrl: item.imageUrl || "",
               images: item.images || [],
               unit: item.unit || "m",
