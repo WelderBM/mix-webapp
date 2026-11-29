@@ -304,16 +304,18 @@ describe("CartSidebar — progressive disclosure do checkout (#72)", () => {
     expect(credit.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("com \"O motoboy tem maquininha\" ligado, Entrega oferece cartão (#56)", async () => {
+  it("Entrega não oferece cartão nem com o campo antigo cardOnDelivery salvo (#450)", async () => {
     const { useSettingsStore } = await import("@/store/settingsStore");
     const before = useSettingsStore.getState().settings;
-    useSettingsStore.setState({ settings: { ...before, payment: { cardOnDelivery: true } } });
+    useSettingsStore.setState({ settings: { ...before, payment: { cardOnDelivery: true } } as any });
     try {
       render(<CartSidebar />);
       fireEvent.click(screen.getByRole("radio", { name: "Entrega" }));
       fireEvent.click(screen.getByRole("combobox"));
       const credit = await screen.findByRole("option", { name: /Cartão de Crédito/ });
-      expect(credit.getAttribute("aria-disabled")).not.toBe("true");
+      expect(credit.getAttribute("aria-disabled")).toBe("true");
+      const debit = screen.getByRole("option", { name: /Cartão de Débito/ });
+      expect(debit.getAttribute("aria-disabled")).toBe("true");
     } finally {
       useSettingsStore.setState({ settings: before });
     }
