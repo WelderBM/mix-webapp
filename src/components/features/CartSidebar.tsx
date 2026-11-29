@@ -161,20 +161,17 @@ export function CartSidebar() {
   // - Pix: o cliente paga à LOJA o pedido + a corrida, e a loja paga o motoboy;
   // - Dinheiro: o cliente paga ao MOTOBOY o pedido + a corrida.
   // Então "para quem paga" sai da forma de pagamento, sem pergunta na tela.
-  // Configurações › "O motoboy tem maquininha" (#56): libera cartão também
-  // na entrega. Desligado (padrão) é a regra acima.
-  const cardOnDelivery = useSettingsStore(
-    (s) => s.settings.payment?.cardOnDelivery === true
-  );
+  // Sem cartão na entrega (#450): a corrida é oferecida em grupos de
+  // motoboy no WhatsApp e quem pega varia, então a loja não sabe se haverá
+  // maquininha. Cartão só na retirada.
   useEffect(() => {
     if (
-      !cardOnDelivery &&
       deliveryMethod === "delivery" &&
       (paymentMethod === "credit_card" || paymentMethod === "debit_card")
     ) {
       setPaymentMethod("pix");
     }
-  }, [cardOnDelivery, deliveryMethod, paymentMethod]);
+  }, [deliveryMethod, paymentMethod]);
   useEffect(() => {
     const want =
       deliveryMethod === "delivery" && paymentMethod === "cash" ? "carrier" : "store";
@@ -795,7 +792,7 @@ export function CartSidebar() {
                       <p className="text-xs">
                         O valor depende da distância (quase sempre R$ 10) e a
                         gente confirma pelo WhatsApp. Na entrega aceitamos
-                        {cardOnDelivery ? " Pix, dinheiro ou cartão:" : " só Pix ou dinheiro:"}
+                        {" só Pix ou dinheiro:"}
                       </p>
                       <ul className="text-xs list-disc pl-4 space-y-0.5">
                         <li>
@@ -805,11 +802,6 @@ export function CartSidebar() {
                           <b>Dinheiro:</b> você paga ao motoboy o pedido + a
                           corrida, na entrega.
                         </li>
-                        {cardOnDelivery && (
-                          <li>
-                            <b>Cartão:</b> na maquininha do motoboy, na entrega.
-                          </li>
-                        )}
                       </ul>
                     </div>
                   )}
@@ -827,20 +819,20 @@ export function CartSidebar() {
                         <SelectItem value="pix">💠 PIX</SelectItem>
                         <SelectItem
                           value="credit_card"
-                          disabled={deliveryMethod === "delivery" && !cardOnDelivery}
+                          disabled={deliveryMethod === "delivery"}
                         >
                           💳 Cartão de Crédito
                         </SelectItem>
                         <SelectItem
                           value="debit_card"
-                          disabled={deliveryMethod === "delivery" && !cardOnDelivery}
+                          disabled={deliveryMethod === "delivery"}
                         >
                           💳 Cartão de Débito
                         </SelectItem>
                         <SelectItem value="cash">💵 Dinheiro</SelectItem>
                       </SelectContent>
                     </Select>
-                    {deliveryMethod === "delivery" && !cardOnDelivery && (
+                    {deliveryMethod === "delivery" && (
                       <p className="text-xs text-blue-600 mt-1">
                         * Na entrega: só <b>Pix</b> ou <b>Dinheiro</b>. Cartão
                         só na retirada.
