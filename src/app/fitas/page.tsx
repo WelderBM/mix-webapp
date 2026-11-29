@@ -25,7 +25,7 @@ import { LacoBuilder } from "@/components/features/LacoBuilder";
 import { getProductImage } from "@/lib/image-utils";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { getEffectiveUnitPrice } from "@/lib/ribbon-pricing";
-import { filterRibbons, ribbonSections } from "@/lib/ribbon-sections";
+import { filterRibbonsBy, ribbonFacets } from "@/lib/ribbon-facets";
 import { useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 import { RibbonSectionFilter } from "@/components/features/RibbonSectionFilter";
@@ -53,7 +53,9 @@ function FitasContent() {
   // ficar reaplicando ao trocar de aba manualmente.
   const [highlightedRibbonId, setHighlightedRibbonId] = useState<string>("");
   // Seção por linha e busca (#345), as mesmas nas duas abas.
-  const [ribbonSection, setRibbonSection] = useState("");
+  // Filtros por tamanho e acabamento (#454), compartilhados pelas duas abas.
+  const [ribbonSize, setRibbonSize] = useState("");
+  const [ribbonFinish, setRibbonFinish] = useState("");
   const [ribbonQuery, setRibbonQuery] = useState("");
   // Garante que o auto-scroll rode uma única vez para o deep-link inicial,
   // mesmo que o usuário troque de aba manualmente depois (o que também
@@ -161,23 +163,45 @@ function FitasContent() {
     const i = highlightedRibbonId ? list.findIndex((p) => p.id === highlightedRibbonId) : -1;
     return i > 0 ? [list[i], ...list.slice(0, i), ...list.slice(i + 1)] : list;
   };
-  const rollSections = useMemo(() => ribbonSections(closedRolls), [closedRolls]);
-  const meterSections = useMemo(() => ribbonSections(openRibbons), [openRibbons]);
-  // Seção que não existe nesta aba (veio da outra) vale como "Todas".
-  const rollSection = rollSections.some((x) => x.key === ribbonSection) ? ribbonSection : "";
-  const meterSection = meterSections.some((x) => x.key === ribbonSection) ? ribbonSection : "";
+  // Tamanho que não existe nesta aba (veio da outra: "32mm × 100m" no rolo,
+  // "32mm" no metro) vale como "Todos".
+  const rollFacetsAll = useMemo(
+    () => ribbonFacets(closedRolls, { size: "", finish: "", query: "" }, "roll"),
+    [closedRolls]
+  );
+  const meterFacetsAll = useMemo(
+    () => ribbonFacets(openRibbons, { size: "", finish: "", query: "" }, "meter"),
+    [openRibbons]
+  );
+  const rollFilter = {
+    size: rollFacetsAll.sizes.some((x) => x.key === ribbonSize) ? ribbonSize : "",
+    finish: rollFacetsAll.finishes.some((x) => x.key === ribbonFinish) ? ribbonFinish : "",
+    query: ribbonQuery,
+  };
+  const meterFilter = {
+    size: meterFacetsAll.sizes.some((x) => x.key === ribbonSize) ? ribbonSize : "",
+    finish: meterFacetsAll.finishes.some((x) => x.key === ribbonFinish) ? ribbonFinish : "",
+    query: ribbonQuery,
+  };
+  const rollFacets = ribbonFacets(closedRolls, rollFilter, "roll");
+  const meterFacets = ribbonFacets(openRibbons, meterFilter, "meter");
   const filteredRolls = useMemo(
-    () => highlightFirst(filterRibbons(closedRolls, rollSection, ribbonQuery)),
+    () => highlightFirst(filterRibbonsBy(closedRolls, rollFilter, "roll")),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [closedRolls, rollSection, ribbonQuery, highlightedRibbonId]
+    [closedRolls, rollFilter.size, rollFilter.finish, ribbonQuery, highlightedRibbonId]
   );
   const filteredOpen = useMemo(
-    () => highlightFirst(filterRibbons(openRibbons, meterSection, ribbonQuery)),
+    () => highlightFirst(filterRibbonsBy(openRibbons, meterFilter, "meter")),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [openRibbons, meterSection, ribbonQuery, highlightedRibbonId]
+    [openRibbons, meterFilter.size, meterFilter.finish, ribbonQuery, highlightedRibbonId]
   );
-  const rollsPage = useShowMore(filteredRolls, ROLLS_PAGE, `${rollSection}|${ribbonQuery}`);
-  const openPage = useShowMore(filteredOpen, METER_PAGE, `${meterSection}|${ribbonQuery}`);
+  const rollFiltered = Boolean(rollFilter.size || rollFilter.finish);
+  const meterFiltered = Boolean(meterFilter.size || meterFilter.finish);
+  // Contagem do "Todos" de cada linha: respeita o outro filtro e a busca.
+  const countWithout = (list: typeof closedRolls, f: typeof rollFilter, mode: "roll" | "meter", skip: "size" | "finish") =>
+    filterRibbonsBy(list, { ...f, [skip]: "" }, mode).length;
+  const rollsPage = useShowMore(filteredRolls, ROLLS_PAGE, `${rollFilter.size}|${rollFilter.finish}|${ribbonQuery}`);
+  const openPage = useShowMore(filteredOpen, METER_PAGE, `${meterFilter.size}|${meterFilter.finish}|${ribbonQuery}`);
 
   const handleAddRoll = (product: any) => {
     const rollPrice = getEffectiveUnitPrice(product);
@@ -329,16 +353,20 @@ function FitasContent() {
               ) : (
                 <>
                 <RibbonSectionFilter
-                  sections={rollSections}
-                  total={closedRolls.length}
-                  section={rollSection}
-                  onSection={setRibbonSection}
+                  sizes={rollFacets.sizes}
+                  finishes={rollFacets.finishes}
+                  sizeTotal={countWithout(closedRolls, rollFilter, "roll", "size")}
+                  finishTotal={countWithout(closedRolls, rollFilter, "roll", "finish")}
+                  size={rollFilter.size}
+                  onSize={setRibbonSize}
+                  finish={rollFilter.finish}
+                  onFinish={setRibbonFinish}
                   query={ribbonQuery}
                   onQuery={setRibbonQuery}
                 />
                 {filteredRolls.length === 0 && (
                   <p className="py-10 text-center text-sm text-slate-500">
-                    {rollSection ? "Nenhuma fita com esse nome nesta linha." : "Nenhuma fita com esse nome."}
+                    {rollFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
                   </p>
                 )}
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
@@ -401,16 +429,20 @@ function FitasContent() {
                     ) : (
                       <>
                       <RibbonSectionFilter
-                        sections={meterSections}
-                        total={openRibbons.length}
-                        section={meterSection}
-                        onSection={setRibbonSection}
+                        sizes={meterFacets.sizes}
+                        finishes={meterFacets.finishes}
+                        sizeTotal={countWithout(openRibbons, meterFilter, "meter", "size")}
+                        finishTotal={countWithout(openRibbons, meterFilter, "meter", "finish")}
+                        size={meterFilter.size}
+                        onSize={setRibbonSize}
+                        finish={meterFilter.finish}
+                        onFinish={setRibbonFinish}
                         query={ribbonQuery}
                         onQuery={setRibbonQuery}
                       />
                       {filteredOpen.length === 0 && (
                         <p className="py-6 text-center text-sm text-slate-500">
-                          {meterSection ? "Nenhuma fita com esse nome nesta linha." : "Nenhuma fita com esse nome."}
+                          {meterFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
                         </p>
                       )}
                       {/* Grid responsivo ajustado para mobile e desktop */}
