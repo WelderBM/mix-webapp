@@ -413,7 +413,6 @@ export function CartSidebar() {
                     // Fita por metro: passo de 0,5 m; o "−" para em 0,5 m
                     // e não remove o item (relatório 27/10).
                     const perMeter = isPerMeterCartItem(item);
-                    const meterMax = item.product?.ribbonInventory?.remainingMeters;
                     const unitLabel = item.product ? getEffectiveUnitLabel(item.product) : "un";
 
                     return (
@@ -522,7 +521,7 @@ export function CartSidebar() {
                                       updateQuantity(
                                         item.cartId,
                                         perMeter
-                                          ? stepMeters(item.quantity, -1, meterMax)
+                                          ? stepMeters(item.quantity, -1)
                                           : item.quantity - 1
                                       )
                                     }
@@ -541,7 +540,7 @@ export function CartSidebar() {
                                       updateQuantity(
                                         item.cartId,
                                         perMeter
-                                          ? stepMeters(item.quantity, 1, meterMax)
+                                          ? stepMeters(item.quantity, 1)
                                           : item.quantity + 1
                                       )
                                     }

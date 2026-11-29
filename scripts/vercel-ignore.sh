@@ -12,7 +12,8 @@ if [ -z "$prev" ] || ! git cat-file -e "${prev}^{commit}" 2>/dev/null; then
   exit 1
 fi
 
-changed="$(git diff --name-only "$prev" HEAD)" || exit 1
+# --no-renames: um arquivo movido de src/ para docs/ conta como saída de src/.
+changed="$(git diff --name-only --no-renames "$prev" HEAD)" || exit 1
 if [ -z "$changed" ]; then
   echo "Nada mudou desde o último deploy: builda (redeploy pedido)."
   exit 1

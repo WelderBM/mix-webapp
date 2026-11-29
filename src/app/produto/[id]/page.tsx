@@ -48,6 +48,31 @@ const getProduct = cache(async (id: string): Promise<Product | null> => {
   }
 });
 
+// Idade do estoque para o texto honesto da página (#460). A data da última
+// importação do Noturno fica em `settings/stockMeta` (leitura pública) e o
+// prazo em `settings/general.stockFreshDays`. Falha aqui não derruba a
+// página: sem data, a página só oferece confirmar no WhatsApp.
+const getStockInfo = cache(
+  async (): Promise<{ checkedAt: string | null; freshDays?: number }> => {
+    try {
+      const [meta, general] = await Promise.all([
+        getDoc(doc(db, "settings", "stockMeta")),
+        getDoc(doc(db, "settings", "general")),
+      ]);
+      const raw = meta.exists() ? meta.data().checkedAt : null;
+      const ms =
+        raw && typeof raw.toMillis === "function" ? raw.toMillis() : NaN;
+      const days = general.exists() ? general.data().stockFreshDays : undefined;
+      return {
+        checkedAt: Number.isFinite(ms) ? new Date(ms).toISOString() : null,
+        freshDays: typeof days === "number" ? days : undefined,
+      };
+    } catch {
+      return { checkedAt: null };
+    }
+  }
+);
+
 function resolveOgImage(product: Product): string | undefined {
   const cover = product.images?.find((img) => img.isCover);
   return cover?.url || product.images?.[0]?.url || product.imageUrl || undefined;
@@ -90,7 +115,7 @@ export async function generateMetadata({
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { id } = await params;
-  const product = await getProduct(id);
+  const [product, stock] = await Promise.all([getProduct(id), getStockInfo()]);
 
   if (!product) {
     notFound();
@@ -105,7 +130,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
           __html: jsonLdString(productJsonLd(product, resolveOgImage(product))),
         }}
       />
-      <ProductPageClient product={product} />
+      <ProductPageClient
+        product={product}
+        stockCheckedAt={stock.checkedAt}
+        stockFreshDays={stock.freshDays}
+      />
     </>
   );
 }

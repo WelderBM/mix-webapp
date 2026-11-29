@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_STORE_WHATSAPP, pageHelloText, productQuestionText, storeWhatsAppUrl } from "./whatsapp";
+
+describe("whatsapp (#460)", () => {
+  it("usa só os dígitos do número configurado", () => {
+    expect(storeWhatsAppUrl("+55 (95) 98424-4194", "oi")).toBe("https://wa.me/5595984244194?text=oi");
+  });
+
+  it("sem número configurado cai no da loja", () => {
+    expect(storeWhatsAppUrl("", "oi")).toBe(`https://wa.me/${DEFAULT_STORE_WHATSAPP}?text=oi`);
+    expect(storeWhatsAppUrl(undefined, "oi")).toContain(DEFAULT_STORE_WHATSAPP);
+  });
+
+  it("codifica a mensagem", () => {
+    const url = storeWhatsAppUrl("5595984244194", productQuestionText("Fita Maxi 32mm & Rosa", "https://x.com/p?a=1"));
+    expect(decodeURIComponent(url.split("?text=")[1])).toBe(
+      "Oi! Vocês têm Fita Maxi 32mm & Rosa disponível? https://x.com/p?a=1"
+    );
+  });
+
+  it("mensagem genérica de página", () => {
+    expect(pageHelloText("https://www.mixnovidades.com/fitas")).toBe("Oi! Vim pelo site da Mix: https://www.mixnovidades.com/fitas");
+    expect(pageHelloText()).toBe("Oi! Vim pelo site da Mix.");
+  });
+});
