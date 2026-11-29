@@ -16,6 +16,8 @@ import { useProductNeighbors } from "@/hooks/useCatalogQueries";
 import { StockNote } from "@/components/features/StockNote";
 import { productQuestionText } from "@/lib/whatsapp";
 import { SITE_URL } from "@/lib/siteUrl";
+import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
+import { PAGE_OPTIONS } from "@/hooks/useShowMore";
 
 // Cap de exibição das duas vitrines novas (issue #168) — mesma ordem de
 // grandeza de MAX_RECENTLY_VIEWED (useRecentlyViewed.ts), o bastante pra
@@ -126,11 +128,43 @@ export default function ProductPageClient({
   // "Vistos recentemente" (sem o produto atual) e "relacionados" por
   // categoria/subcategoria. Sem baixar o catálogo inteiro: lê só esses
   // produtos, ou filtra a store se ela já estiver carregada (#399).
-  const { recentlyViewedProducts, relatedProducts } = useProductNeighbors(
+  const { recentlyViewedProducts: recentAll, relatedProducts } = useProductNeighbors(
     product,
     recentIds,
     RELATED_PRODUCTS_LIMIT
   );
+  // Mesmo teto nas duas vitrines de apoio (#451): 8.
+  const recentlyViewedProducts = recentAll.slice(0, RELATED_PRODUCTS_LIMIT);
+  // Grupos de opções abertos por inteiro ("Ver todas as N opções", #451).
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  // Ao abrir um grupo, o foco vai para o primeiro chip que apareceu (padrão
+  // do #451; revisão do #470).
+  const [focusGroup, setFocusGroup] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusGroup) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-options-group="${CSS.escape(focusGroup)}"] button:nth-of-type(${PAGE_OPTIONS + 1})`
+    );
+    el?.focus();
+    setFocusGroup(null);
+  }, [focusGroup]);
+  const capOptions = <T,>(group: string, list: T[], isSelected: (x: T) => boolean): T[] =>
+    openGroups[group] || list.length <= PAGE_OPTIONS
+      ? list
+      : [...list.slice(0, PAGE_OPTIONS), ...list.slice(PAGE_OPTIONS).filter(isSelected)];
+  const moreOptionsButton = (group: string, total: number, shown: number) =>
+    !openGroups[group] && total > shown ? (
+      <ShowMoreButton
+        variant="options"
+        remaining={total - shown}
+        pageSize={total}
+        total={total}
+        onClick={() => {
+          setOpenGroups((g) => ({ ...g, [group]: true }));
+          setFocusGroup(group);
+        }}
+      />
+    ) : null;
 
   // Deriva a seleção inicial a partir do produto já resolvido no servidor.
   // Mantém as dependências em `product.id` (equivalente ao antigo `[id]` do
@@ -457,17 +491,24 @@ export default function ProductPageClient({
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {key}
                     </p>
-                    <div className="flex flex-wrap gap-2">
-                      {dimensionOptions[key]
-                        .filter((value) =>
+                    <div className="flex flex-wrap gap-2" data-options-group={`dim:${key}`}>
+                      {(() => {
+                        const values = dimensionOptions[key].filter((value) =>
                           isOptionAvailable(
                             product?.variants || [],
                             key,
                             value,
                             selectedAttributes
                           )
-                        )
-                        .map((value) => {
+                        );
+                        const shownValues = capOptions(
+                          `dim:${key}`,
+                          values,
+                          (v) => selectedAttributes[key] === v
+                        );
+                        return (
+                          <>
+                            {shownValues.map((value) => {
                           const isSelected = selectedAttributes[key] === value;
                           return (
                             <button
@@ -484,7 +525,11 @@ export default function ProductPageClient({
                               {value}
                             </button>
                           );
-                        })}
+                            })}
+                            {moreOptionsButton(`dim:${key}`, values.length, shownValues.length)}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))}
@@ -498,8 +543,8 @@ export default function ProductPageClient({
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {type}
                     </p>
-                    <div className="flex flex-wrap gap-2">
-                      {options.map((variant) => {
+                    <div className="flex flex-wrap gap-2" data-options-group={`var:${type}`}>
+                      {capOptions(`var:${type}`, options, (v) => selectedVariantId === v.id).map((variant) => {
                         const isSelected = selectedVariantId === variant.id;
                         const outOfStock = variant.inStock === false;
                         return (
@@ -520,6 +565,11 @@ export default function ProductPageClient({
                           </button>
                         );
                       })}
+                      {moreOptionsButton(
+                        `var:${type}`,
+                        options.length,
+                        capOptions(`var:${type}`, options, (v) => selectedVariantId === v.id).length
+                      )}
                     </div>
                   </div>
                 ))}
@@ -582,6 +632,7 @@ export default function ProductPageClient({
               <StockNote
                 checkedAt={stockCheckedAt}
                 freshDays={stockFreshDays}
+                soldOut={product.inStock === false || variantOutOfStock}
                 question={productQuestionText(
                   product.name,
                   `${SITE_URL}/produto/${product.id}`

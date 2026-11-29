@@ -17,11 +17,12 @@ import { ProductCard } from "@/components/features/ProductCard";
 import { BackButton } from "@/components/ui/BackButton";
 import { filterProductsByCategory } from "@/lib/categories";
 import { cn } from "@/lib/utils";
-import { useShowMore } from "@/hooks/useShowMore";
+import { PAGE_PRODUCTS, useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 
 // Produtos por vez na categoria (#345): celular simples não carrega tudo.
-const PAGE = 24;
+// Grade de produtos: 12 por vez (6 linhas no celular), padrão do #451.
+const PAGE = PAGE_PRODUCTS;
 
 function CategoriaContent() {
   const params = useParams();
@@ -172,12 +173,14 @@ function CategoriaContent() {
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-                {page.visible.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                {page.visible.map((product, i) => (
+                  <div key={product.id} ref={page.itemRef(i)}>
+                    <ProductCard product={product} />
+                  </div>
                 ))}
               </div>
             )}
-            <ShowMoreButton remaining={page.remaining} pageSize={PAGE} onClick={page.showMore} />
+            <ShowMoreButton remaining={page.remaining} pageSize={PAGE} onClick={page.showMore} shown={page.shown} total={page.total} />
           </div>
         </div>
       </div>

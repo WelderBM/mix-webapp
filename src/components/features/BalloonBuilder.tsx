@@ -41,6 +41,8 @@ import {
 import { FOIL_TYPE_ID, foilCharacters, foilPieces, foilWords } from "@/lib/balloonFoil";
 import { BalloonSizeScale, FoilTextScale } from "@/components/features/BalloonSizeScale";
 import type { BalloonStock, BalloonStockDoc, FoilCharStock } from "@/types/balloon";
+import { PAGE_SWATCHES, useShowMore } from "@/hooks/useShowMore";
+import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 
 // Teclado do foil: a ordem em que os caracteres aparecem.
 const FOIL_KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&?".split("");
@@ -247,6 +249,13 @@ export function BalloonBuilder() {
       (c) => !isSoldOut(balloonStock, selectedType.id, selectedSize.size, c)
     );
   }, [selectedType, selectedSize, balloonStock]);
+  // Grade de cores: 18 por vez (#451); a cor escolhida continua visível.
+  const colorPage = useShowMore(
+    availableColors,
+    PAGE_SWATCHES,
+    `${selectedTypeId}|${selectedSize?.size ?? ""}`,
+    { pinned: (c) => c === selectedColor }
+  );
 
   const isFoil = baseTypeId(selectedTypeId) === FOIL_TYPE_ID;
   // Foil: um balão por caractere; a quantidade conta conjuntos ("ANA" × 2).
@@ -603,12 +612,13 @@ export function BalloonBuilder() {
               {formatCurrency(selectedSize.price)}
             </p>
             <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {availableColors.map((color) => {
+              {colorPage.visible.map((color, i) => {
                 const [colorName] = color.split("|");
 
                 return (
                   <button
                     key={color}
+                    ref={colorPage.itemRef(i)}
                     onClick={() => handleSelectColor(color)}
                     className="group flex flex-col items-center gap-2"
                   >
@@ -630,6 +640,13 @@ export function BalloonBuilder() {
                 );
               })}
             </div>
+            <ShowMoreButton
+              remaining={colorPage.remaining}
+              pageSize={PAGE_SWATCHES}
+              onClick={colorPage.showMore}
+              shown={colorPage.shown}
+              total={colorPage.total}
+            />
           </div>
         )}
 

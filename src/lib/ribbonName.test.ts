@@ -41,4 +41,9 @@ describe("ribbonDisplayName (#455)", () => {
     expect(looksAutoNamed("Fita Plástica 32mm Cromus Ouro")).toBe(true);
     expect(looksAutoNamed("Fita rosa da vitrine")).toBe(false);
   });
+
+  it("parêntese que não é marca fica no nome (revisão do #468)", () => {
+    expect(ribbonDisplayName("Fita Maxi 32mm Rosa Bebê (claro)", 100, "Lisa")).toContain("(claro)");
+    expect(ribbonDisplayName("Fita Lisa Verde Escuro 32mm × 100m (Xingo)", 100, "Lisa")).toBe("Fita Lisa Verde Escuro 32mm × 100m");
+  });
 });

@@ -44,4 +44,13 @@ describe("filtros de /fitas (#454)", () => {
   it("busca sem acento continua", () => {
     expect(filterRibbonsBy(list, { ...none, query: "LILÁS" }, "roll")).toHaveLength(1);
   });
+
+  it("registro antigo sem regra conhecida fica sem acabamento (revisão do #469)", () => {
+    expect(ribbonFinishOf(f("Fita Cetim 10mm", 10, 10, "Fita para laço"))).toBeNull();
+  });
+
+  it("o chip escolhido continua na linha mesmo com zero", () => {
+    const { finishes } = ribbonFacets(list, { size: "", finish: "Decorada", query: "zzz" }, "roll");
+    expect(finishes.find((x) => x.key === "Decorada")?.count).toBe(0);
+  });
 });

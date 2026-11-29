@@ -28,4 +28,11 @@ describe("StockNote (#460)", () => {
     render(<StockNote checkedAt={null} question="q" />);
     expect(await screen.findByText("Confirme a disponibilidade no WhatsApp.")).toBeTruthy();
   });
+
+  it("produto esgotado não diz 'estoque conferido'", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-29T19:00:00Z"));
+    render(<StockNote checkedAt="2026-11-29T12:00:00Z" freshDays={2} question="q" soldOut />);
+    expect(await screen.findByText("Confirme a disponibilidade no WhatsApp.")).toBeTruthy();
+  });
 });
