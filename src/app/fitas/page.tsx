@@ -329,7 +329,7 @@ function FitasContent() {
                   <Lock size={20} className="text-primary" /> Estoque Lacrado
                 </h3>
                 <span className="text-xs sm:text-sm text-slate-600 bg-slate-100 px-2 py-1 rounded-full">
-                  {filteredRolls.length} opções
+                  {filteredRolls.length} {filteredRolls.length === 1 ? "opção" : "opções"}
                 </span>
               </div>
 

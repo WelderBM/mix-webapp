@@ -23,9 +23,13 @@ describe("FloatingWhatsApp (#460)", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("em /fitas sobe para não cobrir a barra fixa do celular", () => {
-    pathname = "/fitas";
+  it.each(["/", "/fitas", "/baloes"])("em %s flutua só no desktop", (path) => {
+    pathname = path;
     render(<FloatingWhatsApp />);
-    expect(screen.getByRole("link").className).toContain("6.5rem");
+    const classes = screen.getByRole("link").className.split(/\s+/);
+    expect(classes).toContain("lg:fixed");
+    expect(classes).not.toContain("fixed");
+    expect(classes).toContain("min-h-11");
+    expect(screen.getByText("Falar com a Mix no WhatsApp")).toBeTruthy();
   });
 });
