@@ -11,13 +11,13 @@ Fonte única das decisões do dono sobre o projeto. Todo agente (Claude no chat 
 
 | Data | Decisão | Origem | Issue | Substitui |
 |---|---|---|---|---|
+| 30/11/2026 | Balões: a contagem de estoque na prateleira **vai ser feita, mas não agora**, e com prioridade baixa. Até lá, a atendente confere no WhatsApp antes de fechar o pedido (#423) e acerta o Noturno quando uma venda revelar diferença | chat do app | #287 | 28/11 "nada de contagem agora" e 29/11 "continua de pé" |
 | 30/11/2026 | Claude e ChatGPT trabalham em paralelo, com o mesmo peso, em tarefas diferentes. O papel secundário de cada um é opinar no trabalho do outro (revisão no PR) | chat do app | #482 | |
 | 30/11/2026 | Protocolo de reserva de issue entre agentes: termo formal (Agente, Início e Previsão com data e hora, Escopo), etiqueta neutra `reservada`, liberação com motivo, validade de 48 h. Branches sem nome de agente; autoria no PR e no rodapé do commit | chat do app | #483 | |
 | 30/11/2026 | Teste de 2 semanas (30/11 a 13/12) para ver em que cada agente rende mais. Revisão com o dono em 14/12. Até lá, mesmo peso | chat do app | #482 | |
 | 29/11/2026 | O site **vai ter** política de trocas. Conteúdo ainda a decidir | chat do app | #480 | Decisão anterior de não fazer |
 | 29/11/2026 | Fonte das decisões do site é o repositório (`docs/decisoes.md` + `docs/sessoes/`). O Drive guarda só material da loja (serviços digitais, marketing) | chat do app | #478 | |
 | 29/11/2026 | Revisor automático não chama o dono quando a mudança em tela sensível (hoje só `CartSidebar`) é só visual e tem até 10 linhas, com `soVisual: true` do revisor | chat do app | #479 | |
-| 29/11/2026 | Balões: a lista de conferência de estoque para a funcionária marcar na prateleira **continua de pé** | chat do app | #287 | |
 | 29/11/2026 | Anúncio de fitas no Google Ads, para o público de Roraima: arte só gráfica, "a partir de R$ 10", sem laço e sem produto Natura. No ar em 29/11, custo baixo. Registro completo no "Plano de Marketing da Mix" (Drive), seção 9 | chat do app | passagem 2026-11-29-chat-app-migracao | "Tráfego pago fora do plano" (plano de 12/11) |
 | 29/11/2026 | Texto do site: "podemos verificar", nunca "temos", para item que o site não conferiu | chat do app | #477, #476 | |
 | 29/11/2026 | Faixa no site inteiro avisando que o estoque está em transição e nem tudo está publicado, editável no admin | chat do app | #476 | |
