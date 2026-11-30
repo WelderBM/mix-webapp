@@ -26,3 +26,11 @@ export function categoryQuestionText(categoryName: string, url?: string): string
   const base = `Oi! Procurei ${categoryName.trim()} no site e não achei. Vocês podem verificar na loja?`;
   return url ? `${base} ${url}` : base;
 }
+
+// Busca sem resultado (#477): com o nome do item da fila quando houver.
+export function searchQuestionText(term: string, itemName?: string): string {
+  const t = term.trim();
+  return itemName
+    ? `Oi! Procurei "${t}" no site e não achei. Vocês podem verificar se tem ${itemName.trim()} na loja?`
+    : `Oi! Procurei "${t}" no site e não achei. Vocês podem verificar se tem na loja?`;
+}
