@@ -12,6 +12,7 @@ import {
   type QuerySnapshot,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { filterLiveKitProducts } from "@/lib/liveKitProducts";
 import { useProductStore } from "@/store/productStore";
 import { filterProductsByCategory } from "@/lib/categories";
 import { resolveRecentlyViewedProducts } from "@/lib/recentlyViewed";
@@ -21,17 +22,16 @@ import type { Product } from "@/types";
 // tem o catálogo (o visitante veio da home), filtra em memória e não lê
 // nada; senão, lê só o recorte.
 //
-// Kit: se ele está à venda depende da receita, que só a store completa
-// avalia. Se o recorte trouxer um kit, pede o catálogo completo — quando
-// ele chega, `hasCatalog` vira true e o filtro em memória mostra o kit
-// certo. Enquanto isso, o kit fica de fora.
-const toProducts = (snap: QuerySnapshot): Product[] => {
-  const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Product);
-  if (docs.some((p) => p.type === "ASSEMBLED_KIT")) {
-    const store = useProductStore.getState();
-    if (store.allProducts.length === 0) store.fetchProducts();
+// A disponibilidade de kits prontos é conferida pelas receitas e peças
+// referenciadas. Se essa leitura falhar, o restante da vitrine segue visível.
+const toProducts = async (snap: QuerySnapshot): Promise<Product[]> => {
+  const products = snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Product);
+  try {
+    return await filterLiveKitProducts(products);
+  } catch (error) {
+    console.error("Erro ao conferir kits da vitrine:", error);
+    return products.filter((p) => !p.disabled && p.type !== "ASSEMBLED_KIT");
   }
-  return docs.filter((p) => !p.disabled && p.type !== "ASSEMBLED_KIT");
 };
 
 // `!= null`, igual ao filtro em memória (filterProductsByCategory): ""
