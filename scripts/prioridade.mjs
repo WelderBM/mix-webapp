@@ -77,12 +77,17 @@ function main() {
   const args = process.argv.slice(2);
   const fi = args.indexOf("--frente");
   const frente = fi >= 0 ? args[fi + 1] : null;
-  const gh = (a) => JSON.parse(execFileSync("gh", a, { encoding: "utf8" }));
-  const issues = gh(["issue", "list", "--state", "open", "--limit", "300", "--json", "number,title,labels"])
+  // Só REST (`gh api`): o GraphQL que `gh issue list`/`gh pr list` usam é
+  // recusado nas sessões do Claude Code na nuvem (30/11/2026).
+  const gh = (a) => JSON.parse(execFileSync("gh", a, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }));
+  const api = (path) => gh(["api", "--paginate", "--slurp", path]).flat();
+  const issues = api("repos/{owner}/{repo}/issues?state=open&per_page=100")
+    // A API de issues também devolve PRs; eles ficam de fora.
+    .filter((i) => !i.pull_request)
     .map((i) => ({ number: i.number, title: i.title, labels: i.labels.map((l) => l.name) }));
   // Issue citada por um PR aberto ("#123" no título ou corpo) = em andamento.
   const emAndamento = new Set();
-  for (const pr of gh(["pr", "list", "--state", "open", "--json", "title,body"])) {
+  for (const pr of api("repos/{owner}/{repo}/pulls?state=open&per_page=100")) {
     for (const m of `${pr.title} ${pr.body}`.matchAll(/#(\d+)/g)) emAndamento.add(Number(m[1]));
   }
   const { autonoma, dono, semPontos } = ordenar(issues, { frente, emAndamento });
