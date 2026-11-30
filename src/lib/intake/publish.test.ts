@@ -164,6 +164,14 @@ describe("buildProductFromIntake", () => {
       .not.toHaveProperty("balloonSizeLabel");
   });
 
+  it.each(["BALAO LISO BRANCO 50 UN", "BALAO LATEX ROXO 25 UNID", "BALAO 50 UND ROXO"])(
+    "não confunde quantidade com polegadas em %s",
+    (name) => {
+      const p = buildProductFromIntake(item({ family: "BALAO", name }), input());
+      expect(p).not.toHaveProperty("balloonSizeLabel");
+    },
+  );
+
   it("pacote grava a quantidade; unidade não", () => {
     const pack = buildProductFromIntake(item(), input({ unit: "pct", packQty: 100, price: 18 }));
     expect(pack).toMatchObject({ unit: "pct", packQty: 100, price: 18 });

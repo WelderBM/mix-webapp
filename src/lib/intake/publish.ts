@@ -116,6 +116,22 @@ export function brandForProduct(
   return b.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 }
 
+// A arte pode inferir polegadas de um número solto. Na ficha, esse mesmo
+// número pode indicar o pacote ("BRANCO 50 UN") e não é uma medida.
+function balloonSizeForSpec(name: string): string | null {
+  const parsed = parseBalloon(name);
+  if (parsed?.sizeLabel == null) return null;
+  const text = name.trim().toUpperCase();
+  const range = /\b(\d{2,3})\s*[-–]\s*(\d{2,3})\s*CM\b/.exec(text);
+  if (range) return `${range[1]}–${range[2]} cm`;
+  if (parsed.sizeLabel.endsWith(" cm")) return parsed.sizeLabel;
+
+  const firstSize = /^BALAO\s+(\d{1,2}(?:,\d)?)\b(.*)/.exec(text);
+  const packageMarker = /^\s*(?:UN(?:D|ID)?\b|UNIDADES?\b|PCT\b)/;
+  if (parsed.shape !== "latex" || !firstSize || packageMarker.test(firstSize[2])) return null;
+  return `${firstSize[1]}"`;
+}
+
 // Produto sem `id` e sem `createdAt` (preenchidos na gravação).
 export function buildProductFromIntake(
   item: IntakeItem,
@@ -154,7 +170,7 @@ export function buildProductFromIntake(
       },
     };
   }
-  const balloonSizeLabel = item.family === "BALAO" ? parseBalloon(item.name)?.sizeLabel : null;
+  const balloonSizeLabel = item.family === "BALAO" ? balloonSizeForSpec(item.name) : null;
   return {
     ...base,
     ...(balloonSizeLabel != null ? { balloonSizeLabel } : {}),
