@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderToString } from "react-dom/server";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import HomeClient from "./HomeClient";
 import { useSettingsStore } from "@/store/settingsStore";
-import { useProductStore } from "@/store/productStore";
 import type { StoreSettings } from "@/types";
 
 vi.mock("@/components/features/RibbonUsageCarousel", () => ({
@@ -86,17 +85,36 @@ describe("HomeClient — HTML do servidor (vitrine vazia)", () => {
     expect(html).toContain("Fita Cetim Rosa");
   });
 
-  it("servidor sem dados: resolve as vitrines no navegador com o catálogo da store", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("servidor sem dados: recupera só as vitrines da rota de catálogo", async () => {
     useSettingsStore.setState({ settings: real, isLoading: false } as never);
-    useProductStore.setState({
-      allProducts: [{ id: "9", name: "Fita do navegador" }] as never,
-      isLoading: false,
-      ensureProducts: async () => {},
-    } as never);
+    const fetchShelves = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ shelves: { a: [{ id: "9", name: "Fita de recuperação" }] } }),
+    });
+    vi.stubGlobal("fetch", fetchShelves);
     render(
       <HomeClient initialSettings={{} as StoreSettings} initialShelves={{}} />
     );
-    expect(screen.getByText(/Fita do navegador/)).toBeTruthy();
+    expect(await screen.findByText(/Fita de recuperação/)).toBeTruthy();
+    expect(fetchShelves).toHaveBeenCalledWith("/catalogo/vitrines", { signal: expect.any(AbortSignal) });
+  });
+
+  it("oferece nova tentativa quando a rota de vitrines falha", async () => {
+    useSettingsStore.setState({ settings: real, isLoading: false } as never);
+    const fetchShelves = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ shelves: { a: [{ id: "9", name: "Fita recuperada" }] } }),
+      });
+    vi.stubGlobal("fetch", fetchShelves);
+    render(<HomeClient initialSettings={{} as StoreSettings} initialShelves={{}} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText(/Fita recuperada/)).toBeInTheDocument();
+    expect(fetchShelves).toHaveBeenCalledTimes(2);
   });
 
   it("no navegador, depois de montar, continua mostrando as seções reais", () => {

@@ -1,9 +1,8 @@
 "use client";
 
 import { RibbonUsageCarousel } from "@/components/features/RibbonUsageCarousel";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 // Stores
-import { useProductStore } from "@/store/productStore";
 import { useSettingsStore } from "@/store/settingsStore";
 // Components Layout & Features
 import { StoreHeader } from "@/components/layout/StoreHeader";
@@ -33,14 +32,24 @@ export default function HomeClient({
 
   // 2. Acesso às Stores
   const { settings, isLoading: settingsLoading } = useSettingsStore();
-  // Servidor sem dados (só acontece no build: fora dele a página relança e o
-  // ISR mantém a última versão boa): as vitrines são resolvidas aqui, com o
-  // catálogo do navegador (revisão do #429).
+  // O fallback só sai no build. Recupera os produtos já recortados pelo
+  // servidor sem transferir toda a coleção para o visitante.
   const serverFailed = !initialSettings?.id;
-  const allProducts = useProductStore((s) => s.allProducts);
+  const [recoveredShelves, setRecoveredShelves] = useState<ShelfProducts | null>(null);
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
   useEffect(() => {
-    if (serverFailed) useProductStore.getState().ensureProducts();
-  }, [serverFailed]);
+    if (!serverFailed || recoveryFailed || recoveredShelves !== null) return;
+    const controller = new AbortController();
+    (async () => {
+      const response = await fetch("/catalogo/vitrines", { signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { shelves }: { shelves: ShelfProducts } = await response.json();
+      if (!controller.signal.aborted) setRecoveredShelves(shelves);
+    })().catch(() => {
+      if (!controller.signal.aborted) setRecoveryFailed(true);
+    });
+    return () => controller.abort();
+  }, [serverFailed, recoveryFailed, recoveredShelves]);
 
   // 3. Dados Computados
   // A store nasce com DEFAULT_SETTINGS (já com id "general" e sem seções):
@@ -70,6 +79,15 @@ export default function HomeClient({
         <RibbonUsageCarousel page="home" />
       </div>
 
+      {serverFailed && recoveryFailed && (
+        <div className="mx-auto max-w-6xl px-4 pt-4">
+          <p role="alert">Não foi possível carregar os produtos da vitrine.</p>
+          <button type="button" className="min-h-11 font-medium underline" onClick={() => setRecoveryFailed(false)}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
       {/* GRID DE SEÇÕES */}
       <div ref={shelvesRef} className="max-w-6xl mx-auto px-4 mt-8 mb-12">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
@@ -83,10 +101,8 @@ export default function HomeClient({
               >
                 <SectionRenderer
                   section={section}
-                  products={
-                    serverFailed ? allProducts : (initialShelves[section.id] ?? [])
-                  }
-                  preResolved={!serverFailed}
+                  products={((serverFailed ? recoveredShelves : initialShelves)?.[section.id]) ?? []}
+                  preResolved
                   onScrollRequest={handleScrollToShelves}
                   inGrid
                 />
