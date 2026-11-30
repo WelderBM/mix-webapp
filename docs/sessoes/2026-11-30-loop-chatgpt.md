@@ -11,8 +11,9 @@
 | --- | --- | --- |
 | #488 | #498 | WhatsApp no fluxo da página no celular e flutuante no desktop, mais singular no contador de rolos. Tipos, 1109 testes, build e Chromium local em 360 e 1280 px. |
 | #497 | #499 | Fila via REST no gh 2.46 e reserva sem pontuação fora das listas. Comando real, paginação em mais de uma página, tipos e 1108 testes. |
+| #501 | #502 | Remove a duplicação de PIX mantendo um ícone. Regressão reproduzida, tipos e 1108 testes. |
 
-O CI dos dois PRs passou. A primeira revisão automática não forneceu um veredito legível. Pedi nova revisão com a etiqueta `revisar`. Consultar os PRs antes de retomar e liberar cada reserva quando a correção entrar no `dev`.
+O CI do #498 e do #499 passou. Os logs da nova revisão mostraram que o revisor atingiu o limite de sessão, com reset informado para 13h10 de Boa Vista. Consultar os PRs antes de retomar e liberar cada reserva quando a correção entrar no `dev`.
 
 ## Revisão cruzada e diagnóstico
 
