@@ -90,6 +90,7 @@ export default function RootLayout({
         <ThemeProvider>
           <Navbar />
           <TransitionBanner />
+          <FloatingWhatsApp />
 
           {/* 2. MODAL DISPONÍVEL GLOBALMENTE (lazy, ver KitBuilderModalLoader.tsx) */}
           <KitBuilderModalLoader />
@@ -97,7 +98,6 @@ export default function RootLayout({
           <div className="min-h-screen">{children}</div>
 
           <ConditionalFooter />
-          <FloatingWhatsApp />
           <CartSidebar />
           <CatalogOnDemand />
           <Toaster
