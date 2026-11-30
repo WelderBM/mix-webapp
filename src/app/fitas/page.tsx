@@ -1,5 +1,6 @@
 "use client";
 
+import { RibbonUsageCarousel } from "@/components/features/RibbonUsageCarousel";
 import { useEffect, useRef, useState, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useRibbonProducts } from "@/hooks/useCatalogQueries";
@@ -285,6 +286,12 @@ function FitasContent() {
               como prefere levar.
             </p>
           </div>
+
+          <RibbonUsageCarousel
+            page="fitas"
+            finish={activeTab === "rolls" ? rollFilter.finish : activeTab === "meter" ? meterFilter.finish : undefined}
+            filterByFinish
+          />
 
           <Tabs
             value={activeTab}

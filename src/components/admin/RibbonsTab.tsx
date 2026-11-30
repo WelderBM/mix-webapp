@@ -1,5 +1,6 @@
 "use client";
 
+import { RibbonUsageGallery } from "@/components/admin/RibbonUsageGallery";
 import { Dispatch, SetStateAction, useMemo, useState } from "react";
 import { doc, setDoc, updateDoc } from "firebase/firestore";
 import {
@@ -230,6 +231,7 @@ export function RibbonsTab({
 
   return (
     <div className="space-y-4">
+      <RibbonUsageGallery />
       <div className="bg-white p-6 rounded-xl shadow-sm space-y-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
