@@ -7,6 +7,9 @@
 //   - base `dev` (produção/master é sempre manual)
 //   - até MAX_CHANGED_LINES linhas alteradas (fora lockfile e testes)
 //   - nenhum arquivo de alto risco
+//   - tela sensível só com mudança visual pequena (#479): até
+//     MAX_SENSITIVE_SCREEN_LINES linhas nela e o revisor declarando
+//     `"soVisual": true` no veredito
 //
 // Uso no workflow: node scripts/ci/pr-gate.mjs <arquivo-de-entrada.json>
 // (imprime JSON com a decisão). A lógica pura é `evaluateGate`, testada.
@@ -14,6 +17,7 @@
 import { readFileSync } from "node:fs";
 
 export const MAX_CHANGED_LINES = 150;
+export const MAX_SENSITIVE_SCREEN_LINES = 10;
 
 // Mexer nestes caminhos sempre exige o dono: dinheiro, acesso, dados,
 // infraestrutura e as próprias regras da revisão.
@@ -28,12 +32,19 @@ export const HIGH_RISK = [
   /^scripts\/(ci|hooks)\//,
   /^src\/lib\/(ribbon-pricing|cart-pricing|firebase|env)\.ts$/,
   /^src\/store\/(cartStore|authStore)\.ts$/,
-  /^src\/components\/features\/CartSidebar\.tsx$/,
   // Controle de ACESSO do admin — não a tela do admin, que é área comum de
   // trabalho (decisão de 21/10: o login saiu de app/admin/page.tsx para o
   // AdminAuthGate justamente para a tela não travar o merge automático).
   /^src\/components\/admin\/(AdminAuthGate|AdminLogin|SystemPasswordGate|SuperAdminZone)\.tsx$/,
   /^src\/app\/api\//,
+];
+
+// Tela sensível (#479): o caminho sozinho não diz se a mudança é perigosa.
+// Uma classe CSS no carrinho não pesa o mesmo que a conta do carrinho. Só
+// entra sozinha com poucas linhas E o revisor confirmando que, nesses
+// arquivos, mudou só className, estilo ou texto.
+export const SENSITIVE_SCREENS = [
+  /^src\/components\/features\/CartSidebar\.tsx$/,
 ];
 
 const LOCKFILE = /(^|\/)package-lock\.json$/;
@@ -42,16 +53,20 @@ const LOCKFILE = /(^|\/)package-lock\.json$/;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
 // Última linha do comentário do revisor 2:
-//   <!-- veredito: {"bloqueantes":0,"importantes":1,"menores":2} -->
+//   <!-- veredito: {"bloqueantes":0,"importantes":1,"menores":2,"soVisual":false} -->
+// `soVisual` é opcional; qualquer valor que não seja `true` conta como false.
+// Vale a ÚLTIMA linha: o texto da revisão pode citar o formato
+// (`<!-- veredito: {...} -->`) antes do veredito de verdade (PR #494).
 export function parseVerdict(body) {
-  const m = /<!--\s*veredito:\s*(\{[^}]*\})\s*-->/.exec(body ?? "");
+  const all = [...(body ?? "").matchAll(/<!--\s*veredito:\s*(\{[^}]*\})\s*-->/g)];
+  const m = all.at(-1);
   if (!m) return null;
   try {
     const v = JSON.parse(m[1]);
     if (!Number.isInteger(v.bloqueantes) || !Number.isInteger(v.importantes)) {
       return null;
     }
-    return v;
+    return { ...v, soVisual: v.soVisual === true };
   } catch {
     return null;
   }
@@ -59,7 +74,7 @@ export function parseVerdict(body) {
 
 /**
  * @param {{
- *   verdict: {bloqueantes:number, importantes:number} | null,
+ *   verdict: {bloqueantes:number, importantes:number, soVisual?:boolean} | null,
  *   base: string,
  *   ciConclusion: string | null,   // conclusão do check "Run Tests & Build"
  *   files: {path:string, additions:number, deletions:number}[],
@@ -100,6 +115,17 @@ export function evaluateGate({ verdict, base, ciConclusion, files }) {
     .filter((p) => HIGH_RISK.some((re) => re.test(p)));
   if (risky.length > 0) {
     reasons.push(`arquivo(s) de alto risco: ${risky.map((p) => `\`${p}\``).join(", ")}`);
+  }
+
+  const screens = files.filter((f) => SENSITIVE_SCREENS.some((re) => re.test(f.path)));
+  if (screens.length > 0) {
+    const names = screens.map((f) => `\`${f.path}\``).join(", ");
+    const lines = screens.reduce((n, f) => n + f.additions + f.deletions, 0);
+    if (lines > MAX_SENSITIVE_SCREEN_LINES) {
+      reasons.push(`tela sensível com ${lines} linhas alteradas (limite ${MAX_SENSITIVE_SCREEN_LINES}): ${names}`);
+    } else if (verdict?.soVisual !== true) {
+      reasons.push(`tela sensível sem o revisor confirmar mudança só visual (\`soVisual\`): ${names}`);
+    }
   }
 
   const review =
