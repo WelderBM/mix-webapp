@@ -47,9 +47,13 @@ export function ordenar(issues, { frente = null, emAndamento = new Set() } = {})
   const semPontos = [];
   for (const i of issues) {
     if (i.labels.some((l) => FORA_DA_FILA.has(l))) continue;
+    if (emAndamento.has(i.number) || i.labels.includes("reservada")) {
+      const frenteOcupada = val(i.labels, "frente:");
+      if (frenteOcupada) frentesOcupadas.add(frenteOcupada);
+      continue;
+    }
     const p = pontuar(i.labels);
     if (!p) { semPontos.push(i); continue; }
-    if (emAndamento.has(i.number) || i.labels.includes("reservada")) { if (p.frente) frentesOcupadas.add(p.frente); continue; }
     pontuadas.push({ ...i, ...p });
   }
   const cmp = (x, y) =>
@@ -79,8 +83,14 @@ function main() {
   const frente = fi >= 0 ? args[fi + 1] : null;
   // Só REST (`gh api`): o GraphQL que `gh issue list`/`gh pr list` usam é
   // recusado nas sessões do Claude Code na nuvem (30/11/2026).
-  const gh = (a) => JSON.parse(execFileSync("gh", a, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }));
-  const api = (path) => gh(["api", "--paginate", "--slurp", path]).flat();
+  const api = (path) => {
+    // O gh 2.46 não tem --slurp. Emitir um JSON por linha funciona em todas as páginas.
+    const rows = execFileSync("gh", ["api", "--paginate", "--jq", ".[] | tojson", path], {
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+    }).trim();
+    return rows ? rows.split("\n").map((row) => JSON.parse(row)) : [];
+  };
   const issues = api("repos/{owner}/{repo}/issues?state=open&per_page=100")
     // A API de issues também devolve PRs; eles ficam de fora.
     .filter((i) => !i.pull_request)
