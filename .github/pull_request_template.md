@@ -7,6 +7,14 @@ vistoria fecha depois de validar em produção.
 
 Closes #N
 
+**Agente:** Claude | ChatGPT
+
+## Registro do teste entre agentes (#482, até 13/12/2026)
+
+- **Tipo de tarefa:** código | decisão | texto | revisão | dados
+- **Resultado:** acertou de primeira | precisou de ajuste | refeito | abandonado
+- **Retrabalho:** quantas idas e voltas, e por quê
+
 ## O que muda
 
 -

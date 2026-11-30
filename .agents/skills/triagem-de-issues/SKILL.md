@@ -60,7 +60,8 @@ Antes de todo `gh issue create`, rode esta checagem — é o que impede o backlo
 1. **Já existe issue aberta com essa mesma raiz?** Se sim, ela vira sub-issue de uma issue existente, ou nem nasce (é um checkbox a mais numa issue aberta). Não crie uma issue nova pra algo que é uma fatia de algo já mapeado.
 2. **O corpo cita arquivos que outra issue aberta já vai reescrever?** Se sim, ou sequencie (declare a dependência no corpo: "depende de #N") ou funde. Duas branches reescrevendo o mesmo arquivo é exatamente o que esta skill existe pra evitar.
 3. **Valide os paths e trechos citados no corpo contra o código real ANTES de escrever o corpo.** Regra já estabelecida no fluxo de criação de issues deste repo: nada de path inventado ou "provavelmente é nesse componente". Abra, confirme, então escreva.
-4. Só então crie, seguindo a convenção: **branch nasce de `dev`** (`git checkout dev && git pull`), **uma Fatia por PR**, e **labels existentes do repo** (domínio: `frontend`/`admin`/`modelo`/`navegacao`; tipo: `bug`/`refactor`/`enhancement`/`epic`; prioridade quando aplicável: `P0`/`P2`/`P3`) — não invente label nova sem necessidade real.
+4. **Alguma issue `reservada` por outro agente cobre esses arquivos?** Leia o Escopo do termo de reserva (protocolo em `AGENTS.md` §7). Se cruzar, declare `depende de #N` em vez de abrir trabalho concorrente.
+5. Só então crie, seguindo a convenção: **branch nasce de `dev`** (`git checkout dev && git pull`), **uma Fatia por PR**, e **labels existentes do repo** (domínio: `frontend`/`admin`/`modelo`/`navegacao`; tipo: `bug`/`refactor`/`enhancement`/`epic`; prioridade quando aplicável: `P0`/`P2`/`P3`) — não invente label nova sem necessidade real.
 
 ## Achados da primeira varredura (jul/2026) — âncora e histórico
 
