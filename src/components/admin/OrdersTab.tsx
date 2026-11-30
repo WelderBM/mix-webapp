@@ -53,6 +53,7 @@ import {
   User,
   CreditCard,
   Banknote,
+  QrCode,
   Truck,
   Store,
   Copy,
@@ -451,11 +452,7 @@ ${paymentInstruction}`;
 
   const getPaymentIcon = (method: string) => {
     if (method === "pix")
-      return (
-        <div className="flex items-center gap-1 text-green-700">
-          <span className="font-bold text-xs">PIX</span>
-        </div>
-      );
+      return <QrCode size={14} className="text-green-700" aria-hidden="true" />;
     if (method === "cash")
       return <Banknote size={14} className="text-green-600" />;
     return <CreditCard size={14} className="text-blue-600" />;

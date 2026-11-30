@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { OrdersTab } from "./OrdersTab";
 import * as firestore from "firebase/firestore";
 import type { Order } from "@/types/order";
@@ -273,6 +273,16 @@ describe("OrdersTab — item do pedido abre produto do item (issue #73)", () => 
     );
     return render(<OrdersTab />);
   }
+
+  it("mostra o rótulo PIX uma vez na tabela e uma no card (#501)", async () => {
+    mount(makeOrder());
+    await screen.findAllByText("PIX", { exact: true });
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByText("PIX", { exact: true })).toHaveLength(1);
+    const cardLabels = screen.getAllByText("PIX", { exact: true })
+      .filter((label) => !table.contains(label));
+    expect(cardLabels).toHaveLength(1);
+  });
 
   it("item com produto: clicar dispara a navegação (push) pro `?produto=<id>` do item, não uma troca de filtro", async () => {
     params.set("pedido", "3K2euk9pOQb00AMcoF6X");
