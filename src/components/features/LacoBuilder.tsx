@@ -10,7 +10,7 @@ import { getModelSizeIds } from "@/types";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, ShoppingCart, AlertCircle, Package } from "lucide-react";
 import { toast } from "sonner";
-import { getProductImage } from "@/lib/image-utils";
+import { BowRibbonPicker, isBowRibbon } from "@/components/features/BowRibbonPicker";
 import { SafeImage } from "../ui/SafeImage";
 
 const DEFAULT_BOW_STYLES = [
@@ -161,42 +161,11 @@ export function LacoBuilder() {
                 </p>
               </div>
             ) : (
-              // Grid responsivo ajustado: 3 colunas no mobile muito pequeno, 4 no sm, 5 no md
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[350px] overflow-y-auto p-1 custom-scrollbar">
-                {ribbons.map((ribbon) => {
-                  const imgUrl = getProductImage(ribbon.imageUrl, ribbon.type);
-                  return (
-                    <div
-                      key={ribbon.id}
-                      onClick={() => setSelectedRibbonId(ribbon.id)}
-                      className={`cursor-pointer rounded-lg border p-2 flex flex-col items-center gap-2 transition-all hover:shadow-md relative group ${
-                        selectedRibbonId === ribbon.id
-                          ? "border-primary ring-2 ring-primary ring-opacity-20 bg-purple-50"
-                          : "border-slate-200 bg-white hover:border-primary hover:border-opacity-50"
-                      }`}
-                    >
-                      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-100 relative overflow-hidden shrink-0 shadow-sm">
-                        <SafeImage
-                          src={imgUrl}
-                          alt={ribbon.name}
-                          name={ribbon.name}
-                          fill
-                          sizes="(min-width: 640px) 56px, 48px"
-                          className="object-cover"
-                        />
-                      </div>
-                      <span className="text-[10px] sm:text-xs text-center line-clamp-2 leading-tight font-medium text-slate-600 group-hover:text-slate-900">
-                        {ribbon.name}
-                      </span>
-                      {selectedRibbonId === ribbon.id && (
-                        <div className="absolute top-1 right-1 bg-white rounded-full p-0.5 shadow-sm">
-                          <CheckCircle2 className="text-primary w-4 h-4 fill-white" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              <BowRibbonPicker
+                ribbons={ribbons}
+                selectedId={selectedRibbonId}
+                onSelect={setSelectedRibbonId}
+              />
             )}
           </section>
 
@@ -342,6 +311,12 @@ export function LacoBuilder() {
                     <p className="text-xs text-slate-500 max-w-[200px] truncate">
                       {selectedRibbon.name}
                     </p>
+                    {!isBowRibbon(selectedRibbon) && (
+                      // Fita que não é plástica: a loja confirma antes de fazer (#436).
+                      <p className="mt-2 text-xs font-medium text-amber-800">
+                        Laço sob consulta: confirmamos pelo WhatsApp.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-col items-center text-slate-400 gap-2">

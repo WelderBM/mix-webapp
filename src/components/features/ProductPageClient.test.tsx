@@ -27,6 +27,7 @@ vi.mock("lucide-react", () => ({
   ShoppingCart: () => <span data-testid="icon-cart" />,
   Check: () => <span data-testid="icon-check" />,
   ShieldCheck: () => <span data-testid="icon-shield" />,
+  MessageCircle: () => <span data-testid="icon-whatsapp" />,
 }));
 
 // Mock ProductImageGallery — its own behavior is out of scope here, we only
@@ -384,5 +385,17 @@ describe("ProductPageClient", () => {
     expect(screen.getByText("Kit Visto")).toBeInTheDocument();
     expect(screen.queryByText("Desativada")).not.toBeInTheDocument();
     expect(fetchProductsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProductPageClient — estoque honesto (#460)", () => {
+  it("não mostra mais o selo fixo de 'Estoque Disponível' e oferece perguntar no WhatsApp", async () => {
+    const { render: r, screen: sc } = await import("@testing-library/react");
+    const mod = await import("./ProductPageClient");
+    const Comp = mod.default;
+    r(<Comp product={{ id: "p1", name: "Fita Teste", price: 10, type: "SIMPLE" } as any} />);
+    expect(sc.queryByText(/Estoque Disponível/)).toBeNull();
+    const link = sc.getByRole("link", { name: /Perguntar no WhatsApp/ });
+    expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain("Fita Teste");
   });
 });

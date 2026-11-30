@@ -58,12 +58,31 @@ As skills do repositório estão centralizadas no ambiente global (`~/.agents/sk
 ## 6. Ambientes & Documentação Viva
 - **Produção**: Firebase `mix-webapp` | Domain: `www.mixnovidades.com`
 - **Staging**: Firebase `mix-webapp-staging` (usado em preview Vercel e `.env` local)
+- **Deploys da Vercel (#457)**: só `master`, `dev` e `preview/**` buildam; branch de PR não gera preview, e push só de docs não builda. A validação de PR é o CI do GitHub; preview sob demanda com `git push origin HEAD:preview/<nome>`. Detalhes na skill `deploy-vercel`.
+- **Manual do agente**: `docs/fluxo/manual-do-agente.md` — como trabalhar neste repositório (negócio, princípios do dono, fluxo de PR e merge, revisão, Vercel, Firestore e migrações, armadilhas, loop autônomo). Leitura recomendada para qualquer agente novo (Claude Code, Codex); trechos com 🅲 são só do Claude Code.
 - **Documentação de Lições**: `docs/claude-lessons.md` — Registro obrigatório de qualquer gotcha, bug sutil ou decisão de arquitetura descoberta durante a sessão.
 - **Continuidade entre conversas (regra do dono, 23/10/2026)** — nada minimamente importante pode ficar só no chat:
-  - **Ao começar**: ler o `docs/sessoes/*.md` mais recente (estado, perguntas abertas ao dono, pendências).
+  - **Ao começar**: ler o `docs/decisoes.md` (registro único de decisões do dono, #478) e o `docs/sessoes/*.md` mais recente (estado, perguntas abertas ao dono, pendências). Não perguntar de novo o que já está decidido ali, nem contrariar sem dizer.
+  - **Decisão do dono**, em qualquer conversa ou agente (chat do app, Claude Code, ChatGPT/Codex): vai para a issue **e** ganha uma linha no `docs/decisoes.md` (data, origem, issue, o que substitui). Decisão que mudou: a antiga fica riscada, nunca apagada.
   - **Na hora em que aparece**: achado de revisão que não vou corrigir agora, bug visto de passagem ou promessa ("corrijo depois") vira **issue** (passando pela triagem); pergunta ao dono sem resposta fica listada até ser respondida.
   - **Ao fechar a conversa**: documento de passagem em `docs/sessoes/AAAA-MM-DD-<assunto>.md` com o levantamento completo; onde guardar cada tipo de informação está em `docs/fluxo/guia-varias-conversas.md` §8.
 - **Prioridade (regra do dono, 23/10/2026)**: a próxima issue sai de `node scripts/prioridade.mjs` (fila autônoma, etiqueta `autonomo`); decisões ficam na fila do dono (`precisa-de-voce`). Toda issue nova nasce com os 6 eixos (`o:`, `s:`, `a:`, `e:`, `destrava`, `risco`) e uma `frente:`. Regra completa em `docs/fluxo/prioridade.md`.
+
+## 7. Trabalho em paralelo entre agentes (regra do dono, 30/11/2026, #483)
+Claude (chat do app e Claude Code) e ChatGPT (chat e Codex) trabalham ao mesmo tempo, com o mesmo peso, em coisas diferentes. Cada um opina no trabalho do outro pela revisão do PR.
+1. **Reserva antes de começar.** Comentário na issue com o termo abaixo **e** a etiqueta neutra `reservada`. Início e Previsão sempre com data e hora (Boa Vista):
+   ```
+   Reserva
+   Agente: Claude | ChatGPT
+   Início: DD/MM/AAAA HH:MM
+   Escopo: arquivos ou telas que vou alterar
+   Previsão: DD/MM/AAAA HH:MM
+   ```
+2. **Respeito.** Issue `reservada` não se toca. Antes de reservar, conferir se o Escopo de alguma reserva aberta cruza com os arquivos da nova issue; se cruzar, sequenciar (`depende de #N`).
+3. **Liberação.** A reserva acaba quando o PR que fecha a issue entra no `dev` (tirar a etiqueta) ou com um comentário `Liberação` + `Agente:` + `Data e hora:` + `Motivo: concluída | pausada | desistida | expirada` e uma linha de explicação.
+4. **Validade.** Reserva sem commit nem comentário por 48 h cai; qualquer agente libera com o motivo `expirada`.
+5. **Autoria discreta.** Branch sem nome de agente (`feat/…`, `fix/…`, `docs/…`). A autoria vai no campo `Agente:` do PR e no rodapé do commit (`Co-Authored-By`).
+6. `node scripts/prioridade.mjs` já pula issue `reservada`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

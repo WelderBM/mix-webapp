@@ -1,11 +1,13 @@
 "use client";
 
+import { RibbonUsageCarousel } from "@/components/features/RibbonUsageCarousel";
+import { ribbonFinishOf } from "@/lib/ribbon-facets";
 import { useEffect, useState } from "react";
 import { Product, ProductVariant, ProductImage, CartItem } from "@/types";
 import { useCartStore } from "@/store/cartStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ShoppingCart, Check, ShieldCheck } from "lucide-react";
+import { ShoppingCart, ShieldCheck } from "lucide-react";
 import { ProductImageGallery } from "@/components/features/ProductImageGallery";
 import { ProductCard } from "@/components/features/ProductCard";
 import { BackButton } from "@/components/ui/BackButton";
@@ -13,6 +15,12 @@ import { cn } from "@/lib/utils";
 import { getEffectiveUnitPrice, getEffectiveUnitLabel } from "@/lib/ribbon-pricing";
 import { useRecentlyViewed } from "@/hooks/useRecentlyViewed";
 import { useProductNeighbors } from "@/hooks/useCatalogQueries";
+import { StockNote } from "@/components/features/StockNote";
+import { productQuestionText } from "@/lib/whatsapp";
+import { SITE_URL } from "@/lib/siteUrl";
+import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
+import { PAGE_OPTIONS } from "@/hooks/useShowMore";
+import { ProductDetails } from "@/components/features/ProductDetails";
 
 // Cap de exibição das duas vitrines novas (issue #168) — mesma ordem de
 // grandeza de MAX_RECENTLY_VIEWED (useRecentlyViewed.ts), o bastante pra
@@ -83,9 +91,16 @@ function isImageRelevant(
 
 interface ProductPageClientProps {
   product: Product;
+  // Última importação do Noturno (ISO) e prazo das Configurações (#460).
+  stockCheckedAt?: string | null;
+  stockFreshDays?: number;
 }
 
-export default function ProductPageClient({ product }: ProductPageClientProps) {
+export default function ProductPageClient({
+  product,
+  stockCheckedAt = null,
+  stockFreshDays,
+}: ProductPageClientProps) {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
@@ -116,11 +131,43 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
   // "Vistos recentemente" (sem o produto atual) e "relacionados" por
   // categoria/subcategoria. Sem baixar o catálogo inteiro: lê só esses
   // produtos, ou filtra a store se ela já estiver carregada (#399).
-  const { recentlyViewedProducts, relatedProducts } = useProductNeighbors(
+  const { recentlyViewedProducts: recentAll, relatedProducts } = useProductNeighbors(
     product,
     recentIds,
     RELATED_PRODUCTS_LIMIT
   );
+  // Mesmo teto nas duas vitrines de apoio (#451): 8.
+  const recentlyViewedProducts = recentAll.slice(0, RELATED_PRODUCTS_LIMIT);
+  // Grupos de opções abertos por inteiro ("Ver todas as N opções", #451).
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  // Ao abrir um grupo, o foco vai para o primeiro chip que apareceu (padrão
+  // do #451; revisão do #470).
+  const [focusGroup, setFocusGroup] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusGroup) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-options-group="${CSS.escape(focusGroup)}"] button:nth-of-type(${PAGE_OPTIONS + 1})`
+    );
+    el?.focus();
+    setFocusGroup(null);
+  }, [focusGroup]);
+  const capOptions = <T,>(group: string, list: T[], isSelected: (x: T) => boolean): T[] =>
+    openGroups[group] || list.length <= PAGE_OPTIONS
+      ? list
+      : [...list.slice(0, PAGE_OPTIONS), ...list.slice(PAGE_OPTIONS).filter(isSelected)];
+  const moreOptionsButton = (group: string, total: number, shown: number) =>
+    !openGroups[group] && total > shown ? (
+      <ShowMoreButton
+        variant="options"
+        remaining={total - shown}
+        pageSize={total}
+        total={total}
+        onClick={() => {
+          setOpenGroups((g) => ({ ...g, [group]: true }));
+          setFocusGroup(group);
+        }}
+      />
+    ) : null;
 
   // Deriva a seleção inicial a partir do produto já resolvido no servidor.
   // Mantém as dependências em `product.id` (equivalente ao antigo `[id]` do
@@ -388,6 +435,15 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
     openCart();
   };
 
+  const details = (
+    <>
+      {product.description && (
+        <p className="mt-6 border-t pt-4 leading-relaxed text-slate-600">{product.description}</p>
+      )}
+      <ProductDetails product={product} />
+    </>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-5xl mx-auto">
@@ -447,17 +503,24 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {key}
                     </p>
-                    <div className="flex flex-wrap gap-2">
-                      {dimensionOptions[key]
-                        .filter((value) =>
+                    <div className="flex flex-wrap gap-2" data-options-group={`dim:${key}`}>
+                      {(() => {
+                        const values = dimensionOptions[key].filter((value) =>
                           isOptionAvailable(
                             product?.variants || [],
                             key,
                             value,
                             selectedAttributes
                           )
-                        )
-                        .map((value) => {
+                        );
+                        const shownValues = capOptions(
+                          `dim:${key}`,
+                          values,
+                          (v) => selectedAttributes[key] === v
+                        );
+                        return (
+                          <>
+                            {shownValues.map((value) => {
                           const isSelected = selectedAttributes[key] === value;
                           return (
                             <button
@@ -474,7 +537,11 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
                               {value}
                             </button>
                           );
-                        })}
+                            })}
+                            {moreOptionsButton(`dim:${key}`, values.length, shownValues.length)}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))}
@@ -488,8 +555,8 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {type}
                     </p>
-                    <div className="flex flex-wrap gap-2">
-                      {options.map((variant) => {
+                    <div className="flex flex-wrap gap-2" data-options-group={`var:${type}`}>
+                      {capOptions(`var:${type}`, options, (v) => selectedVariantId === v.id).map((variant) => {
                         const isSelected = selectedVariantId === variant.id;
                         const outOfStock = variant.inStock === false;
                         return (
@@ -510,19 +577,20 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
                           </button>
                         );
                       })}
+                      {moreOptionsButton(
+                        `var:${type}`,
+                        options.length,
+                        capOptions(`var:${type}`, options, (v) => selectedVariantId === v.id).length
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            {product.description && (
-              <p className="text-slate-600 mt-6 leading-relaxed border-t pt-4">
-                {product.description}
-              </p>
-            )}
+            {product.type !== "RIBBON" && details}
 
-            <div className="mt-8 space-y-4 relative">
+            <div id={product.type === "RIBBON" ? "comprar-fita" : undefined} className="relative mt-8 scroll-mt-24 space-y-4">
               {" "}
               {/* Relative for absolute alerts */}
               {/* Alert Message */}
@@ -566,17 +634,42 @@ export default function ProductPageClient({ product }: ProductPageClientProps) {
                   ? "Selecione uma Variação"
                   : "Adicionar ao Carrinho"}
               </Button>
-              <div className="flex items-center justify-center gap-6 text-xs text-slate-400 mt-4">
+              {/* Sem selo fixo de "Estoque Disponível" (#460): ele aparecia
+                  até em produto esgotado. O texto depende da idade da
+                  última importação do Noturno. */}
+              <StockNote
+                checkedAt={stockCheckedAt}
+                freshDays={stockFreshDays}
+                soldOut={product.inStock === false || variantOutOfStock}
+                question={productQuestionText(
+                  product.name,
+                  `${SITE_URL}/produto/${product.id}`
+                )}
+              />
+              <div className="flex items-center justify-center gap-6 text-xs text-slate-500 mt-4">
                 <span className="flex items-center gap-1">
                   <ShieldCheck size={14} /> Compra Segura
-                </span>
-                <span className="flex items-center gap-1">
-                  <Check size={14} /> Estoque Disponível
                 </span>
               </div>
             </div>
           </div>
         </div>
+
+        {product.type === "RIBBON" && (
+          <>
+            <RibbonUsageCarousel
+              page={`produto:${product.id}`}
+              productName={product.name}
+              finish={ribbonFinishOf(product) ?? undefined}
+            />
+            <div className="mt-6 rounded-2xl border bg-white p-6">
+              {details}
+              <a href="#comprar-fita" className="mt-4 inline-flex min-h-11 items-center font-semibold text-slate-800 underline">
+                Voltar às opções de compra
+              </a>
+            </div>
+          </>
+        )}
 
         {/* Item 2 (#168) — relacionados por categoria/subcategoria.
             Independente do histórico de navegação: funciona pra visitante

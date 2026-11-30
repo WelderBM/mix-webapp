@@ -13,7 +13,7 @@ import { env } from "@/lib/env";
 if (env.NEXT_PUBLIC_SENTRY_DSN) {
   Sentry.init({
     dsn: env.NEXT_PUBLIC_SENTRY_DSN,
-    tracesSampleRate: 1,
+    tracesSampleRate: 0.1,
     // Substitui e capturas de replay não são necessárias pro objetivo da
     // #82 (visibilidade de erro com stack trace); manter desligado evita
     // custo de banda/armazenamento sem uso real ainda.

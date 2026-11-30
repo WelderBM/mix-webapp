@@ -1,5 +1,6 @@
 "use client";
 
+import { RibbonUsageCarousel } from "@/components/features/RibbonUsageCarousel";
 import { useEffect, useRef, useState, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useRibbonProducts } from "@/hooks/useCatalogQueries";
@@ -25,15 +26,20 @@ import { LacoBuilder } from "@/components/features/LacoBuilder";
 import { getProductImage } from "@/lib/image-utils";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { getEffectiveUnitPrice } from "@/lib/ribbon-pricing";
-import { filterRibbons, ribbonSections } from "@/lib/ribbon-sections";
-import { useShowMore } from "@/hooks/useShowMore";
+import { filterRibbonsBy, ribbonFacets } from "@/lib/ribbon-facets";
+import { PAGE_PRODUCTS, PAGE_SWATCHES, useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
 import { RibbonSectionFilter } from "@/components/features/RibbonSectionFilter";
-import { clampMeters, stepMeters } from "@/lib/meters";
+import { clampMeters, formatMeters, stepMeters } from "@/lib/meters";
+import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
+import { productQuestionText } from "@/lib/whatsapp";
+import { EmptySearchHelp } from "@/components/features/EmptySearchHelp";
 
 // Quantas fitas aparecem por vez (#345): celular simples sofre com 79 cards.
-const ROLLS_PAGE = 12;
-const METER_PAGE = 20;
+// Padrão de listas do #451: rolos são grade de produtos (12), fitas por
+// metro são grade de amostras (18).
+const ROLLS_PAGE = PAGE_PRODUCTS;
+const METER_PAGE = PAGE_SWATCHES;
 
 function FitasContent() {
   // Só as fitas, não o catálogo inteiro (#399).
@@ -51,7 +57,9 @@ function FitasContent() {
   // ficar reaplicando ao trocar de aba manualmente.
   const [highlightedRibbonId, setHighlightedRibbonId] = useState<string>("");
   // Seção por linha e busca (#345), as mesmas nas duas abas.
-  const [ribbonSection, setRibbonSection] = useState("");
+  // Filtros por tamanho e acabamento (#454), compartilhados pelas duas abas.
+  const [ribbonSize, setRibbonSize] = useState("");
+  const [ribbonFinish, setRibbonFinish] = useState("");
   const [ribbonQuery, setRibbonQuery] = useState("");
   // Garante que o auto-scroll rode uma única vez para o deep-link inicial,
   // mesmo que o usuário troque de aba manualmente depois (o que também
@@ -159,23 +167,48 @@ function FitasContent() {
     const i = highlightedRibbonId ? list.findIndex((p) => p.id === highlightedRibbonId) : -1;
     return i > 0 ? [list[i], ...list.slice(0, i), ...list.slice(i + 1)] : list;
   };
-  const rollSections = useMemo(() => ribbonSections(closedRolls), [closedRolls]);
-  const meterSections = useMemo(() => ribbonSections(openRibbons), [openRibbons]);
-  // Seção que não existe nesta aba (veio da outra) vale como "Todas".
-  const rollSection = rollSections.some((x) => x.key === ribbonSection) ? ribbonSection : "";
-  const meterSection = meterSections.some((x) => x.key === ribbonSection) ? ribbonSection : "";
+  // Tamanho que não existe nesta aba (veio da outra: "32mm × 100m" no rolo,
+  // "32mm" no metro) vale como "Todos".
+  const rollFacetsAll = useMemo(
+    () => ribbonFacets(closedRolls, { size: "", finish: "", query: "" }, "roll"),
+    [closedRolls]
+  );
+  const meterFacetsAll = useMemo(
+    () => ribbonFacets(openRibbons, { size: "", finish: "", query: "" }, "meter"),
+    [openRibbons]
+  );
+  const rollFilter = {
+    size: rollFacetsAll.sizes.some((x) => x.key === ribbonSize) ? ribbonSize : "",
+    finish: rollFacetsAll.finishes.some((x) => x.key === ribbonFinish) ? ribbonFinish : "",
+    query: ribbonQuery,
+  };
+  const meterFilter = {
+    size: meterFacetsAll.sizes.some((x) => x.key === ribbonSize) ? ribbonSize : "",
+    finish: meterFacetsAll.finishes.some((x) => x.key === ribbonFinish) ? ribbonFinish : "",
+    query: ribbonQuery,
+  };
+  const rollFacets = ribbonFacets(closedRolls, rollFilter, "roll");
+  const meterFacets = ribbonFacets(openRibbons, meterFilter, "meter");
   const filteredRolls = useMemo(
-    () => highlightFirst(filterRibbons(closedRolls, rollSection, ribbonQuery)),
+    () => highlightFirst(filterRibbonsBy(closedRolls, rollFilter, "roll")),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [closedRolls, rollSection, ribbonQuery, highlightedRibbonId]
+    [closedRolls, rollFilter.size, rollFilter.finish, ribbonQuery, highlightedRibbonId]
   );
   const filteredOpen = useMemo(
-    () => highlightFirst(filterRibbons(openRibbons, meterSection, ribbonQuery)),
+    () => highlightFirst(filterRibbonsBy(openRibbons, meterFilter, "meter")),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [openRibbons, meterSection, ribbonQuery, highlightedRibbonId]
+    [openRibbons, meterFilter.size, meterFilter.finish, ribbonQuery, highlightedRibbonId]
   );
-  const rollsPage = useShowMore(filteredRolls, ROLLS_PAGE, `${rollSection}|${ribbonQuery}`);
-  const openPage = useShowMore(filteredOpen, METER_PAGE, `${meterSection}|${ribbonQuery}`);
+  const rollFiltered = Boolean(rollFilter.size || rollFilter.finish);
+  const meterFiltered = Boolean(meterFilter.size || meterFilter.finish);
+  // Contagem do "Todos" de cada linha: respeita o outro filtro e a busca.
+  const countWithout = (list: typeof closedRolls, f: typeof rollFilter, mode: "roll" | "meter", skip: "size" | "finish") =>
+    filterRibbonsBy(list, { ...f, [skip]: "" }, mode).length;
+  const rollsPage = useShowMore(filteredRolls, ROLLS_PAGE, `${rollFilter.size}|${rollFilter.finish}|${ribbonQuery}`);
+  const openPage = useShowMore(filteredOpen, METER_PAGE, `${meterFilter.size}|${meterFilter.finish}|${ribbonQuery}`, {
+    // A fita escolhida continua visível mesmo além do corte (#451).
+    pinned: (p) => p.id === selectedRibbonId,
+  });
 
   const handleAddRoll = (product: any) => {
     const rollPrice = getEffectiveUnitPrice(product);
@@ -201,10 +234,10 @@ function FitasContent() {
       toast.error("Essa fita ainda não tem preço por metro configurado.");
       return;
     }
-    const meters = clampMeters(
-      meterAmount,
-      product.ribbonInventory?.remainingMeters
-    );
+    // Sem teto pela metragem estimada do rolo aberto (#460): o número do site
+    // é estimativa (o balcão vende sem lançar) e não pode barrar uma venda
+    // que a loja consegue fazer. A metragem é conferida antes do corte.
+    const meters = clampMeters(meterAmount);
     const totalPrice = meterPrice * meters;
     addItem({
       cartId: crypto.randomUUID(),
@@ -225,7 +258,6 @@ function FitasContent() {
   const selectedMeterProduct = openRibbons.find(
     (p) => p.id === selectedRibbonId
   );
-  const meterMax = selectedMeterProduct?.ribbonInventory?.remainingMeters;
   // Campo vazio no meio da digitação: mostra 0, não "NaN" (revisão do #387).
   const shownMeters = Number.isFinite(meterAmount) ? meterAmount : 0;
   const selectedMeterPrice = selectedMeterProduct
@@ -254,6 +286,12 @@ function FitasContent() {
               como prefere levar.
             </p>
           </div>
+
+          <RibbonUsageCarousel
+            page="fitas"
+            finish={activeTab === "rolls" ? rollFilter.finish : activeTab === "meter" ? meterFilter.finish : undefined}
+            filterByFinish
+          />
 
           <Tabs
             value={activeTab}
@@ -299,7 +337,7 @@ function FitasContent() {
                   <Lock size={20} className="text-primary" /> Estoque Lacrado
                 </h3>
                 <span className="text-xs sm:text-sm text-slate-600 bg-slate-100 px-2 py-1 rounded-full">
-                  {filteredRolls.length} opções
+                  {filteredRolls.length} {filteredRolls.length === 1 ? "opção" : "opções"}
                 </span>
               </div>
 
@@ -328,22 +366,31 @@ function FitasContent() {
               ) : (
                 <>
                 <RibbonSectionFilter
-                  sections={rollSections}
-                  total={closedRolls.length}
-                  section={rollSection}
-                  onSection={setRibbonSection}
+                  sizes={rollFacets.sizes}
+                  finishes={rollFacets.finishes}
+                  sizeTotal={countWithout(closedRolls, rollFilter, "roll", "size")}
+                  finishTotal={countWithout(closedRolls, rollFilter, "roll", "finish")}
+                  size={rollFilter.size}
+                  onSize={setRibbonSize}
+                  finish={rollFilter.finish}
+                  onFinish={setRibbonFinish}
                   query={ribbonQuery}
                   onQuery={setRibbonQuery}
                 />
-                {filteredRolls.length === 0 && (
-                  <p className="py-10 text-center text-sm text-slate-500">
-                    {rollSection ? "Nenhuma fita com esse nome nesta linha." : "Nenhuma fita com esse nome."}
-                  </p>
-                )}
+                {filteredRolls.length === 0 &&
+                  (!rollFiltered && ribbonQuery.trim() ? (
+                    // Busca vazia (#477): convida a verificar na loja física.
+                    <EmptySearchHelp query={ribbonQuery} family="fita" />
+                  ) : (
+                    <p className="py-10 text-center text-sm text-slate-500">
+                      {rollFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
+                    </p>
+                  ))}
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-                  {rollsPage.visible.map((product) => (
+                  {rollsPage.visible.map((product, i) => (
                     <div
                       key={product.id}
+                      ref={rollsPage.itemRef(i)}
                       id={`ribbon-${product.id}`}
                       className={`relative rounded-xl transition-all ${
                         highlightedRibbonId === product.id
@@ -367,6 +414,8 @@ function FitasContent() {
                   remaining={rollsPage.remaining}
                   pageSize={ROLLS_PAGE}
                   onClick={rollsPage.showMore}
+                  shown={rollsPage.shown}
+                  total={rollsPage.total}
                 />
                 </>
               )}
@@ -400,21 +449,29 @@ function FitasContent() {
                     ) : (
                       <>
                       <RibbonSectionFilter
-                        sections={meterSections}
-                        total={openRibbons.length}
-                        section={meterSection}
-                        onSection={setRibbonSection}
+                        sizes={meterFacets.sizes}
+                        finishes={meterFacets.finishes}
+                        sizeTotal={countWithout(openRibbons, meterFilter, "meter", "size")}
+                        finishTotal={countWithout(openRibbons, meterFilter, "meter", "finish")}
+                        size={meterFilter.size}
+                        onSize={setRibbonSize}
+                        finish={meterFilter.finish}
+                        onFinish={setRibbonFinish}
                         query={ribbonQuery}
                         onQuery={setRibbonQuery}
                       />
-                      {filteredOpen.length === 0 && (
-                        <p className="py-6 text-center text-sm text-slate-500">
-                          {meterSection ? "Nenhuma fita com esse nome nesta linha." : "Nenhuma fita com esse nome."}
-                        </p>
-                      )}
+                      {filteredOpen.length === 0 &&
+                        (!meterFiltered && ribbonQuery.trim() ? (
+                          <EmptySearchHelp query={ribbonQuery} family="fita" />
+                        ) : (
+                          <p className="py-6 text-center text-sm text-slate-500">
+                            {meterFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
+                          </p>
+                        ))}
                       {/* Grid responsivo ajustado para mobile e desktop */}
-                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[50vh] sm:max-h-[400px] overflow-y-auto p-1 custom-scrollbar">
-                        {openPage.visible.map((ribbon) => {
+                      {/* Sem caixa com rolagem própria (#451): a página rola com um gesto só. */}
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 p-1">
+                        {openPage.visible.map((ribbon, i) => {
                           const imgUrl = getProductImage(
                             ribbon.imageUrl,
                             ribbon.type
@@ -424,10 +481,21 @@ function FitasContent() {
                           return (
                             <div
                               key={ribbon.id}
+                              ref={openPage.itemRef(i)}
                               id={`ribbon-${ribbon.id}`}
+                              role="button"
+                              tabIndex={unavailable ? -1 : 0}
+                              aria-pressed={selectedRibbonId === ribbon.id}
+                              aria-disabled={unavailable || undefined}
                               onClick={() =>
                                 !unavailable && setSelectedRibbonId(ribbon.id)
                               }
+                              onKeyDown={(e) => {
+                                if (!unavailable && (e.key === "Enter" || e.key === " ")) {
+                                  e.preventDefault();
+                                  setSelectedRibbonId(ribbon.id);
+                                }
+                              }}
                               className={`rounded-lg border p-2 flex flex-col items-center gap-2 transition-all relative group ${
                                 unavailable
                                   ? "opacity-50 grayscale cursor-not-allowed border-slate-200 bg-white"
@@ -451,7 +519,7 @@ function FitasContent() {
                               <span className="text-[10px] sm:text-xs text-center line-clamp-2 leading-tight font-medium text-slate-600 group-hover:text-slate-900">
                                 {ribbon.name}
                               </span>
-                              <span className="text-[10px] font-bold text-slate-500 mt-auto">
+                              <span className="text-[10px] font-bold text-slate-600 mt-auto">
                                 {unavailable
                                   ? "Indisponível"
                                   : `R$ ${ribbonPrice.toFixed(2)}/m`}
@@ -469,6 +537,8 @@ function FitasContent() {
                         remaining={openPage.remaining}
                         pageSize={METER_PAGE}
                         onClick={openPage.showMore}
+                        shown={openPage.shown}
+                        total={openPage.total}
                       />
                       </>
                     )}
@@ -493,7 +563,7 @@ function FitasContent() {
                       <div className="flex items-center border rounded-xl bg-white overflow-hidden shadow-sm h-12 sm:h-14">
                         <button
                           onClick={() =>
-                            setMeterAmount(stepMeters(meterAmount, -1, meterMax))
+                            setMeterAmount(stepMeters(meterAmount, -1))
                           }
                           aria-label="Menos meio metro"
                           className="w-12 sm:w-14 h-full hover:bg-slate-50 text-slate-500 border-r text-xl flex items-center justify-center active:bg-slate-100 touch-manipulation"
@@ -513,13 +583,13 @@ function FitasContent() {
                           // Mínimo de 0,5 m (relatório 27/10): corrige ao
                           // sair do campo, para não brigar com a digitação.
                           onBlur={() =>
-                            setMeterAmount(clampMeters(meterAmount, meterMax))
+                            setMeterAmount(clampMeters(meterAmount))
                           }
                           className="w-20 sm:w-24 text-center border-none font-bold text-lg sm:text-xl focus:ring-0 outline-none text-slate-800"
                         />
                         <button
                           onClick={() =>
-                            setMeterAmount(stepMeters(meterAmount, 1, meterMax))
+                            setMeterAmount(stepMeters(meterAmount, 1))
                           }
                           aria-label="Mais meio metro"
                           className="w-12 sm:w-14 h-full hover:bg-slate-50 text-slate-500 border-l text-xl flex items-center justify-center active:bg-slate-100 touch-manipulation"
@@ -531,6 +601,19 @@ function FitasContent() {
                         metros lineares
                       </span>
                     </div>
+                    <p className="mt-3 text-sm text-slate-600">
+                      A metragem é conferida antes do corte.
+                    </p>
+                    <AskWhatsAppButton
+                      className="mt-2 sm:w-auto"
+                      text={
+                        selectedMeterProduct
+                          ? productQuestionText(
+                              `${selectedMeterProduct.name} (${formatMeters(shownMeters)} m)`
+                            )
+                          : "Oi! Tenho uma dúvida sobre as fitas por metro."
+                      }
+                    />
                   </section>
                 </div>
 

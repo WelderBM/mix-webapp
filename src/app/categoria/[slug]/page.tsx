@@ -17,11 +17,15 @@ import { ProductCard } from "@/components/features/ProductCard";
 import { BackButton } from "@/components/ui/BackButton";
 import { filterProductsByCategory } from "@/lib/categories";
 import { cn } from "@/lib/utils";
-import { useShowMore } from "@/hooks/useShowMore";
+import { PAGE_PRODUCTS, useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
+import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
+import { categoryQuestionText } from "@/lib/whatsapp";
+import { SITE_URL } from "@/lib/siteUrl";
 
 // Produtos por vez na categoria (#345): celular simples não carrega tudo.
-const PAGE = 24;
+// Grade de produtos: 12 por vez (6 linhas no celular), padrão do #451.
+const PAGE = PAGE_PRODUCTS;
 
 function CategoriaContent() {
   const params = useParams();
@@ -168,16 +172,29 @@ function CategoriaContent() {
                 <p className="text-slate-500 font-medium">
                   Nenhum produto disponível aqui no momento.
                 </p>
+                {/* #477: nem tudo da loja física está no site ainda. */}
+                <p className="max-w-sm text-sm text-slate-600">
+                  Talvez a gente tenha na loja física. Chama no WhatsApp que a gente verifica.
+                </p>
+                <AskWhatsAppButton
+                  className="w-auto"
+                  text={categoryQuestionText(
+                    activeSubcategory ? `${activeSubcategory.name} (${category.name})` : category.name,
+                    `${SITE_URL}/categoria/${category.id}${activeSubcategory ? `?sub=${activeSubcategory.id}` : ""}`,
+                  )}
+                />
                 <BackButton fallbackHref="/" variant="outline" />
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-                {page.visible.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                {page.visible.map((product, i) => (
+                  <div key={product.id} ref={page.itemRef(i)}>
+                    <ProductCard product={product} />
+                  </div>
                 ))}
               </div>
             )}
-            <ShowMoreButton remaining={page.remaining} pageSize={PAGE} onClick={page.showMore} />
+            <ShowMoreButton remaining={page.remaining} pageSize={PAGE} onClick={page.showMore} shown={page.shown} total={page.total} />
           </div>
         </div>
       </div>

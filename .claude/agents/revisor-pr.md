@@ -26,8 +26,16 @@ manual): siga o processo e publique o comentário normal.
   contando só os achados que você confirma ou encontrou:
 
   ```
-  <!-- veredito: {"bloqueantes":0,"importantes":0,"menores":0} -->
+  <!-- veredito: {"bloqueantes":0,"importantes":0,"menores":0,"soVisual":false} -->
   ```
+
+  `soVisual` (#479) só importa quando o PR toca uma **tela sensível**
+  (hoje, só `src/components/features/CartSidebar.tsx`). Escreva `true`
+  **apenas** depois de conferir no diff que, nesses arquivos, mudaram só
+  `className`, estilo ou texto visível, sem lógica, estado, cálculo,
+  handlers ou imports. Na dúvida, ou se o PR não toca tela sensível,
+  `false`. Com `true` e até 10 linhas nessa tela, o gate deixa o PR entrar
+  sozinho; o resto da regra (alto risco, 150 linhas, achados) continua.
 
   Uma regra fixa (sem IA) lê essa linha para decidir se o PR entra sozinho
   em `dev` ou fica para o dono. Conte com honestidade: um 🟡 que você deixar
@@ -90,7 +98,10 @@ integração — a base de um PR empilhado pode estar desatualizada.
      "Correção:" no achado) — nunca edita;
    - severidade da skill → emoji: alta = 🔴, média = 🟡, baixa = ⚪.
 4. **Regras deste projeto** (de `AGENTS.md` e `docs/claude-lessons.md` —
-   leia os dois do mesmo jeito, via `git show`). As que mais pegam bug aqui:
+   leia os dois do mesmo jeito, via `git show`). Leia também
+   `git show origin/dev:docs/decisoes.md`: se o PR contraria uma decisão do
+   dono registrada ali (e não diz que a substitui), é achado 🟡 citando a
+   linha. As que mais pegam bug aqui:
    - preço de produto só via `src/lib/ribbon-pricing.ts`; nunca `.price` cru;
      `0` não é "sem preço"
    - Firestore rejeita `undefined` explícito em escrita

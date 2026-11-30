@@ -1,6 +1,7 @@
 import type { Category, Product, ProductImage, ProductVariant, Unit } from "@/types";
 import type { IntakeItem, IntakeWorkflowStatus } from "@/types/intake";
 import { normalizeText } from "./search";
+import { parseBalloon } from "./balloons";
 
 // Card de lançamento (issue #200): transforma um item da fila + o que a
 // atendente preencheu (preço da etiqueta, foto) num `Product`. Fita de laço
@@ -115,6 +116,22 @@ export function brandForProduct(
   return b.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 }
 
+// A arte pode inferir polegadas de um número solto. Na ficha, esse mesmo
+// número pode indicar o pacote ("BRANCO 50 UN") e não é uma medida.
+function balloonSizeForSpec(name: string): string | null {
+  const parsed = parseBalloon(name);
+  if (parsed?.sizeLabel == null) return null;
+  const text = name.trim().toUpperCase();
+  const range = /\b(\d{2,3})\s*[-–]\s*(\d{2,3})\s*CM\b/.exec(text);
+  if (range) return `${range[1]}–${range[2]} cm`;
+  if (parsed.sizeLabel.endsWith(" cm")) return parsed.sizeLabel;
+
+  const firstSize = /^BALAO\s+(\d{1,2}(?:,\d)?)\b(.*)/.exec(text);
+  const packageMarker = /^\s*(?:UN(?:D|ID)?\b|UNIDADES?\b|PCT\b)/;
+  if (parsed.shape !== "latex" || !firstSize || packageMarker.test(firstSize[2])) return null;
+  return `${firstSize[1]}"`;
+}
+
 // Produto sem `id` e sem `createdAt` (preenchidos na gravação).
 export function buildProductFromIntake(
   item: IntakeItem,
@@ -153,8 +170,10 @@ export function buildProductFromIntake(
       },
     };
   }
+  const balloonSizeLabel = item.family === "BALAO" ? balloonSizeForSpec(item.name) : null;
   return {
     ...base,
+    ...(balloonSizeLabel != null ? { balloonSizeLabel } : {}),
     type: "STANDARD_ITEM",
     unit: input.unit ?? "un",
     price: input.price ?? undefined,
@@ -197,6 +216,8 @@ export function buildGroupProductFromIntake(
     ...base,
     // Vínculo com o Noturno fica nas variações, não no produto.
     sourceCode: undefined,
+    // O primeiro item não representa o tamanho de todas as variações.
+    balloonSizeLabel: undefined,
     inStock: members.some((m) => m.item.stock > 0),
     variants: members.map((m) => ({
       id: m.item.sourceCode,

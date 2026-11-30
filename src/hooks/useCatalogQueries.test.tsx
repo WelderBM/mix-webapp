@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import type { Product } from "@/types";
+import type { KitRecipe, Product } from "@/types";
 
 // Store: catálogo trocável por teste; fetchProducts espionado.
 const store = { allProducts: [] as Product[], fetchProducts: vi.fn() };
@@ -12,26 +12,31 @@ vi.mock("@/store/productStore", () => {
 });
 
 // Firestore: a consulta por `in` devolve `recent` (ou falha); as outras, `slice`.
-const docs: { slice: Product[]; recent: Product[]; recentFails: boolean } = {
+const docs: { slice: Product[]; recent: Product[]; recentFails: boolean; recipes: KitRecipe[]; recipesFail: boolean } = {
   slice: [],
   recent: [],
   recentFails: false,
+  recipes: [],
+  recipesFail: false,
 };
 const { whereMock } = vi.hoisted(() => ({
   whereMock: vi.fn((field: string, _op: string, value: unknown) => ({ field, value })),
 }));
 vi.mock("firebase/firestore", () => ({
-  collection: vi.fn(() => ({})),
+  collection: vi.fn((_db, name) => name),
   documentId: vi.fn(() => "__id__"),
   limit: vi.fn(() => ({})),
   where: whereMock,
-  query: vi.fn((_c: unknown, ...cs: { field?: string }[]) => ({
+  query: vi.fn((collection: string, ...cs: { field?: string }[]) => ({
+    collection,
     byId: cs.some((c) => c.field === "__id__"),
   })),
-  getDocs: vi.fn(async (q: { byId: boolean }) => {
-    if (q.byId && docs.recentFails) throw new Error("in falhou");
+  getDocs: vi.fn(async (q: { byId: boolean; collection: string }) => {
+    if (q.collection === "kit_recipes" && docs.recipesFail) throw new Error("receita falhou");
+    if (q.byId && q.collection === "products" && docs.recentFails) throw new Error("in falhou");
+    const rows = q.collection === "kit_recipes" ? docs.recipes : q.byId ? docs.recent : docs.slice;
     return {
-      docs: (q.byId ? docs.recent : docs.slice).map((p) => ({ id: p.id, data: () => p })),
+      docs: rows.map((p) => ({ id: p.id, data: () => p })),
     };
   }),
 }));
@@ -48,6 +53,8 @@ beforeEach(() => {
   docs.slice = [];
   docs.recent = [];
   docs.recentFails = false;
+  docs.recipes = [];
+  docs.recipesFail = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -69,10 +76,20 @@ describe("useCategoryProducts (#399)", () => {
     expect(whereMock).not.toHaveBeenCalled();
   });
 
-  it("kit no recorte pede o catálogo completo (a store avalia a receita)", async () => {
-    docs.slice = [p({ id: "k", category: "Kits", type: "ASSEMBLED_KIT" })];
-    renderHook(() => useCategoryProducts("Kits"));
-    await waitFor(() => expect(store.fetchProducts).toHaveBeenCalledTimes(1));
+  it("kit no recorte usa a receita por id sem carregar o catálogo inteiro", async () => {
+    docs.slice = [p({ id: "k", category: "Kits", type: "ASSEMBLED_KIT", recipeId: "r" })];
+    docs.recipes = [{ id: "r", components: [{ type: "RIBBON_SERVICE" }] } as KitRecipe];
+    const { result } = renderHook(() => useCategoryProducts("Kits"));
+    await waitFor(() => expect(result.current.products.map((product) => product.id)).toEqual(["k"]));
+    expect(whereMock).toHaveBeenCalledWith("__id__", "in", ["r"]);
+    expect(store.fetchProducts).not.toHaveBeenCalled();
+  });
+
+  it("receita que falha não apaga os outros produtos do recorte", async () => {
+    docs.slice = [p({ id: "k", type: "ASSEMBLED_KIT", recipeId: "r" }), p({ id: "a" })];
+    docs.recipesFail = true;
+    const { result } = renderHook(() => useCategoryProducts("Kits"));
+    await waitFor(() => expect(result.current.products.map((product) => product.id)).toEqual(["a"]));
   });
 });
 

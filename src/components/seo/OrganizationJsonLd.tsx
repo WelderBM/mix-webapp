@@ -1,3 +1,4 @@
+import { postalAddressJsonLd } from "@/lib/storeAddress";
 import { SITE_URL } from "@/lib/siteUrl";
 import { openingHoursSpecification } from "@/lib/storeHours";
 
@@ -11,24 +12,15 @@ export default function OrganizationJsonLd() {
     "@id": SITE_URL,
     url: SITE_URL,
     telephone: "+5595984244194",
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: "Rua Pedro Aldemar Bantim, 945",
-      addressLocality: "Boa Vista",
-      addressRegion: "RR",
-      postalCode: "69300-000", // Update with accurate zip if known
-      addressCountry: "BR",
-    },
+    address: postalAddressJsonLd(),
     geo: {
       "@type": "GeoCoordinates",
-      latitude: 2.818, // Approximate, update with real coordinates if possible
+      // Aproximadas: o dono manda o link do Maps com o pino exato (#448).
+      latitude: 2.818,
       longitude: -60.671,
     },
     openingHoursSpecification: openingHoursSpecification(),
-    // Formas de pagamento e área atendida (vistoria de SEO, 27/11). O CEP e as
-    // coordenadas acima ainda são provisórios: o dono confirma qual é o certo
-    // (Noturno: 69314-543, Dr. Silvio Botelho; Google Maps: 69316-544, Sen.
-    // Hélio Campos).
+    // Formas de pagamento e área atendida (vistoria de SEO, 27/11).
     priceRange: "$",
     currenciesAccepted: "BRL",
     paymentAccepted: "Pix, Dinheiro, Cartão de crédito, Cartão de débito",

@@ -1,3 +1,4 @@
+import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
 import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -31,13 +32,13 @@ import {
   Sun,
 } from "lucide-react";
 
-export const revalidate = 60;
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title:
     "Natura em Boa Vista RR | Perfumes, Cosméticos e Maquiagem",
   description:
-    "Procurando produtos Natura em Boa Vista - Roraima? A Mix Novidades tem perfumes, cosméticos, maquiagem e kits exclusivos com entrega rápida no Sen. Hélio Campos. Compre online!",
+    `Procurando produtos Natura em Boa Vista - Roraima? A Mix Novidades tem perfumes, cosméticos, maquiagem e kits exclusivos com entrega rápida no bairro ${STORE_ADDRESS.neighborhood}. Compre online!`,
   keywords: [
     "natura boa vista rr",
     "perfumes natura boa vista",
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
     "kaiak natura",
     "ekos natura boa vista",
     "tododia natura",
-    "consultoria natura sen helio campos",
+    "consultoria natura doutor silvio botelho",
   ],
   alternates: {
     // Relativo: o metadataBase do layout completa com o domínio certo (#400).
@@ -58,7 +59,7 @@ interface NaturaPageSettings {
   sections: StoreSection[];
 }
 
-// Com `revalidate = 60` (sem `force-dynamic`, issue #113) a rota vira
+// Com `revalidate` (sem `force-dynamic`, issue #113) a rota vira
 // elegível a prerender em build time — `next build` chama este componente
 // de verdade durante o build, inclusive no CI, onde as credenciais do
 // Firebase são dummy (ver .github/workflows). Sem o try/catch, o
@@ -146,7 +147,7 @@ export default async function NaturaPage() {
           </h1>
           <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
             Encontre perfumes, cosméticos, maquiagem e kits exclusivos Natura no
-            bairro Sen. Hélio Campos. Consultoria especializada e entrega
+            bairro {STORE_ADDRESS.neighborhood}. Consultoria especializada e entrega
             rápida!
           </p>
 
@@ -186,7 +187,7 @@ export default async function NaturaPage() {
                 />
                 <FeatureItem
                   title="Entrega Rápida em Boa Vista"
-                  desc="Localização privilegiada no Sen. Hélio Campos com opções de entrega rápida para toda Boa Vista."
+                  desc={`Localização privilegiada no bairro ${STORE_ADDRESS.neighborhood}, com opções de entrega rápida para toda Boa Vista.`}
                 />
                 <FeatureItem
                   title="Variedade Completa"
@@ -210,8 +211,8 @@ export default async function NaturaPage() {
                   <MapPin size={18} className="text-green-400" /> Mix Novidades
                 </p>
                 <p className="text-sm opacity-90 pl-6">
-                  Rua Pedro Aldemar Bantim, 945
-                  <br /> Sen. Hélio Campos
+                  {STORE_ADDRESS.street}
+                  <br /> {STORE_ADDRESS.neighborhood}
                 </p>
               </div>
             </div>
@@ -315,7 +316,7 @@ export default async function NaturaPage() {
               <strong>beleza sustentável</strong> e produtos de alta qualidade.
               Na <strong>Mix Novidades em Boa Vista - RR</strong>, você encontra
               toda a linha Natura com atendimento personalizado e entrega rápida
-              no bairro <strong>Sen. Hélio Campos</strong>.
+              no bairro <strong>{STORE_ADDRESS.neighborhood}</strong>.
             </p>
 
             <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4">
@@ -364,7 +365,7 @@ export default async function NaturaPage() {
           <div className="grid gap-6">
             <FaqItem
               q="Onde comprar produtos Natura em Boa Vista?"
-              a="Na Mix Novidades você encontra a linha completa de produtos Natura com consultoria especializada. Nossa loja fica no Senador Hélio Campos, fácil acesso e estacionamento."
+              a={`Na Mix Novidades você encontra a linha completa de produtos Natura com consultoria especializada. Nossa loja fica no bairro ${STORE_ADDRESS.neighborhood}, com fácil acesso e estacionamento.`}
             />
             <FaqItem
               q="Os produtos Natura da Mix Novidades são originais?"
@@ -393,7 +394,7 @@ export default async function NaturaPage() {
             Venha nos visitar
           </h2>
           <p className="text-slate-500 mb-8">
-            Rua Pedro Aldemar Bantim, 945 - Sen. Hélio Campos - Boa Vista RR
+            {STORE_ADDRESS_LINE}
           </p>
 
           <div className="max-w-5xl mx-auto h-96 rounded-3xl overflow-hidden shadow-xl border border-slate-200 bg-slate-200 relative">

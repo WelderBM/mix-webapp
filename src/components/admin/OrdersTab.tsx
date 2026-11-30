@@ -1,4 +1,5 @@
 "use client";
+import { STORE_ADDRESS } from "@/lib/storeAddress";
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -52,6 +53,7 @@ import {
   User,
   CreditCard,
   Banknote,
+  QrCode,
   Truck,
   Store,
   Copy,
@@ -377,8 +379,8 @@ export function OrdersTab() {
     }
 
     const text = `Local de Retirada (Nossa Loja):
-Rua Pedro Aldemar Bantim, 945
-Bairro Doutor Sílvio Botelho
+${STORE_ADDRESS.street}
+Bairro ${STORE_ADDRESS.neighborhood}
 
 Destino (Cliente):
 ${order.customerName}
@@ -450,11 +452,7 @@ ${paymentInstruction}`;
 
   const getPaymentIcon = (method: string) => {
     if (method === "pix")
-      return (
-        <div className="flex items-center gap-1 text-green-700">
-          <span className="font-bold text-xs">PIX</span>
-        </div>
-      );
+      return <QrCode size={14} className="text-green-700" aria-hidden="true" />;
     if (method === "cash")
       return <Banknote size={14} className="text-green-600" />;
     return <CreditCard size={14} className="text-blue-600" />;

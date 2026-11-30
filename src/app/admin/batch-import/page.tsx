@@ -33,6 +33,7 @@ import {
   SystemPasswordPrompt,
 } from "@/components/admin/SystemPasswordGate";
 import { toOptionalPositiveNumber } from "@/lib/ribbon-pricing";
+import { ribbonTaxonomy } from "@/lib/ribbonSubcategory";
 
 // ──────────────────────────────────────
 // TIPOS
@@ -238,7 +239,12 @@ export default function BatchImportPage() {
               rollPrice: toOptionalPositiveNumber(item.rollPrice),
               originalPrice: item.originalPrice ?? undefined,
               type: item.type || "RIBBON",
-              category: item.category || "Fitas",
+              // Categoria e subcategoria no padrão do #453 quando o CSV não traz.
+              ...ribbonTaxonomy(
+                item.name,
+                item.category,
+                (item as { subcategory?: string }).subcategory
+              ),
               imageUrl: item.imageUrl || "",
               images: item.images || [],
               unit: item.unit || "m",

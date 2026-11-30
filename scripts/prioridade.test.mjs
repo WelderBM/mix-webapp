@@ -57,4 +57,23 @@ describe("ordenar (desempate em 6 degraus)", () => {
     ]);
     expect(r.autonoma.map((i) => i.number)).toEqual([3, 2, 1]);
   });
+
+  it("issue reservada por um agente (#483) sai da fila e ocupa a frente", () => {
+    const r = ordenar([
+      issue(20, ["o:3", ...base, "e:p", "frente:loja", "reservada"]),
+      issue(21, ["o:3", ...base, "e:p", "frente:loja"]),
+      issue(22, ["o:3", ...base, "e:p", "frente:fluxo"]),
+    ]);
+    expect(r.autonoma.map((i) => i.number)).toEqual([22, 21]);
+  });
+  it("reserva sem pontuação também fica fora da fila e ocupa a frente", () => {
+    const r = ordenar([
+      issue(20, ["frente:loja", "reservada"]),
+      issue(21, ["o:3", ...base, "e:p", "frente:loja"]),
+      issue(22, ["o:3", ...base, "e:p", "frente:fluxo"]),
+    ]);
+    expect(r.autonoma.map((i) => i.number)).toEqual([22, 21]);
+    expect(r.dono).toEqual([]);
+    expect(r.semPontos).toEqual([]);
+  });
 });

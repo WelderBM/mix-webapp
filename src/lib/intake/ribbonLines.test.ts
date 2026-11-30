@@ -77,7 +77,7 @@ describe("fitas de plástico por linha (nomes reais do Noturno)", () => {
     const [urso] = groupRibbonLines([fita("FITA MAXI PAPERLOOK URSO NATAL 32MMX100M")]);
     expect(urso.members[0].label).toBe("Paperlook Urso Natal");
     expect(buildRibbonProduct({ sourceCode: "1", stock: 1 }, urso, urso.members[0].label, { rollPrice: 10, meterPrice: 1 }, null).name).toBe(
-      "Fita Maxi 32mm Paperlook Urso Natal",
+      "Fita Paper Look Urso Natal 32mm × 100m",
     );
 
     const lines = groupRibbonLines([
@@ -118,10 +118,11 @@ describe("fitas de plástico por linha (nomes reais do Noturno)", () => {
       "https://img/x.webp",
     );
     expect(p).toMatchObject({
-      name: "Fita Maxi 32mm Amor Sem Fim Rosa",
+      name: "Fita Amor Sem Fim Rosa 32mm × 100m", // modelo do dono (#455)
       type: "RIBBON",
-      category: "Fitas",
-      subcategory: "Fita para laço",
+      // #453: categoria única; "Amor Sem Fim" é Decorada (Albano).
+      category: "Fitas para laço",
+      subcategory: "Decorada",
       unit: "m",
       price: 0.5,
       rollPrice: 18.9,

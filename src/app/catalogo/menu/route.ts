@@ -5,10 +5,10 @@ import { customerCatalog } from "@/lib/customerCatalog";
 import type { KitRecipe, Product } from "@/types";
 
 // Contagem do menu "Loja" (#399): o servidor lê o catálogo no máximo a
-// cada 5 min e cada visita baixa só esta contagem (~1 KB), não a coleção
+// cada 30 min (#458; era 5 min) e cada visita baixa só esta contagem (~1 KB), não a coleção
 // `products` inteira. Sem `force-static` a rota rodaria a cada pedido.
 export const dynamic = "force-static";
-export const revalidate = 300;
+export const revalidate = 1800;
 
 export async function GET() {
   try {

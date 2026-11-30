@@ -1,11 +1,19 @@
 ---
 name: deploy-vercel
-description: Use quando aparecer um check vermelho no deploy do Vercel, ao criar uma branch nova que vai gerar preview deploy, ou ao adicionar/editar/remover variável de ambiente no Vercel (CLI ou dashboard). NÃO use pra debugar erro que só acontece em runtime local (`npm run dev`) sem nenhum deploy envolvido.
+description: Use quando aparecer um check vermelho no deploy do Vercel, ao precisar de um preview (só `master`, `dev` e `preview/**` geram deploy), ou ao adicionar/editar/remover variável de ambiente no Vercel (CLI ou dashboard). NÃO use pra debugar erro que só acontece em runtime local (`npm run dev`) sem nenhum deploy envolvido.
 ---
 
 # Deploy / Vercel
 
 Ambientes deste projeto (ver CLAUDE.md, seção "Ambientes"): produção usa o projeto Firebase `mix-webapp`, `dev`/preview usa `mix-webapp-staging`. As lições aqui são especificamente sobre a camada Vercel — env vars, CLI e o gotcha de build que costuma se disfarçar de "falha genérica".
+
+## Quais branches geram deploy (#457, 29/11/2026)
+
+Para cortar custo, a Vercel só builda `master`, `dev` e branches `preview/**` (`vercel.json`, `git.deploymentEnabled`). **Branch de PR não gera preview.** A validação de um PR é o CI do GitHub (`Run Tests & Build`); depois do merge, o preview do `dev` (https://mix-webapp-git-dev-welderbms-projects.vercel.app) e a revisão visual pós-merge conferem.
+
+- **Precisa de preview de um PR?** Empurre a mesma branch também como `preview/<nome>`: `git push origin HEAD:preview/<nome>`. Apague quando terminar (`git push origin --delete preview/<nome>`).
+- **Push só de documentação** (`docs/`, `.claude/`, `.agents/`, `*.md`) não builda: `scripts/vercel-ignore.sh` (Ignored Build Step) sai 0. Na dúvida (primeiro deploy, commit anterior ausente), builda.
+- Não espere "preview READY" num PR: ele não vai existir.
 
 ## Regra de ouro: check vermelho merece abrir o log
 

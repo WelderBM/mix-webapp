@@ -1,5 +1,6 @@
 "use client";
 
+import { RibbonUsageGallery } from "@/components/admin/RibbonUsageGallery";
 import { Dispatch, SetStateAction, useMemo, useState } from "react";
 import { doc, setDoc, updateDoc } from "firebase/firestore";
 import {
@@ -61,6 +62,9 @@ import {
 } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
+import { RibbonCategoryMigration } from "@/components/admin/RibbonCategoryMigration";
+import { RibbonNameMigration } from "@/components/admin/RibbonNameMigration";
+import { RIBBON_CATEGORY } from "@/lib/ribbonSubcategory";
 
 // O carrinho já compõe o nome do item como "Laço {modelo}" (ver
 // LacoBuilder.tsx). Se o admin também salvar "Laço" dentro do nome do
@@ -227,6 +231,7 @@ export function RibbonsTab({
 
   return (
     <div className="space-y-4">
+      <RibbonUsageGallery />
       <div className="bg-white p-6 rounded-xl shadow-sm space-y-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
@@ -258,6 +263,8 @@ export function RibbonsTab({
             onOpenChange={setPhotoRefreshOpen}
             products={allProducts}
           />
+          <RibbonCategoryMigration products={allProducts} />
+          <RibbonNameMigration products={allProducts} />
 
           <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
             <Button
@@ -307,7 +314,7 @@ export function RibbonsTab({
               onEditProduct({
                 id: "",
                 name: "",
-                category: "Fitas",
+                category: RIBBON_CATEGORY,
                 type: "RIBBON",
                 imageUrl: "",
                 inStock: true,

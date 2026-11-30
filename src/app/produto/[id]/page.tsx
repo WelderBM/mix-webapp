@@ -9,11 +9,16 @@ import { getEffectiveUnitPrice } from "@/lib/ribbon-pricing";
 import ProductPageClient from "@/components/features/ProductPageClient";
 import { jsonLdString, productJsonLd } from "@/lib/productJsonLd";
 
-// Rota depende de dado que muda a qualquer momento (preço, estoque, imagem
-// escolhida pelo admin) e é acessada via link direto/compartilhado — mesma
-// justificativa histórica de `force-dynamic` (a home hoje usa ISR com
-// `revalidate = 60`, ver src/app/page.tsx).
-export const dynamic = "force-dynamic";
+// ISR de 5 min (#458, decisão do dono de 28/11: até 5 min de atraso em
+// preço e estoque aqui). Antes era `force-dynamic`, uma função por visita.
+// O checkout confere o estoque de novo no carrinho (`ensureProducts`), então
+// a compra nunca fecha com dado velho. `generateStaticParams` vazio: nada é
+// gerado no build; cada produto é montado na primeira visita e guardado.
+export const revalidate = 300;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 interface ProductPageProps {
   params: Promise<{ id: string }>;
@@ -36,9 +41,37 @@ const getProduct = cache(async (id: string): Promise<Product | null> => {
         (error as any)?.message || "Erro desconhecido"
       }`
     );
-    return null;
+    // Com ISR, devolver null aqui guardaria um 404 por 5 min numa falha
+    // passageira (lição do #412). Relançando, a revalidação falha e o Next
+    // continua servindo a última versão boa da página.
+    throw error;
   }
 });
+
+// Idade do estoque para o texto honesto da página (#460). A data da última
+// importação do Noturno fica em `settings/stockMeta` (leitura pública) e o
+// prazo em `settings/general.stockFreshDays`. Falha aqui não derruba a
+// página: sem data, a página só oferece confirmar no WhatsApp.
+const getStockInfo = cache(
+  async (): Promise<{ checkedAt: string | null; freshDays?: number }> => {
+    try {
+      const [meta, general] = await Promise.all([
+        getDoc(doc(db, "settings", "stockMeta")),
+        getDoc(doc(db, "settings", "general")),
+      ]);
+      const raw = meta.exists() ? meta.data().checkedAt : null;
+      const ms =
+        raw && typeof raw.toMillis === "function" ? raw.toMillis() : NaN;
+      const days = general.exists() ? general.data().stockFreshDays : undefined;
+      return {
+        checkedAt: Number.isFinite(ms) ? new Date(ms).toISOString() : null,
+        freshDays: typeof days === "number" ? days : undefined,
+      };
+    } catch {
+      return { checkedAt: null };
+    }
+  }
+);
 
 function resolveOgImage(product: Product): string | undefined {
   const cover = product.images?.find((img) => img.isCover);
@@ -82,7 +115,7 @@ export async function generateMetadata({
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { id } = await params;
-  const product = await getProduct(id);
+  const [product, stock] = await Promise.all([getProduct(id), getStockInfo()]);
 
   if (!product) {
     notFound();
@@ -97,7 +130,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
           __html: jsonLdString(productJsonLd(product, resolveOgImage(product))),
         }}
       />
-      <ProductPageClient product={product} />
+      <ProductPageClient
+        product={product}
+        stockCheckedAt={stock.checkedAt}
+        stockFreshDays={stock.freshDays}
+      />
     </>
   );
 }

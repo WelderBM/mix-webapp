@@ -5,13 +5,14 @@ import { ThemeProvider } from "@/providers/ThemeProvider";
 import Navbar from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import ConditionalFooter from "@/components/layout/ConditionalFooter";
+import { FloatingWhatsApp } from "@/components/layout/FloatingWhatsApp";
+import { TransitionBanner } from "@/components/layout/TransitionBanner";
 import { Toaster } from "@/components/ui/sonner";
 import { CartSidebar } from "@/components/features/CartSidebar";
 // 1. IMPORT DO MODAL (lazy via wrapper client — ver KitBuilderModalLoader.tsx.
 // `next/dynamic({ ssr: false })` não é permitido direto num Server Component
 // como este layout, por isso o dynamic() mora num Client Component dedicado.
 import { KitBuilderModalLoader } from "@/components/features/KitBuilderModalLoader";
-import { CatalogOnDemand } from "@/components/features/CatalogOnDemand";
 import OrganizationJsonLd from "@/components/seo/OrganizationJsonLd";
 import { SITE_URL } from "@/lib/siteUrl";
 import { Analytics } from "@vercel/analytics/next";
@@ -87,6 +88,8 @@ export default function RootLayout({
       <body className={inter.className} suppressHydrationWarning={true}>
         <ThemeProvider>
           <Navbar />
+          <TransitionBanner />
+          <FloatingWhatsApp />
 
           {/* 2. MODAL DISPONÍVEL GLOBALMENTE (lazy, ver KitBuilderModalLoader.tsx) */}
           <KitBuilderModalLoader />
@@ -95,7 +98,6 @@ export default function RootLayout({
 
           <ConditionalFooter />
           <CartSidebar />
-          <CatalogOnDemand />
           <Toaster
             richColors
             position="top-center"

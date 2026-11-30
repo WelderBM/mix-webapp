@@ -8,6 +8,17 @@ const nextConfig: NextConfig = {
   // validar o gesto nativo de "voltar" em vez de só no navegador do PC).
   allowedDevOrigins: ["192.168.1.28"],
   images: {
+    // Custo da Vercel (#459): cada largura × formato de cada foto é uma
+    // transformação cobrada. A foto de produto ganha URL nova no Storage
+    // quando troca, então 30 dias de cache não seguram foto velha.
+    minimumCacheTTL: 2592000,
+    formats: ["image/webp"],
+    // Larguras que o site usa (levantamento dos `sizes` em 29/11):
+    // miniaturas fixas de 20 a 160 px (×2 ou ×3 de densidade) cabem em
+    // 48–384; cards de 33vw a 50vw e fotos de 100vw (até 1024 px no
+    // desktop) cabem em 640–1920. Saíram 32, 64, 750, 2048 e 3840.
+    imageSizes: [48, 96, 128, 256, 384],
+    deviceSizes: [640, 828, 1080, 1200, 1920],
     dangerouslyAllowSVG: true,
     remotePatterns: [
       { protocol: "https", hostname: "placehold.co" },

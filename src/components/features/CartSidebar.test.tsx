@@ -77,27 +77,23 @@ vi.mock("@/store/cartStore", () => ({
   }),
 }));
 
-// Catálogo da loja trocável por teste (ex.: produto recém-publicado que
-// ainda não está na cópia carregada).
-const { productState, fetchProductsMock, ensureProductsMock } = vi.hoisted(() => ({
-  productState: {
-    allProducts: [] as unknown[],
-    isLoading: false,
-    error: null as string | null,
-  },
-  fetchProductsMock: vi.fn(),
-  ensureProductsMock: vi.fn(async () => {}),
-}));
-vi.mock("@/store/productStore", () => {
-  const useProductStore = () => ({ getProductById: vi.fn(), ...productState });
-  useProductStore.getState = () => ({
-    fetchProducts: fetchProductsMock,
-    ensureProducts: ensureProductsMock,
-    allProducts: productState.allProducts,
-    error: productState.error,
-  });
-  return { useProductStore };
+// Produtos do carrinho lidos por id (#399), trocáveis por teste:
+// `products: null` simula a leitura falhando (#419).
+const { liveState, fetchLiveMock } = vi.hoisted(() => {
+  const liveState = { products: [] as unknown[] | null };
+  return {
+    liveState,
+    fetchLiveMock: vi.fn(async (_ids: string[]): Promise<any[]> => {
+      if (liveState.products == null) throw new Error("Falha ao carregar produtos.");
+      return liveState.products;
+    }),
+  };
 });
+vi.mock("@/lib/cartLiveProducts", () => ({
+  cartProductIds: (items: any[]) =>
+    [...new Set(items.filter((i) => i.type === "SIMPLE" && i.product?.id).map((i) => i.product.id))],
+  fetchLiveCartProducts: fetchLiveMock,
+}));
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
 // Radix Dialog/Sheet consulta hasPointerCapture em ambientes sem ponteiro real.
@@ -121,7 +117,7 @@ function fillContact() {
 describe("CartSidebar — progressive disclosure do checkout (#72)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    productState.allProducts = [cartItem.product];
+    liveState.products = [cartItem.product];
     localStorage.clear();
     (window as any).open = vi.fn();
   });
@@ -304,16 +300,18 @@ describe("CartSidebar — progressive disclosure do checkout (#72)", () => {
     expect(credit.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("com \"O motoboy tem maquininha\" ligado, Entrega oferece cartão (#56)", async () => {
+  it("Entrega não oferece cartão nem com o campo antigo cardOnDelivery salvo (#450)", async () => {
     const { useSettingsStore } = await import("@/store/settingsStore");
     const before = useSettingsStore.getState().settings;
-    useSettingsStore.setState({ settings: { ...before, payment: { cardOnDelivery: true } } });
+    useSettingsStore.setState({ settings: { ...before, payment: { cardOnDelivery: true } } as any });
     try {
       render(<CartSidebar />);
       fireEvent.click(screen.getByRole("radio", { name: "Entrega" }));
       fireEvent.click(screen.getByRole("combobox"));
       const credit = await screen.findByRole("option", { name: /Cartão de Crédito/ });
-      expect(credit.getAttribute("aria-disabled")).not.toBe("true");
+      expect(credit.getAttribute("aria-disabled")).toBe("true");
+      const debit = screen.getByRole("option", { name: /Cartão de Débito/ });
+      expect(debit.getAttribute("aria-disabled")).toBe("true");
     } finally {
       useSettingsStore.setState({ settings: before });
     }
@@ -451,94 +449,76 @@ describe("CartSidebar — sugestão de Retirada em CEP fora de Boa Vista (#161)"
   });
 });
 
-describe("CartSidebar — produto publicado depois de a loja abrir", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    productState.allProducts = [cartItem.product];
-  });
-
-  it("produto fora da cópia do catálogo: recarrega o catálogo uma vez antes de acusar", () => {
-    productState.allProducts = [];
-    const { rerender } = render(<CartSidebar />);
-    rerender(<CartSidebar />);
-    expect(fetchProductsMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("produto já no catálogo: não recarrega", () => {
-    render(<CartSidebar />);
-    expect(fetchProductsMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("CartSidebar — finalizar antes de o catálogo chegar (#399)", () => {
+describe("CartSidebar — produtos do carrinho lidos por id (#399)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
     (window as any).open = vi.fn();
+    liveState.products = [cartItem.product];
   });
 
-  it("espera a leitura e barra item que saiu de venda", async () => {
-    const sonner = await import("sonner");
-    productState.allProducts = [];
-    productState.isLoading = true;
-    // a leitura termina sem o produto do carrinho (desativado nesse meio tempo)
-    ensureProductsMock.mockImplementationOnce(async () => {
-      productState.allProducts = [];
-      productState.isLoading = false;
-    });
+  it("ao abrir, lê só os ids dos itens do carrinho, não o catálogo", async () => {
     render(<CartSidebar />);
+    await waitFor(() => expect(fetchLiveMock).toHaveBeenCalledWith(["prod-1"]));
+  });
+
+  it("item que saiu de venda aparece como indisponível depois da leitura", async () => {
+    liveState.products = [];
+    render(<CartSidebar />);
+    expect(await screen.findByText(/não está mais disponível/)).toBeTruthy();
+  });
+
+  it("no checkout relê por id e barra item que saiu de venda", async () => {
+    const sonner = await import("sonner");
+    render(<CartSidebar />);
+    await waitFor(() => expect(fetchLiveMock).toHaveBeenCalledTimes(1));
+    // desativado entre abrir o carrinho e finalizar
+    liveState.products = [];
     fillContact();
     fireEvent.click(screen.getByText("Finalizar Pedido"));
 
-    await waitFor(() => expect(ensureProductsMock).toHaveBeenCalled());
     await waitFor(() =>
       expect(sonner.toast.error).toHaveBeenCalledWith(
         expect.stringContaining("não está mais disponível")
       )
     );
+    expect(fetchLiveMock).toHaveBeenCalledTimes(2);
     expect(addDocMock).not.toHaveBeenCalled();
   });
 
-  it("espera a leitura e segue quando o item continua à venda", async () => {
-    productState.allProducts = [];
-    productState.isLoading = true;
-    ensureProductsMock.mockImplementationOnce(async () => {
-      productState.allProducts = [cartItem.product];
-      productState.isLoading = false;
-    });
+  it("finalizar antes de a primeira leitura chegar: confere com a leitura do checkout", async () => {
+    // a leitura da abertura nunca termina; a do checkout responde
+    fetchLiveMock.mockImplementationOnce(() => new Promise(() => {}));
     render(<CartSidebar />);
     fillContact();
     fireEvent.click(screen.getByText("Finalizar Pedido"));
 
     await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1));
-    productState.isLoading = false;
   });
 });
 
-describe("CartSidebar — leitura do catálogo falhou (#419)", () => {
+describe("CartSidebar — leitura dos produtos falhou (#419)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
     (window as any).open = vi.fn();
   });
   afterEach(() => {
-    productState.error = null;
-    productState.isLoading = false;
+    liveState.products = [cartItem.product];
   });
 
   it("não marca o item como indisponível e grava o pedido mesmo assim", async () => {
     const sonner = await import("sonner");
-    productState.allProducts = [];
-    productState.isLoading = false;
-    productState.error = "Falha ao carregar produtos.";
+    liveState.products = null;
     render(<CartSidebar />);
+    await waitFor(() => expect(fetchLiveMock).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/não está mais disponível/)).toBeNull();
     fillContact();
     fireEvent.click(screen.getByText("Finalizar Pedido"));
 
-    // tenta ler de novo antes de desistir de conferir
-    await waitFor(() => expect(fetchProductsMock).toHaveBeenCalled());
     await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1));
+    // abertura + duas tentativas no checkout antes de desistir de conferir
+    expect(fetchLiveMock).toHaveBeenCalledTimes(3);
     expect(sonner.toast.info).toHaveBeenCalledWith(
       expect.stringContaining("Não consegui conferir o estoque")
     );
@@ -549,8 +529,7 @@ describe("CartSidebar — leitura do catálogo falhou (#419)", () => {
 
   it("com nome vazio, avisa só do nome (o aviso de estoque espera o formulário)", async () => {
     const sonner = await import("sonner");
-    productState.allProducts = [];
-    productState.error = "Falha ao carregar produtos.";
+    liveState.products = null;
     render(<CartSidebar />);
     fireEvent.click(screen.getByText("Finalizar Pedido"));
     await waitFor(() =>
@@ -560,15 +539,16 @@ describe("CartSidebar — leitura do catálogo falhou (#419)", () => {
     expect(addDocMock).not.toHaveBeenCalled();
   });
 
-  it("se a nova leitura der certo, volta a conferir e barra item fora de venda", async () => {
+  it("se a nova tentativa der certo, volta a conferir e barra item fora de venda", async () => {
     const sonner = await import("sonner");
-    productState.allProducts = [];
-    productState.error = "Falha ao carregar produtos.";
-    fetchProductsMock.mockImplementationOnce(async () => {
-      productState.error = null;
-      productState.allProducts = [{ id: "outro", name: "Outro", price: 5 }];
-    });
+    liveState.products = null;
     render(<CartSidebar />);
+    await waitFor(() => expect(fetchLiveMock).toHaveBeenCalledTimes(1));
+    // 1ª leitura do checkout falha; a 2ª volta sem o produto do carrinho
+    fetchLiveMock.mockImplementationOnce(async () => {
+      throw new Error("rede");
+    });
+    fetchLiveMock.mockImplementationOnce(async () => [{ id: "outro", name: "Outro", price: 5 }]);
     fillContact();
     fireEvent.click(screen.getByText("Finalizar Pedido"));
 

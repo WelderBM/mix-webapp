@@ -18,6 +18,9 @@ export type IntakeFlag =
   | "marca_generica"
   | "marca_variante"
   | "estoque_fracionario"
+  // Fita por metro com estoque fora de múltiplo do rolo (#436): sugestão de
+  // criar o "p/ metro". Só informativo.
+  | "rolo_aberto"
   | "custo_extremo"
   | "estoque_unico"
   | "cadastro_antigo"

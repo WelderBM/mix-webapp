@@ -1,3 +1,5 @@
+import { ribbonDisplayName } from "@/lib/ribbonName";
+import { RIBBON_CATEGORY, ribbonSubcategory } from "@/lib/ribbonSubcategory";
 import type { Product } from "@/types";
 import type { IntakeItem } from "@/types/intake";
 import { classifySubcategory } from "./subcategories";
@@ -217,12 +219,17 @@ export function buildRibbonProduct(
   imageUrl: string | string[] | null,
 ): Omit<Product, "id" | "createdAt"> {
   const urls = (Array.isArray(imageUrl) ? imageUrl : imageUrl ? [imageUrl] : []).filter(Boolean);
-  const name = `Fita ${LINE_LABEL[line.line]}${line.widthMm ? ` ${line.widthMm}mm` : ""} ${label}`.trim();
+  // Nome base (linha + largura + cor) só para classificar; o nome da loja
+  // segue o modelo do dono (#455): "Fita {Modelo} {Cor} {Largura} × {Comprimento}".
+  const baseName = `Fita ${LINE_LABEL[line.line]}${line.widthMm ? ` ${line.widthMm}mm` : ""} ${label}`.trim();
+  const subcategory = ribbonSubcategory(baseName).subcategory;
+  const name = ribbonDisplayName(baseName, line.meters, subcategory);
   return {
     name,
     type: "RIBBON",
-    category: "Fitas",
-    subcategory: "Fita para laço",
+    // Padrão novo (#453): categoria única, subcategoria pelo acabamento.
+    category: RIBBON_CATEGORY,
+    subcategory,
     unit: "m",
     price: prices.meterPrice,
     rollPrice: prices.rollPrice,
