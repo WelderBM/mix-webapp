@@ -156,6 +156,22 @@ describe("buildProductFromIntake", () => {
     expect(getEffectiveUnitPrice({ id: "x", ...p } as Product)).toBe(25);
   });
 
+  it("grava a medida reconhecida no balão sem trocar o nome aprovado (#455)", () => {
+    const balloon = item({ family: "BALAO", name: "BALAO METALIZADO 1640 CM ROSE 2" });
+    const p = buildProductFromIntake(balloon, input({ name: "Balão número 2" }));
+    expect(p).toMatchObject({ name: "Balão número 2", balloonSizeLabel: "40 cm" });
+    expect(buildProductFromIntake(item({ family: "BALAO", name: "BALAO TEMATICO LEAO" }), input()))
+      .not.toHaveProperty("balloonSizeLabel");
+  });
+
+  it.each(["BALAO LISO BRANCO 50 UN", "BALAO LATEX ROXO 25 UNID", "BALAO 50 UND ROXO"])(
+    "não confunde quantidade com polegadas em %s",
+    (name) => {
+      const p = buildProductFromIntake(item({ family: "BALAO", name }), input());
+      expect(p).not.toHaveProperty("balloonSizeLabel");
+    },
+  );
+
   it("pacote grava a quantidade; unidade não", () => {
     const pack = buildProductFromIntake(item(), input({ unit: "pct", packQty: 100, price: 18 }));
     expect(pack).toMatchObject({ unit: "pct", packQty: 100, price: 18 });
@@ -201,6 +217,13 @@ describe("lançamento em grupo (#201)", () => {
       { id: "540", type: "Cor", name: "Verde cor 540", inStock: false, attributes: { Cor: "Verde cor 540" } },
     ]);
   });
+  it("não usa a primeira medida como tamanho do grupo (#455)", () => {
+    const a = { item: item({ family: "BALAO", name: "BALAO 9 LISO C/50 ROXO" }), label: '9"' };
+    const b = { item: item({ family: "BALAO", name: "BALAO 16 LISO C/10 ROXO" }), label: '16"' };
+    expect(buildProductFromIntake(a.item, input()).balloonSizeLabel).toBe('9"');
+    expect(buildGroupProductFromIntake([a, b], input()).balloonSizeLabel).toBeUndefined();
+  });
+
   it("sem nenhuma cor em estoque, produto esgotado", () => {
     expect(buildGroupProductFromIntake([m("1", "A", 0), m("2", "B", 0)], input()).inStock).toBe(false);
   });
