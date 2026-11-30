@@ -125,7 +125,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <h3 className="line-clamp-3 sm:line-clamp-2 text-sm sm:text-base font-semibold text-slate-800 transition-colors">
               {product.name}
             </h3>
-            <p className="line-clamp-3 text-sm text-slate-500 mt-1">
+            <p className="line-clamp-3 text-sm text-slate-600 mt-1">
               {product.description}
             </p>
           </div>
@@ -134,7 +134,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <h3 className="line-clamp-3 sm:line-clamp-2 text-sm sm:text-base font-semibold text-slate-800 group-hover:text-primary transition-colors">
               {product.name}
             </h3>
-            <p className="line-clamp-3 text-sm text-slate-500 mt-1">
+            <p className="line-clamp-3 text-sm text-slate-600 mt-1">
               {product.description}
             </p>
           </Link>
@@ -147,7 +147,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               {product.originalPrice != null &&
                 finalPrice != null &&
                 product.originalPrice > finalPrice && (
-                  <span className="text-xs text-slate-500 line-through">
+                  <span className="text-xs text-slate-600 line-through">
                     R$ {product.originalPrice.toFixed(2)}
                   </span>
                 )}
@@ -156,12 +156,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   <span className="text-lg font-extrabold text-primary whitespace-nowrap">
                     {formatCurrency(finalPrice)}
                   </span>
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter shrink-0">
+                  <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tighter shrink-0">
                     / {getEffectiveUnitLabel(product)}
                   </span>
                 </div>
               ) : (
-                <span className="text-sm font-bold text-slate-500">
+                <span className="text-sm font-bold text-slate-600">
                   Preço indisponível
                 </span>
               )}

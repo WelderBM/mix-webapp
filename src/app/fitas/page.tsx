@@ -504,7 +504,7 @@ function FitasContent() {
                               <span className="text-[10px] sm:text-xs text-center line-clamp-2 leading-tight font-medium text-slate-600 group-hover:text-slate-900">
                                 {ribbon.name}
                               </span>
-                              <span className="text-[10px] font-bold text-slate-500 mt-auto">
+                              <span className="text-[10px] font-bold text-slate-600 mt-auto">
                                 {unavailable
                                   ? "Indisponível"
                                   : `R$ ${ribbonPrice.toFixed(2)}/m`}
