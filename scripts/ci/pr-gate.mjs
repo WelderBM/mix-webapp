@@ -55,8 +55,11 @@ const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 // Última linha do comentário do revisor 2:
 //   <!-- veredito: {"bloqueantes":0,"importantes":1,"menores":2,"soVisual":false} -->
 // `soVisual` é opcional; qualquer valor que não seja `true` conta como false.
+// Vale a ÚLTIMA linha: o texto da revisão pode citar o formato
+// (`<!-- veredito: {...} -->`) antes do veredito de verdade (PR #494).
 export function parseVerdict(body) {
-  const m = /<!--\s*veredito:\s*(\{[^}]*\})\s*-->/.exec(body ?? "");
+  const all = [...(body ?? "").matchAll(/<!--\s*veredito:\s*(\{[^}]*\})\s*-->/g)];
+  const m = all.at(-1);
   if (!m) return null;
   try {
     const v = JSON.parse(m[1]);

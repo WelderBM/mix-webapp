@@ -135,6 +135,14 @@ describe("parseVerdict", () => {
     });
   });
 
+  it("vale a última linha de veredito, mesmo com o formato citado antes (PR #494)", () => {
+    const body = [
+      "O PR afirma que o prompt `<!-- veredito: {...} -->` já cobre o campo.",
+      '<!-- veredito: {"bloqueantes":0,"importantes":0,"menores":0,"soVisual":false} -->',
+    ].join("\n");
+    expect(parseVerdict(body)).toEqual({ bloqueantes: 0, importantes: 0, menores: 0, soVisual: false });
+  });
+
   it("lê soVisual só quando é true de verdade (#479)", () => {
     expect(parseVerdict('<!-- veredito: {"bloqueantes":0,"importantes":0,"soVisual":true} -->').soVisual).toBe(true);
     expect(parseVerdict('<!-- veredito: {"bloqueantes":0,"importantes":0,"soVisual":"true"} -->').soVisual).toBe(false);
