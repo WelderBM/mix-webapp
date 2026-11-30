@@ -597,6 +597,17 @@ Não mantenha lista aqui: ela envelhece. Consulte:
 
 ## 21. Segurança e limites que nunca se cruzam
 
+### Regras que só estão escritas neste manual
+
+Estas não estão no `AGENTS.md` nem em outro documento do repositório. Valem para qualquer agente:
+
+1. **GitHub só por `gh api` (REST).** `gh pr`, `gh issue`, `gh repo view` e `gh search` usam GraphQL e falham aqui. Receitas na seção 22.
+2. **Arquivos CRLF não podem virar LF.** `CartSidebar.tsx`, `productStore.ts`, `BalloonBuilder.tsx`, `firestore.rules` e alguns testes usam CRLF. Edite preservando o fim de linha e confira o `git diff --stat` (seção 12).
+3. **Firestore só leitura para o agente.** Dado publicado muda pelo admin, numa tela com prévia "antes → depois", que grava só ao confirmar e é idempotente. Quem roda é o dono (seções 7 e 13).
+4. **Nunca peça segredo no chat, nunca gaste dinheiro, nunca crie conta.** Detalhes abaixo.
+
+### Limites
+
 - **Segredos:**
   - nunca peça chave, token ou senha no chat e nunca a imprima nem a coloque em commit;
   - credencial entra pelas configurações do ambiente ou pelo formulário seguro da plataforma;
