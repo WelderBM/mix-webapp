@@ -90,7 +90,10 @@ integração — a base de um PR empilhado pode estar desatualizada.
      "Correção:" no achado) — nunca edita;
    - severidade da skill → emoji: alta = 🔴, média = 🟡, baixa = ⚪.
 4. **Regras deste projeto** (de `AGENTS.md` e `docs/claude-lessons.md` —
-   leia os dois do mesmo jeito, via `git show`). As que mais pegam bug aqui:
+   leia os dois do mesmo jeito, via `git show`). Leia também
+   `git show origin/dev:docs/decisoes.md`: se o PR contraria uma decisão do
+   dono registrada ali (e não diz que a substitui), é achado 🟡 citando a
+   linha. As que mais pegam bug aqui:
    - preço de produto só via `src/lib/ribbon-pricing.ts`; nunca `.price` cru;
      `0` não é "sem preço"
    - Firestore rejeita `undefined` explícito em escrita
