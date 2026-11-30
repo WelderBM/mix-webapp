@@ -26,8 +26,16 @@ manual): siga o processo e publique o comentário normal.
   contando só os achados que você confirma ou encontrou:
 
   ```
-  <!-- veredito: {"bloqueantes":0,"importantes":0,"menores":0} -->
+  <!-- veredito: {"bloqueantes":0,"importantes":0,"menores":0,"soVisual":false} -->
   ```
+
+  `soVisual` (#479) só importa quando o PR toca uma **tela sensível**
+  (hoje, só `src/components/features/CartSidebar.tsx`). Escreva `true`
+  **apenas** depois de conferir no diff que, nesses arquivos, mudaram só
+  `className`, estilo ou texto visível, sem lógica, estado, cálculo,
+  handlers ou imports. Na dúvida, ou se o PR não toca tela sensível,
+  `false`. Com `true` e até 10 linhas nessa tela, o gate deixa o PR entrar
+  sozinho; o resto da regra (alto risco, 150 linhas, achados) continua.
 
   Uma regra fixa (sem IA) lê essa linha para decidir se o PR entra sozinho
   em `dev` ou fica para o dono. Conte com honestidade: um 🟡 que você deixar
