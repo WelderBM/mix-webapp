@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useCartStore } from "@/store/cartStore";
-import { useProductStore } from "@/store/productStore";
+import { cartProductIds, fetchLiveCartProducts } from "@/lib/cartLiveProducts";
 import {
   Sheet,
   SheetContent,
@@ -33,7 +33,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { balloonItemLabel } from "@/lib/balloonFoil";
 import { collection, addDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { DeliveryMethod, PaymentMethod, PaymentTiming } from "@/types";
+import { DeliveryMethod, PaymentMethod, PaymentTiming, Product } from "@/types";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { rememberOrder } from "@/lib/orderTracking";
@@ -97,31 +97,32 @@ export function CartSidebar() {
     getCartTotal,
     clearCart,
   } = useCartStore();
-  const {
-    getProductById,
-    allProducts,
-    isLoading: isLoadingProducts,
-    error: productsError,
-  } = useProductStore();
-  // Leitura do catálogo falhou (rede, cota do Firestore): sem catálogo não dá
-  // para dizer que um item saiu de venda, então nada é marcado indisponível e
-  // o pedido segue — a atendente confere tudo no WhatsApp (#419).
-  const catalogFailed =
-    !isLoadingProducts && productsError != null && allProducts.length === 0;
-  // O catálogo da loja é carregado uma vez por visita (cópia da home de até
-  // 60 s). Produto publicado depois disso parecia "indisponível" no
-  // carrinho. Antes de acusar, recarrega o catálogo uma vez.
-  const refreshedRef = useRef(false);
+  // Só os produtos dos itens do carrinho, lidos por id quando ele abre ou
+  // muda (#399), em vez do catálogo inteiro. Lidos na hora, então produto
+  // publicado depois de a loja abrir não aparece como "indisponível".
+  const productIds = useMemo(() => cartProductIds(items), [items]);
+  const idsKey = productIds.join(",");
+  // `products: null` = a leitura falhou (rede, cota do Firestore): sem ela
+  // não dá para dizer que um item saiu de venda, então nada é marcado
+  // indisponível e o pedido segue — a atendente confere no WhatsApp (#419).
+  const [live, setLive] = useState<{ key: string; products: Product[] | null } | null>(null);
   useEffect(() => {
-    if (isLoadingProducts || refreshedRef.current) return;
-    const missing = items.some(
-      (i) => i.type === "SIMPLE" && i.product && !allProducts.some((p) => p.id === i.product!.id),
-    );
-    if (missing) {
-      refreshedRef.current = true;
-      useProductStore.getState().fetchProducts();
-    }
-  }, [items, allProducts, isLoadingProducts]);
+    if (!isCartOpen || !idsKey) return;
+    let alive = true;
+    fetchLiveCartProducts(idsKey.split(","))
+      .then((products) => alive && setLive({ key: idsKey, products }))
+      .catch((err) => {
+        console.error("Erro ao conferir os produtos do carrinho:", err);
+        if (alive) setLive({ key: idsKey, products: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isCartOpen, idsKey]);
+  const liveCurrent = live?.key === idsKey ? live : null;
+  const isLoadingProducts = idsKey !== "" && liveCurrent == null;
+  const catalogFailed = liveCurrent != null && liveCurrent.products == null;
+  const liveProductsNow = liveCurrent?.products ?? [];
 
   const [isMounted, setIsMounted] = useState(false);
 
@@ -231,29 +232,18 @@ export function CartSidebar() {
     // localStorage) com um item que ficou indisponível nesse meio tempo —
     // barra aqui, antes de gravar o pedido, em vez de deixar estourar depois
     // do addDoc (pedido já criado, mensagem de WhatsApp que quebra no meio).
-    // O catálogo só começa a descer quando o carrinho abre (#399): se o
-    // cliente tocar antes de ele chegar, espera a leitura e confere com ela.
-    let liveProducts = allProducts;
-    if (isLoadingProducts) {
-      await useProductStore.getState().ensureProducts();
-      liveProducts = useProductStore.getState().allProducts;
-    }
-    // Leitura falhou: tenta mais uma vez antes de desistir de conferir.
-    const failed = () => {
-      const s = useProductStore.getState();
-      return s.error != null && s.allProducts.length === 0;
-    };
-    if (failed()) {
-      await useProductStore.getState().fetchProducts();
-      liveProducts = useProductStore.getState().allProducts;
-    }
-    // Sem catálogo não dá para conferir: o pedido segue com o preço do
+    // No checkout sempre relê por id (#399): dado fresco e custo baixo (só os
+    // itens do carrinho). Se falhar, tenta mais uma vez antes de desistir.
+    const read = () => fetchLiveCartProducts(productIds).catch(() => null);
+    let liveProducts = await read();
+    if (liveProducts == null) liveProducts = await read();
+    // Sem a leitura não dá para conferir: o pedido segue com o preço do
     // carrinho e a atendente confirma no WhatsApp (#419). O aviso só sai
     // depois de o formulário passar, logo antes de gravar.
-    const stockUnchecked = failed();
-    if (!stockUnchecked) {
+    const stockUnchecked = liveProducts == null;
+    if (liveProducts != null) {
       const reason = items
-        .map((item) => getCartItemUnavailableReason(item, liveProducts))
+        .map((item) => getCartItemUnavailableReason(item, liveProducts!))
         .find((r) => r != null);
       if (reason) {
         toast.error(`${reason} Remova esse item para continuar.`);
@@ -402,7 +392,7 @@ export function CartSidebar() {
                     const unavailableReason =
                       isLoadingProducts || catalogFailed
                         ? null
-                        : getCartItemUnavailableReason(item, allProducts);
+                        : getCartItemUnavailableReason(item, liveProductsNow);
                     const itemPrice = unavailableReason
                       ? 0
                       : getCartItemTotal(item);
