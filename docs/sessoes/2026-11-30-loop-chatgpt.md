@@ -28,3 +28,15 @@ O CI do #498 e do #499 passou. Os logs da nova revisão mostraram que o revisor 
 - #221: liberada após o #486. A vistoria em produção fecha depois de duas rodadas limpas.
 
 Para retomar a fila, consultar `AGENTS.md` §7, `docs/decisoes.md`, as reservas abertas e o estado dos PRs no GitHub.
+
+## Continuação do loop
+
+- **Agente:** ChatGPT
+- **Tipo de tarefa:** código, desempenho e discussão
+- **Resultado:** precisou de ajuste
+- **Retrabalho:** a revisão do #504 pegou quantidade de pacote que podia virar polegadas. O parser da ficha passou a exigir uma medida confiável e os testes cobrem a regressão.
+
+- #399: #503 limita o montador aos três tipos de peças. #507 valida kits prontos por receita e peças, consultadas por ID. #508 substitui o carregamento de contingência da home por uma rota que só devolve vitrines. Consulte os PRs para ver o estado de integração.
+- #455: #504 grava e exibe a medida reconhecida dos novos balões lançados individualmente. Restam outras famílias e uma prévia com dados reais para produtos já publicados.
+- #456: #505 entrega galeria e carrossel na home, em /fitas e no detalhe de produto. Falta testar no preview com fotos reais cadastradas pelo admin.
+- #506: as propostas ficaram em comentários separados, uma sobre qual fatia está executável agora e outra sobre consultar o manual por capítulo nas retomadas. As decisões seguem na própria discussão.
