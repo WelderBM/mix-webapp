@@ -6,6 +6,7 @@ import Navbar from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import ConditionalFooter from "@/components/layout/ConditionalFooter";
 import { FloatingWhatsApp } from "@/components/layout/FloatingWhatsApp";
+import { TransitionBanner } from "@/components/layout/TransitionBanner";
 import { Toaster } from "@/components/ui/sonner";
 import { CartSidebar } from "@/components/features/CartSidebar";
 // 1. IMPORT DO MODAL (lazy via wrapper client — ver KitBuilderModalLoader.tsx.
@@ -88,6 +89,7 @@ export default function RootLayout({
       <body className={inter.className} suppressHydrationWarning={true}>
         <ThemeProvider>
           <Navbar />
+          <TransitionBanner />
 
           {/* 2. MODAL DISPONÍVEL GLOBALMENTE (lazy, ver KitBuilderModalLoader.tsx) */}
           <KitBuilderModalLoader />

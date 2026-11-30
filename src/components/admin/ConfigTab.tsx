@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_IMPORT_PERIOD_DAYS } from "@/lib/noturnoImport";
 import { DEFAULT_STOCK_FRESH_DAYS } from "@/lib/stockFreshness";
+import { DEFAULT_TRANSITION_TEXT } from "@/lib/transitionBanner";
 
 interface ConfigTabProps {
   settings: StoreSettings;
@@ -131,6 +132,60 @@ export function ConfigTab({ settings, setSettings }: ConfigTabProps) {
               {DEFAULT_STOCK_FRESH_DAYS} dias.
             </p>
           </div>
+          {/* Faixa "site em transição" (#476). Campos vazios saem do objeto:
+              o Firestore recusa undefined no "Salvar Configurações". */}
+          <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 md:col-span-2">
+            <legend className="px-1 text-sm font-medium text-slate-800">
+              Aviso &quot;site em transição&quot; no topo da loja
+            </legend>
+            <label htmlFor="transition-enabled" className="flex min-h-11 cursor-pointer items-center gap-3">
+              <input
+                id="transition-enabled"
+                type="checkbox"
+                className="size-5 accent-purple-700"
+                checked={settings.transitionBanner?.enabled === true}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    transitionBanner: { ...settings.transitionBanner, enabled: e.target.checked },
+                  })
+                }
+              />
+              <span className="text-sm text-slate-800">Mostrar o aviso em todas as páginas da loja</span>
+            </label>
+            <div className="space-y-1">
+              <Label htmlFor="transition-text">Texto (vazio = texto padrão)</Label>
+              <textarea
+                id="transition-text"
+                rows={3}
+                placeholder={DEFAULT_TRANSITION_TEXT}
+                value={settings.transitionBanner?.text ?? ""}
+                onChange={(e) => {
+                  const { text: _t, ...rest } = settings.transitionBanner ?? {};
+                  const v = e.target.value;
+                  setSettings({ ...settings, transitionBanner: v ? { ...rest, text: v } : rest });
+                }}
+                className="w-full rounded-md border border-slate-300 p-2 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="transition-until">Mostrar até (opcional)</Label>
+              <Input
+                id="transition-until"
+                type="date"
+                value={settings.transitionBanner?.until ?? ""}
+                onChange={(e) => {
+                  const { until: _u, ...rest } = settings.transitionBanner ?? {};
+                  const v = e.target.value;
+                  setSettings({ ...settings, transitionBanner: v ? { ...rest, until: v } : rest });
+                }}
+              />
+              <p className="text-xs text-slate-600">
+                Depois desse dia o aviso some sozinho. A cliente pode fechar, e ele
+                não volta durante a visita.
+              </p>
+            </div>
+          </fieldset>
         </div>
       </div>
     </div>
