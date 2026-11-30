@@ -16,16 +16,27 @@ import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
 const CACHE_KEY = "mix-catalog-hints";
 let memo: Promise<string[]> | null = null;
 
+// Cache e documento vêm de fora do código: só vale lista de textos.
+const asNames = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.every((n) => typeof n === "string") ? (v as string[]) : null;
+
 // Lido só quando uma busca volta vazia, uma vez por visita (#399, #462).
 export function loadCatalogHints(): Promise<string[]> {
   if (memo) return memo;
   memo = (async () => {
     try {
-      const cached = sessionStorage.getItem(CACHE_KEY);
-      if (cached) return JSON.parse(cached) as string[];
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      const cached = raw ? asNames(JSON.parse(raw)) : null;
+      if (cached) return cached;
+      // Cache inválido (editado, versão antiga): descarta e relê.
+      if (raw) sessionStorage.removeItem(CACHE_KEY);
     } catch {}
     const snap = await getDoc(doc(db, CATALOG_HINTS_DOC.collection, CATALOG_HINTS_DOC.id));
-    const names = snap.exists() && Array.isArray(snap.data().names) ? (snap.data().names as string[]) : [];
+    const data = snap.exists() ? snap.data() : null;
+    // Documento com formato inesperado: aproveita só os textos.
+    const names = Array.isArray(data?.names)
+      ? (data.names as unknown[]).filter((n): n is string => typeof n === "string")
+      : [];
     try {
       sessionStorage.setItem(CACHE_KEY, JSON.stringify(names));
     } catch {}

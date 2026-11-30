@@ -68,4 +68,18 @@ describe("EmptySearchHelp (#477)", () => {
     await waitFor(() => expect(getDocMock).toHaveBeenCalled());
     expect(screen.getByText(/Não encontramos “cetim” no site/)).toBeTruthy();
   });
+
+  it.each([["{}"], ['[null]'], ["quebrado"]])("cache inválido %s: descarta e relê o Firestore", async (raw) => {
+    sessionStorage.setItem("mix-catalog-hints", raw);
+    render(<EmptySearchHelp query="cetim" family="fita" />);
+    expect(await screen.findByText("Fita cetim azul 22mm")).toBeTruthy();
+    expect(getDocMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sessionStorage.getItem("mix-catalog-hints")!)).toEqual(names);
+  });
+
+  it("documento com item que não é texto: usa só os textos", async () => {
+    getDocMock.mockResolvedValueOnce(hintsDoc([null, 42, "Fita cetim lilas"] as never));
+    render(<EmptySearchHelp query="cetim" family="fita" />);
+    expect(await screen.findByText("Fita cetim lilas")).toBeTruthy();
+  });
 });
