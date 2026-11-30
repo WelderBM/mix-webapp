@@ -32,6 +32,7 @@ import { RibbonSectionFilter } from "@/components/features/RibbonSectionFilter";
 import { clampMeters, formatMeters, stepMeters } from "@/lib/meters";
 import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
 import { productQuestionText } from "@/lib/whatsapp";
+import { EmptySearchHelp } from "@/components/features/EmptySearchHelp";
 
 // Quantas fitas aparecem por vez (#345): celular simples sofre com 79 cards.
 // Padrão de listas do #451: rolos são grade de produtos (12), fitas por
@@ -369,11 +370,15 @@ function FitasContent() {
                   query={ribbonQuery}
                   onQuery={setRibbonQuery}
                 />
-                {filteredRolls.length === 0 && (
-                  <p className="py-10 text-center text-sm text-slate-500">
-                    {rollFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
-                  </p>
-                )}
+                {filteredRolls.length === 0 &&
+                  (!rollFiltered && ribbonQuery.trim() ? (
+                    // Busca vazia (#477): convida a verificar na loja física.
+                    <EmptySearchHelp query={ribbonQuery} family="fita" />
+                  ) : (
+                    <p className="py-10 text-center text-sm text-slate-500">
+                      {rollFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
+                    </p>
+                  ))}
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
                   {rollsPage.visible.map((product, i) => (
                     <div
@@ -448,11 +453,14 @@ function FitasContent() {
                         query={ribbonQuery}
                         onQuery={setRibbonQuery}
                       />
-                      {filteredOpen.length === 0 && (
-                        <p className="py-6 text-center text-sm text-slate-500">
-                          {meterFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
-                        </p>
-                      )}
+                      {filteredOpen.length === 0 &&
+                        (!meterFiltered && ribbonQuery.trim() ? (
+                          <EmptySearchHelp query={ribbonQuery} family="fita" />
+                        ) : (
+                          <p className="py-6 text-center text-sm text-slate-500">
+                            {meterFiltered ? "Nenhuma fita com esse filtro." : "Nenhuma fita com esse nome."}
+                          </p>
+                        ))}
                       {/* Grid responsivo ajustado para mobile e desktop */}
                       {/* Sem caixa com rolagem própria (#451): a página rola com um gesto só. */}
                       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 p-1">

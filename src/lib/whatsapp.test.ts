@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryQuestionText, DEFAULT_STORE_WHATSAPP, pageHelloText, productQuestionText, storeWhatsAppUrl } from "./whatsapp";
+import { categoryQuestionText, searchQuestionText, DEFAULT_STORE_WHATSAPP, pageHelloText, productQuestionText, storeWhatsAppUrl } from "./whatsapp";
 
 describe("whatsapp (#460)", () => {
   it("usa só os dígitos do número configurado", () => {
@@ -28,5 +28,12 @@ describe("whatsapp (#460)", () => {
       "Oi! Procurei Papelaria no site e não achei. Vocês podem verificar na loja? https://www.mixnovidades.com/categoria/papelaria"
     );
     expect(categoryQuestionText("Papelaria")).not.toContain("têm");
+  });
+
+  it("busca vazia cita o termo e, quando houver, o item da fila (#477)", () => {
+    expect(searchQuestionText(" cetim azul ")).toBe('Oi! Procurei "cetim azul" no site e não achei. Vocês podem verificar se tem na loja?');
+    expect(searchQuestionText("cetim azul", "Fita cetim azul 22mm")).toBe(
+      'Oi! Procurei "cetim azul" no site e não achei. Vocês podem verificar se tem Fita cetim azul 22mm na loja?'
+    );
   });
 });
