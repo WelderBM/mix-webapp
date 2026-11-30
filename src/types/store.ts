@@ -119,6 +119,13 @@ export interface StoreSettings {
   // Até quantos dias depois da importação do Noturno a loja diz "estoque
   // conferido" (#460). Ausente = 2. A data fica em `settings/stockMeta`.
   stockFreshDays?: number;
+  // Faixa "site em transição" no topo da loja (#476). Ausente = desligada.
+  // `until`: último dia em que aparece ("AAAA-MM-DD", fuso de Boa Vista).
+  transitionBanner?: {
+    enabled?: boolean;
+    text?: string;
+    until?: string;
+  };
   // Lembrete de importar o Excel do Noturno (#416). Só o período mora aqui;
   // a data da última importação fica em `intake_meta/import` (leitura só do
   // admin e fora do "Salvar Configurações", que regrava este documento).
