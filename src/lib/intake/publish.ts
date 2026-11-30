@@ -1,6 +1,7 @@
 import type { Category, Product, ProductImage, ProductVariant, Unit } from "@/types";
 import type { IntakeItem, IntakeWorkflowStatus } from "@/types/intake";
 import { normalizeText } from "./search";
+import { parseBalloon } from "./balloons";
 
 // Card de lançamento (issue #200): transforma um item da fila + o que a
 // atendente preencheu (preço da etiqueta, foto) num `Product`. Fita de laço
@@ -153,8 +154,10 @@ export function buildProductFromIntake(
       },
     };
   }
+  const balloonSizeLabel = item.family === "BALAO" ? parseBalloon(item.name)?.sizeLabel : null;
   return {
     ...base,
+    ...(balloonSizeLabel != null ? { balloonSizeLabel } : {}),
     type: "STANDARD_ITEM",
     unit: input.unit ?? "un",
     price: input.price ?? undefined,
@@ -197,6 +200,8 @@ export function buildGroupProductFromIntake(
     ...base,
     // Vínculo com o Noturno fica nas variações, não no produto.
     sourceCode: undefined,
+    // O primeiro item não representa o tamanho de todas as variações.
+    balloonSizeLabel: undefined,
     inStock: members.some((m) => m.item.stock > 0),
     variants: members.map((m) => ({
       id: m.item.sourceCode,

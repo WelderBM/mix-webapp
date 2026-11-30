@@ -25,6 +25,7 @@ export function productSpecs(p: Product): ProductSpec[] {
     if (status === "ABERTO") out.push({ label: "Venda", value: "Por metro (a partir de 0,5 m)" });
     else if (status === "FECHADO") out.push({ label: "Venda", value: "Rolo fechado" });
   }
+  if (p.balloonSizeLabel) out.push({ label: "Tamanho", value: p.balloonSizeLabel });
   if (typeof p.packQty === "number" && p.packQty > 1) out.push({ label: "Embalagem", value: `${p.packQty} unidades` });
   if (p.sourceCode) out.push({ label: "Código", value: p.sourceCode });
   return out;
