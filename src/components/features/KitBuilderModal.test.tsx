@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { KitBuilderModal } from "./KitBuilderModal";
 import { BuilderTrigger } from "./BuilderTrigger";
 import { useKitBuilderStore } from "@/store/kitBuilderStore";
@@ -79,10 +79,16 @@ vi.mock("sonner", () => ({
   },
 }));
 
-vi.mock("@/store/productStore", () => ({
-  useProductStore: () => ({
-    allProducts: [],
-  }),
+const { getDocsMock, whereMock } = vi.hoisted(() => ({
+  getDocsMock: vi.fn(),
+  whereMock: vi.fn(),
+}));
+vi.mock("@/lib/firebase", () => ({ db: {} }));
+vi.mock("firebase/firestore", () => ({
+  collection: vi.fn(),
+  query: vi.fn(),
+  where: whereMock,
+  getDocs: getDocsMock,
 }));
 
 const addCartItemMock = vi.fn();
@@ -107,6 +113,7 @@ function renderBuilder() {
 describe("KitBuilderModal (via BuilderTrigger, useKitBuilderStore real)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getDocsMock.mockResolvedValue({ docs: [] });
     // Reseta a store real do Zustand entre testes (é um singleton de módulo).
     act(() => {
       useKitBuilderStore.getState().closeKitBuilder();
@@ -117,6 +124,34 @@ describe("KitBuilderModal (via BuilderTrigger, useKitBuilderStore real)", () => 
   it("does not render the modal content while closed", () => {
     renderBuilder();
     expect(screen.queryByText("Montador de Presentes")).not.toBeInTheDocument();
+  });
+
+  it("lê só os tipos de peças quando abre e esconde produtos fora de venda", async () => {
+    getDocsMock.mockResolvedValue({
+      docs: [
+        { id: "a", data: () => ({ name: "Caneca", type: "STANDARD_ITEM", inStock: true }) },
+        { id: "b", data: () => ({ name: "Agenda", type: "STANDARD_ITEM", inStock: true, disabled: true }) },
+        { id: "c", data: () => ({ name: "Caderno", type: "STANDARD_ITEM", inStock: false }) },
+      ],
+    });
+    renderBuilder();
+    expect(getDocsMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Monte seu Kit"));
+    expect(await screen.findByText("Caneca")).toBeInTheDocument();
+    expect(whereMock).toHaveBeenCalledWith("type", "in", ["STANDARD_ITEM", "BASE_CONTAINER", "WRAPPER"]);
+    expect(getDocsMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Agenda")).not.toBeInTheDocument();
+    expect(screen.queryByText("Caderno")).not.toBeInTheDocument();
+  });
+
+  it("permite repetir a leitura depois de uma falha", async () => {
+    getDocsMock.mockRejectedValueOnce(new Error("offline"));
+    renderBuilder();
+    fireEvent.click(screen.getByText("Monte seu Kit"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    expect(getDocsMock).toHaveBeenCalledTimes(2);
   });
 
   it("opens the modal when BuilderTrigger is clicked", () => {

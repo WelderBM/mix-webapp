@@ -26,7 +26,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useKitBuilderStore } from "@/store/kitBuilderStore";
-import { useProductStore } from "@/store/productStore";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useCartStore } from "@/store/cartStore";
 import { Product } from "@/types";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -38,7 +39,6 @@ import { PAGE_PRODUCTS } from "@/hooks/useShowMore";
 const safeSum = (a: number, b: number) => Number((a + b).toFixed(2));
 
 export function KitBuilderModal() {
-  const { allProducts } = useProductStore();
   const { addItem: addCartItem, openCart: openGlobalCart } = useCartStore();
 
   const {
@@ -56,6 +56,31 @@ export function KitBuilderModal() {
     resetBuilder,
     closeKitBuilder,
   } = useKitBuilderStore();
+
+  const [parts, setParts] = useState<Product[] | null>(null);
+  const [partsFailed, setPartsFailed] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || parts !== null || partsFailed) return;
+    let active = true;
+    // O montador usa peças avulsas e não precisa das receitas de kits prontos.
+    getDocs(query(collection(db, "products"), where("type", "in", [
+      "STANDARD_ITEM", "BASE_CONTAINER", "WRAPPER",
+    ])))
+      .then((snapshot) => {
+        if (!active) return;
+        setParts(snapshot.docs
+          .map((doc) => ({ id: doc.id, ...doc.data() }) as Product)
+          .filter((product) => !product.disabled && product.inStock));
+      })
+      .catch((error) => {
+        console.error("Erro ao buscar as peças para montar o presente:", error);
+        if (active) setPartsFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, parts, partsFailed]);
 
   // --- CÁLCULO REATIVO DO PREÇO ---
   // Calcula o total baseado na 'composition' que está na tela agora.
@@ -79,13 +104,11 @@ export function KitBuilderModal() {
 
   const catalog = useMemo(
     () => ({
-      items: allProducts.filter((p) => p.type === "STANDARD_ITEM" && p.inStock),
-      bases: allProducts.filter(
-        (p) => p.type === "BASE_CONTAINER" && p.inStock
-      ),
-      wrappers: allProducts.filter((p) => p.type === "WRAPPER" && p.inStock),
+      items: parts?.filter((p) => p.type === "STANDARD_ITEM") ?? [],
+      bases: parts?.filter((p) => p.type === "BASE_CONTAINER") ?? [],
+      wrappers: parts?.filter((p) => p.type === "WRAPPER") ?? [],
     }),
-    [allProducts]
+    [parts]
   );
 
   const itemsByCategory = useMemo(() => {
@@ -183,6 +206,21 @@ export function KitBuilderModal() {
             </span>
           </div>
           <Progress value={progress} className="h-2" />
+          {parts === null && (partsFailed ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <p role="alert">Não foi possível carregar as opções do presente.</p>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => setPartsFailed(false)}
+              >
+                Tentar novamente
+              </Button>
+            </div>
+          ) : (
+            <p role="status" className="mt-2 text-sm text-slate-600">Carregando opções…</p>
+          ))}
         </DialogHeader>
 
         <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
