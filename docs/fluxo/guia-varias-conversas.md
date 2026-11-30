@@ -163,7 +163,8 @@ fechar assim: ver `docs/sessoes/2026-10-23-baloes-e-fluxo.md`.
 |---|---|---|---|
 | **Issue** (GitHub) | Trabalho a fazer: bug, melhoria, achado de revisão que vale corrigir. Tem dono, pode ter marco e fecha quando resolvido | Você, eu, qualquer agente, o revisor do CI | "Cartão de marca sem imagem", "nome da loja diferente entre telas" |
 | **PR** (descrição e comentários) | Por que uma mudança foi feita, como testar, o que a revisão achou | Quem for entender aquele código depois | Corpo do #275 explicando a marca da casa |
-| **`docs/sessoes/`** | Fim de conversa: estado, pendências, perguntas abertas, decisões do dia | A próxima conversa (e você) | Este documento de 23/10 |
+| **`docs/decisoes.md`** | Toda decisão do dono, de qualquer conversa ou agente: data, origem, issue e o que substitui. A mais nova em cima | Todo agente, ao começar (Claude, Claude Code, ChatGPT/Codex) | "O site vai ter política de trocas (29/11, #480)" |
+| **`docs/sessoes/`** | Fim de conversa: estado, pendências, perguntas abertas, decisões do dia (que também vão para `docs/decisoes.md`) | A próxima conversa (e você) | Este documento de 23/10 |
 | **`docs/planos/`** | Plano de várias etapas ou vários PRs | Você e eu durante o trabalho | Plano dos próximos passos |
 | **`docs/fluxo/`** e **`docs/*.md`** | Como trabalhamos e conhecimento do domínio que dura | Qualquer agente | Este guia, mapa de skills, diagnóstico de fitas |
 | **`docs/claude-lessons.md`** | Lição técnica: armadilha que já custou tempo | Todo agente, antes de mexer | Arquivo CRLF inflando o diff |
@@ -176,8 +177,9 @@ fechar assim: ver `docs/sessoes/2026-10-23-baloes-e-fluxo.md`.
 2. **Explica uma mudança?** → PR.
 3. **Vale para o projeto todo e por muito tempo?** → `docs/` (lição técnica → `claude-lessons.md`; regra curta e obrigatória → `CLAUDE.md`/`AGENTS.md`).
 4. **Explica uma linha específica?** → comentário no código.
-5. **É sobre como você gosta que eu trabalhe?** → minha memória.
-6. **É o estado de hoje** (pendências, perguntas)? → `docs/sessoes/`. O que nele for trabalho a fazer vira issue.
+5. **É uma decisão do dono sobre o projeto?** → issue **e** `docs/decisoes.md`.
+6. **É sobre como você gosta que eu trabalhe?** → minha memória.
+7. **É o estado de hoje** (pendências, perguntas)? → `docs/sessoes/`. O que nele for trabalho a fazer vira issue.
 
 **Cuidado:** não duplicar. Uma informação mora em um lugar; os outros apontam
 para ele (ex.: a sessão cita a issue pelo número).

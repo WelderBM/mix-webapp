@@ -1,0 +1,44 @@
+# Registro de decisões
+
+Fonte única das decisões do dono sobre o projeto. Todo agente (Claude no chat do app, Claude Code, ChatGPT/Codex) lê este arquivo **ao começar**, junto com o `docs/sessoes/*.md` mais recente. Regra em `AGENTS.md` §6.
+
+**Como registrar**
+- Uma linha por decisão, **a mais nova em cima**.
+- **Origem:** onde foi decidido. Valores: `chat do app` (Claude no claude.ai), `Claude Code`, `ChatGPT`, `Codex`. Decisão tomada pelo agente no lugar do dono leva `(agente)` e pode ser revertida pelo dono.
+- **Issue:** onde está o trabalho ou o detalhe. Sem issue, aponte a passagem em `docs/sessoes/`.
+- **Substitui:** decisão que mudou não é apagada. A linha antiga ganha ~~riscado~~ e a nova diz o que substituiu.
+- Só o que o dono decidiu, ou o agente decidiu por ele com registro. Ideia em aberto fica na issue.
+
+| Data | Decisão | Origem | Issue | Substitui |
+|---|---|---|---|---|
+| 30/11/2026 | Balões: a contagem de estoque na prateleira **vai ser feita, mas não agora**, e com prioridade baixa. Até lá, a atendente confere no WhatsApp antes de fechar o pedido (#423) e acerta o Noturno quando uma venda revelar diferença | chat do app | #287 | 28/11 "nada de contagem agora" e 29/11 "continua de pé" |
+| 30/11/2026 | Claude e ChatGPT trabalham em paralelo, com o mesmo peso, em tarefas diferentes. O papel secundário de cada um é opinar no trabalho do outro (revisão no PR) | chat do app | #482 | |
+| 30/11/2026 | Protocolo de reserva de issue entre agentes: termo formal (Agente, Início e Previsão com data e hora, Escopo), etiqueta neutra `reservada`, liberação com motivo, validade de 48 h. Branches sem nome de agente; autoria no PR e no rodapé do commit | chat do app | #483 | |
+| 30/11/2026 | Teste de 2 semanas (30/11 a 13/12) para ver em que cada agente rende mais. Revisão com o dono em 14/12. Até lá, mesmo peso | chat do app | #482 | |
+| 29/11/2026 | O site **vai ter** política de trocas. Conteúdo ainda a decidir | chat do app | #480 | Decisão anterior de não fazer |
+| 29/11/2026 | Fonte das decisões do site é o repositório (`docs/decisoes.md` + `docs/sessoes/`). O Drive guarda só material da loja (serviços digitais, marketing) | chat do app | #478 | |
+| 29/11/2026 | Revisor automático não chama o dono quando a mudança em tela sensível (hoje só `CartSidebar`) é só visual e tem até 10 linhas, com `soVisual: true` do revisor | chat do app | #479 | |
+| 29/11/2026 | Anúncio de fitas no Google Ads, para o público de Roraima: arte só gráfica, "a partir de R$ 10", sem laço e sem produto Natura. No ar em 29/11, custo baixo. Registro completo no "Plano de Marketing da Mix" (Drive), seção 9 | chat do app | passagem 2026-11-29-chat-app-migracao | "Tráfego pago fora do plano" (plano de 12/11) |
+| 29/11/2026 | Texto do site: "podemos verificar", nunca "temos", para item que o site não conferiu | chat do app | #477, #476 | |
+| 29/11/2026 | Faixa no site inteiro avisando que o estoque está em transição e nem tudo está publicado, editável no admin | chat do app | #476 | |
+| 28/11/2026 | Plano Pro da Vercel: teto de gasto (Spend Management) por volta de US$ 30, **sem** pausar a produção | chat do app | #462 | |
+| 28/11/2026 | Builds da Vercel só em `master`, `dev` e `preview/**`; commit só de docs não builda | chat do app | #457 | |
+| 28/11/2026 | A chave da Anthropic vai direto na Vercel (`ANTHROPIC_API_KEY`, Production e Preview, Sensitive). Nunca passa por chat ou arquivo | chat do app | #203 | |
+| 28/11/2026 | Aprovação dos textos da IA em grupo, por semelhança (mesma linha ou família), com opção de abrir um item antes | chat do app | #203 | |
+| 28/11/2026 | Carrossel de fotos de uso das fitas: 1,2 foto por vez no celular, 2 no tablet, 3 no computador, com chamada para compra | chat do app | #456 | |
+| 28/11/2026 | Nome das fitas a partir de atributos explícitos: `Fita {Modelo} {Cor} {Largura} × {Comprimento}`, com ficha técnica na página do produto | chat do app | #455 | |
+| 28/11/2026 | Filtros da /fitas por tamanho (mm × m) e acabamento, sem nome técnico de linha (Maxi, Plástica…) | chat do app | #454 | |
+| 28/11/2026 | Categoria única "Fitas para laço" com subcategoria por acabamento (Lisa, Laminada, Decorada, Paper Look, Listrada, Glitter, Textura, Nacarado) | chat do app | #453 | |
+| 28/11/2026 | Entrega: a Mix **não tem motoboy próprio**; a entrega é oferecida em grupos de motoboy no WhatsApp. Sai o "motoboy tem maquininha" | chat do app | #450 | #56 / #440 (toggle) |
+| 28/11/2026 | Endereço único no site: CEP 69314-543, bairro Doutor Sílvio Botelho. Divergência do Google Maps se corrige no Perfil da Empresa, não no site | chat do app | #448 | |
+| 28/11/2026 | Venda de balcão: nada de trabalho extra para a atendente. O site estima; a conferência periódica (Noturno e "Encerrar rolo") manda | Claude Code | #436 | |
+| 28/11/2026 | Fita de R$ 1 no Noturno é usada para laço e para metro solto | Claude Code | #436 | |
+| 28/11/2026 | Estoque "conferido" por até 2 dias depois da importação (ajustável no admin); depois, "confirme no WhatsApp" | Claude Code | #460 | |
+| 28/11/2026 | Laço: só fita plástica (as outras sob consulta), só de rolo aberto, preço fixo por tamanho. Metragem: G 4 m, M 2,3 m, P 1,5 m | Claude Code | #436 | |
+| 28/11/2026 | Listas da loja: 12 produtos, 18 amostras, 12 opções, com "Mostrar mais" e sem rolagem dentro da rolagem | Claude Code | #451 | |
+| 27/11/2026 | Horário da loja: segunda a sábado 8h às 19h, domingo 9h às 13h (fonte única em `src/lib/storeHours.ts`) | chat do app | #417 | Horário antigo do site |
+| 27/11/2026 | Baixa da metragem do rolo aberto quando o pedido fica "Pronto"; voltar ou cancelar devolve | Claude Code (agente) | #415 | |
+| 27/11/2026 | Sem tipos novos `READY_BOW` e `READY_KIT`: laço pronto entra pelo Lançamento e kit pronto é produto comum | Claude Code (agente) | #94 | |
+| 27/11/2026 | Abrir rolo cria um produto separado "p/ metro"; o rolo fechado fica intacto; um rolo aberto por vez, até acabar; botão "Encerrar rolo" para sobra pequena | chat do app | #413 | |
+| 26/11/2026 | O Excel do Noturno, baixado periodicamente, é a base de verdade do estoque. O site só controla a metragem de fita aberta. Alerta de importação some só depois de importar; período nas Configurações | chat do app | #416 | |
+| 26/11/2026 | Fita do Noturno é lançada sem unidade no nome (nada de "P/metro"). O comprimento do rolo fechado é especificação e entra no nome | chat do app | #449 | |
