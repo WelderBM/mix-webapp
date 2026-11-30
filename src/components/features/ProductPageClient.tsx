@@ -1,5 +1,7 @@
 "use client";
 
+import { RibbonUsageCarousel } from "@/components/features/RibbonUsageCarousel";
+import { ribbonFinishOf } from "@/lib/ribbon-facets";
 import { useEffect, useState } from "react";
 import { Product, ProductVariant, ProductImage, CartItem } from "@/types";
 import { useCartStore } from "@/store/cartStore";
@@ -433,6 +435,15 @@ export default function ProductPageClient({
     openCart();
   };
 
+  const details = (
+    <>
+      {product.description && (
+        <p className="mt-6 border-t pt-4 leading-relaxed text-slate-600">{product.description}</p>
+      )}
+      <ProductDetails product={product} />
+    </>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-5xl mx-auto">
@@ -577,15 +588,9 @@ export default function ProductPageClient({
               </div>
             )}
 
-            {product.description && (
-              <p className="text-slate-600 mt-6 leading-relaxed border-t pt-4">
-                {product.description}
-              </p>
-            )}
+            {product.type !== "RIBBON" && details}
 
-            <ProductDetails product={product} />
-
-            <div className="mt-8 space-y-4 relative">
+            <div id={product.type === "RIBBON" ? "comprar-fita" : undefined} className="relative mt-8 scroll-mt-24 space-y-4">
               {" "}
               {/* Relative for absolute alerts */}
               {/* Alert Message */}
@@ -649,6 +654,22 @@ export default function ProductPageClient({
             </div>
           </div>
         </div>
+
+        {product.type === "RIBBON" && (
+          <>
+            <RibbonUsageCarousel
+              page={`produto:${product.id}`}
+              productName={product.name}
+              finish={ribbonFinishOf(product) ?? undefined}
+            />
+            <div className="mt-6 rounded-2xl border bg-white p-6">
+              {details}
+              <a href="#comprar-fita" className="mt-4 inline-flex min-h-11 items-center font-semibold text-slate-800 underline">
+                Voltar às opções de compra
+              </a>
+            </div>
+          </>
+        )}
 
         {/* Item 2 (#168) — relacionados por categoria/subcategoria.
             Independente do histórico de navegação: funciona pra visitante

@@ -7,6 +7,10 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useProductStore } from "@/store/productStore";
 import type { StoreSettings } from "@/types";
 
+vi.mock("@/components/features/RibbonUsageCarousel", () => ({
+  RibbonUsageCarousel: () => null,
+}));
+
 vi.mock("@/lib/firebase", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn(),

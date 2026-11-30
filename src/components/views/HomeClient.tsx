@@ -1,5 +1,6 @@
 "use client";
 
+import { RibbonUsageCarousel } from "@/components/features/RibbonUsageCarousel";
 import { useEffect, useRef } from "react";
 // Stores
 import { useProductStore } from "@/store/productStore";
@@ -65,6 +66,9 @@ export default function HomeClient({
   return (
     <main className="min-h-screen bg-slate-50 pb-20" style={themeStyles}>
       <StoreHeader />
+      <div className="mx-auto max-w-6xl">
+        <RibbonUsageCarousel page="home" />
+      </div>
 
       {/* GRID DE SEÇÕES */}
       <div ref={shelvesRef} className="max-w-6xl mx-auto px-4 mt-8 mb-12">
