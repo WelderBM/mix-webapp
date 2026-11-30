@@ -67,6 +67,22 @@ As skills do repositório estão centralizadas no ambiente global (`~/.agents/sk
   - **Ao fechar a conversa**: documento de passagem em `docs/sessoes/AAAA-MM-DD-<assunto>.md` com o levantamento completo; onde guardar cada tipo de informação está em `docs/fluxo/guia-varias-conversas.md` §8.
 - **Prioridade (regra do dono, 23/10/2026)**: a próxima issue sai de `node scripts/prioridade.mjs` (fila autônoma, etiqueta `autonomo`); decisões ficam na fila do dono (`precisa-de-voce`). Toda issue nova nasce com os 6 eixos (`o:`, `s:`, `a:`, `e:`, `destrava`, `risco`) e uma `frente:`. Regra completa em `docs/fluxo/prioridade.md`.
 
+## 7. Trabalho em paralelo entre agentes (regra do dono, 30/11/2026, #483)
+Claude (chat do app e Claude Code) e ChatGPT (chat e Codex) trabalham ao mesmo tempo, com o mesmo peso, em coisas diferentes. Cada um opina no trabalho do outro pela revisão do PR.
+1. **Reserva antes de começar.** Comentário na issue com o termo abaixo **e** a etiqueta neutra `reservada`. Início e Previsão sempre com data e hora (Boa Vista):
+   ```
+   Reserva
+   Agente: Claude | ChatGPT
+   Início: DD/MM/AAAA HH:MM
+   Escopo: arquivos ou telas que vou alterar
+   Previsão: DD/MM/AAAA HH:MM
+   ```
+2. **Respeito.** Issue `reservada` não se toca. Antes de reservar, conferir se o Escopo de alguma reserva aberta cruza com os arquivos da nova issue; se cruzar, sequenciar (`depende de #N`).
+3. **Liberação.** A reserva acaba quando o PR que fecha a issue entra no `dev` (tirar a etiqueta) ou com um comentário `Liberação` + `Agente:` + `Data e hora:` + `Motivo: concluída | pausada | desistida | expirada` e uma linha de explicação.
+4. **Validade.** Reserva sem commit nem comentário por 48 h cai; qualquer agente libera com o motivo `expirada`.
+5. **Autoria discreta.** Branch sem nome de agente (`feat/…`, `fix/…`, `docs/…`). A autoria vai no campo `Agente:` do PR e no rodapé do commit (`Co-Authored-By`).
+6. `node scripts/prioridade.mjs` já pula issue `reservada`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

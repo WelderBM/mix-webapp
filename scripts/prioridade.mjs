@@ -38,8 +38,9 @@ export function pontuar(labels) {
 }
 
 // issues: [{ number, title, labels: string[] }]
-// emAndamento: números de issues com PR aberto (saem da fila; a frente
-// delas conta como "conflita").
+// emAndamento: números de issues com PR aberto ou com a etiqueta
+// `reservada` (protocolo entre agentes, #483): saem da fila e a frente delas
+// conta como "conflita".
 export function ordenar(issues, { frente = null, emAndamento = new Set() } = {}) {
   const frentesOcupadas = new Set();
   const pontuadas = [];
@@ -48,7 +49,7 @@ export function ordenar(issues, { frente = null, emAndamento = new Set() } = {})
     if (i.labels.some((l) => FORA_DA_FILA.has(l))) continue;
     const p = pontuar(i.labels);
     if (!p) { semPontos.push(i); continue; }
-    if (emAndamento.has(i.number)) { if (p.frente) frentesOcupadas.add(p.frente); continue; }
+    if (emAndamento.has(i.number) || i.labels.includes("reservada")) { if (p.frente) frentesOcupadas.add(p.frente); continue; }
     pontuadas.push({ ...i, ...p });
   }
   const cmp = (x, y) =>
