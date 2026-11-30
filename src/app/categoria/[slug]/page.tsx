@@ -19,6 +19,9 @@ import { filterProductsByCategory } from "@/lib/categories";
 import { cn } from "@/lib/utils";
 import { PAGE_PRODUCTS, useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
+import { AskWhatsAppButton } from "@/components/features/AskWhatsAppButton";
+import { categoryQuestionText } from "@/lib/whatsapp";
+import { SITE_URL } from "@/lib/siteUrl";
 
 // Produtos por vez na categoria (#345): celular simples não carrega tudo.
 // Grade de produtos: 12 por vez (6 linhas no celular), padrão do #451.
@@ -169,6 +172,17 @@ function CategoriaContent() {
                 <p className="text-slate-500 font-medium">
                   Nenhum produto disponível aqui no momento.
                 </p>
+                {/* #477: nem tudo da loja física está no site ainda. */}
+                <p className="max-w-sm text-sm text-slate-600">
+                  Talvez a gente tenha na loja física. Chama no WhatsApp que a gente verifica.
+                </p>
+                <AskWhatsAppButton
+                  className="w-auto"
+                  text={categoryQuestionText(
+                    activeSubcategory ? `${activeSubcategory.name} (${category.name})` : category.name,
+                    `${SITE_URL}/categoria/${category.id}${activeSubcategory ? `?sub=${activeSubcategory.id}` : ""}`,
+                  )}
+                />
                 <BackButton fallbackHref="/" variant="outline" />
               </div>
             ) : (

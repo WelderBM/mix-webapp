@@ -18,3 +18,11 @@ export function productQuestionText(productName: string, url?: string): string {
 export function pageHelloText(url?: string): string {
   return url ? `Oi! Vim pelo site da Mix: ${url}` : "Oi! Vim pelo site da Mix.";
 }
+
+// Categoria vazia (#477): o site ainda não tem tudo da loja física, então
+// convida a perguntar em vez de deixar a pessoa ir embora. "Podemos
+// verificar", nunca "temos": o site não promete o que não conferiu.
+export function categoryQuestionText(categoryName: string, url?: string): string {
+  const base = `Oi! Procurei ${categoryName.trim()} no site e não achei. Vocês podem verificar na loja?`;
+  return url ? `${base} ${url}` : base;
+}

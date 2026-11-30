@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_STORE_WHATSAPP, pageHelloText, productQuestionText, storeWhatsAppUrl } from "./whatsapp";
+import { categoryQuestionText, DEFAULT_STORE_WHATSAPP, pageHelloText, productQuestionText, storeWhatsAppUrl } from "./whatsapp";
 
 describe("whatsapp (#460)", () => {
   it("usa só os dígitos do número configurado", () => {
@@ -21,5 +21,12 @@ describe("whatsapp (#460)", () => {
   it("mensagem genérica de página", () => {
     expect(pageHelloText("https://www.mixnovidades.com/fitas")).toBe("Oi! Vim pelo site da Mix: https://www.mixnovidades.com/fitas");
     expect(pageHelloText()).toBe("Oi! Vim pelo site da Mix.");
+  });
+
+  it("categoria vazia pede para verificar, sem prometer (#477)", () => {
+    expect(categoryQuestionText(" Papelaria ", "https://www.mixnovidades.com/categoria/papelaria")).toBe(
+      "Oi! Procurei Papelaria no site e não achei. Vocês podem verificar na loja? https://www.mixnovidades.com/categoria/papelaria"
+    );
+    expect(categoryQuestionText("Papelaria")).not.toContain("têm");
   });
 });

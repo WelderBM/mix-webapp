@@ -308,11 +308,18 @@ export default function NoturnoImportPage() {
       }
       const { applyWrites, buildIntakeSummary } =
         await import("@/lib/intake/summary");
-      const summary = buildIntakeSummary(
-        applyWrites(existing, writes).values(),
-      );
+      const queue = applyWrites(existing, writes);
+      const summary = buildIntakeSummary(queue.values());
       await setDoc(doc(db, "intake_meta", "summary"), {
         ...summary,
+        updatedAt: serverTimestamp(),
+      });
+      // Índice público da busca vazia (#477): só nomes dos itens pendentes
+      // com estoque, sem custo, quantidade, código nem marca.
+      const { buildCatalogHints, CATALOG_HINTS_DOC } =
+        await import("@/lib/catalogHints");
+      await setDoc(doc(db, CATALOG_HINTS_DOC.collection, CATALOG_HINTS_DOC.id), {
+        names: buildCatalogHints(queue.values()),
         updatedAt: serverTimestamp(),
       });
       // Estoque dos balões para o montador da loja (cor esgotada some).
