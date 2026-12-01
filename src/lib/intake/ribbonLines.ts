@@ -6,9 +6,9 @@ import { classifySubcategory } from "./subcategories";
 import { brandForProduct, extractRollMeters } from "./publish";
 import { normalizeText } from "./search";
 
-// Fitas de plástico para laço por LINHA (#259, decisão de 22/10: o preço
-// é o mesmo para todas as cores de uma linha × largura × metragem). A
-// atendente digita o preço do rolo e do metro UMA vez por linha e cada cor
+// Fitas de plástico para laço em GRUPOS DE PREÇO (#259; desde 01/12 o
+// grupo é medida × acabamento, não a linha). A atendente confere o preço
+// do rolo e digita o do metro UMA vez por grupo e cada cor
 // vira uma fita personalizada (RIBBON): vende o rolo inteiro e, aberto, por
 // metro; entra no montador de laço.
 //
@@ -31,16 +31,59 @@ type Item = Pick<IntakeItem, "id" | "sourceCode" | "family" | "name" | "suggeste
 export interface RibbonLineMember<T> {
   item: T;
   label: string; // cor/estampa, para o nome na loja
+  line: string; // linha legada do Noturno (MAXI, MASTER…): só referência
 }
 
 export interface RibbonLine<T> {
   key: string;
-  label: string; // "Maxi 32mm × 100m"
-  line: string;
+  label: string; // "16mm × 50m · Lisa"
   widthMm: number | null;
   meters: number;
+  // Faixa de preço da tabela do dono (01/12); null = sem preço na tabela.
+  tier: string | null;
+  suggestedRollPrice: number | null;
+  cashRollPrice: number | null; // à vista; o site ainda não tem esse campo
+  lines: string[]; // tags legadas ("Maxi", "Master"), só para conferir
   stock: number;
   members: RibbonLineMember<T>[];
+}
+
+// Tabela de preço do rolo fechado por MEDIDA e acabamento (dono, 01/12/2026,
+// levantamento das etiquetas da loja). Linha (Maxi, Master, Plástica) não é
+// critério: Master e Maxi da mesma medida são o mesmo produto e o mesmo
+// preço. Acabamento = subcategoria da loja (#453). Acabamento que não está
+// na tabela fica num grupo sem preço sugerido: o sistema não chuta.
+interface PriceTier {
+  key: string;
+  label: string;
+  finishes: string[] | "todos";
+  rollPrice: number;
+  cashRollPrice?: number;
+}
+export const RIBBON_PRICE_TABLE: Record<string, PriceTier[]> = {
+  "16x50": [
+    { key: "lisa", label: "Lisa", finishes: ["Lisa"], rollPrice: 10 },
+    { key: "decorada", label: "Estampada / Decorada", finishes: ["Decorada", "Paper Look"], rollPrice: 15 },
+  ],
+  "18x25": [
+    { key: "listrada", label: "Listrada / Nacarada", finishes: ["Listrada", "Nacarado"], rollPrice: 12 },
+    { key: "glitter", label: "Glitter", finishes: ["Glitter"], rollPrice: 15 },
+  ],
+  "32x25": [
+    { key: "lisa", label: "Lisa", finishes: ["Lisa"], rollPrice: 18 },
+    { key: "glitter", label: "Glitter", finishes: ["Glitter"], rollPrice: 20 },
+  ],
+  "32x50": [
+    { key: "lisa", label: "Lisa", finishes: ["Lisa"], rollPrice: 22 },
+    { key: "decorada", label: "Decorada", finishes: ["Decorada", "Paper Look"], rollPrice: 25 },
+  ],
+  "32x100": [{ key: "padrao", label: "Padrão", finishes: "todos", rollPrice: 44, cashRollPrice: 42 }],
+  "32x150": [{ key: "padrao", label: "Padrão", finishes: "todos", rollPrice: 55 }],
+};
+
+export function ribbonPriceTier(widthMm: number | null, meters: number, finish: string): PriceTier | null {
+  const tiers = widthMm ? RIBBON_PRICE_TABLE[`${widthMm}x${meters}`] : undefined;
+  return tiers?.find((t) => t.finishes === "todos" || t.finishes.includes(finish)) ?? null;
 }
 
 const titleCase = (s: string) =>
@@ -160,6 +203,8 @@ export function isLineRibbon(i: Pick<IntakeItem, "family" | "name" | "suggestedT
 }
 
 // Só pendentes: o que já foi lançado (ou pulado) não volta.
+// Agrupa por MEDIDA × faixa de preço (dono, 01/12): a linha do Noturno
+// (Maxi, Master, Plástica) não separa preço; vira só tag de referência.
 export function groupRibbonLines<T extends Item>(items: T[]): RibbonLine<T>[] {
   const map = new Map<string, RibbonLine<T>>();
   for (const i of items) {
@@ -167,29 +212,38 @@ export function groupRibbonLines<T extends Item>(items: T[]): RibbonLine<T>[] {
     const line = RE_LINE.exec(i.name.toUpperCase())![1];
     const meters = extractRollMeters(i.name)!;
     const w = widthMm(i.name);
-    // Um preço por medida (dono, 27/10: "todos que têm a mesma medida são o
-    // mesmo valor"): agrupa por linha × largura × metragem. Modelo e marca
-    // vão para o nome de cada cor, para a estampa continuar identificável.
+    // Modelo e marca vão para o nome de cada cor, para a estampa continuar
+    // identificável.
     const model = ribbonModel(i.name, i.brand);
     const brand = i.brand ? titleCase(i.brand) : null;
-    const key = `${line}|${w ?? "?"}|${meters}`;
+    const label = memberLabel(i.name, model, brand, line);
+    // Acabamento pela mesma regra da subcategoria da loja (#453).
+    const finish = ribbonSubcategory(`Fita ${LINE_LABEL[line]}${w ? ` ${w}mm` : ""} ${label}`).subcategory;
+    const tier = ribbonPriceTier(w, meters, finish);
+    const inTable = !!(w && RIBBON_PRICE_TABLE[`${w}x${meters}`]);
+    const size = `${w ? `${w}mm` : "?"} × ${meters}m`;
+    const key = `${w ?? "?"}|${meters}|${tier?.key ?? "sem-preco"}`;
     const g =
       map.get(key) ??
       ({
         key,
-        label: `${LINE_LABEL[line]}${w ? ` ${w}mm` : ""} × ${meters}m`,
-        line,
+        label: tier ? `${size} · ${tier.label}` : inTable ? `${size} · outros acabamentos` : size,
         widthMm: w,
         meters,
+        tier: tier?.label ?? null,
+        suggestedRollPrice: tier?.rollPrice ?? null,
+        cashRollPrice: tier?.cashRollPrice ?? null,
+        lines: [],
         stock: 0,
         members: [],
       } as RibbonLine<T>);
     g.stock += Math.max(0, i.stock);
-    g.members.push({ item: i, label: memberLabel(i.name, model, brand, line) });
+    if (!g.lines.includes(LINE_LABEL[line])) g.lines.push(LINE_LABEL[line]);
+    g.members.push({ item: i, label, line });
     map.set(key, g);
   }
   for (const g of map.values()) {
-    // Nome repetido na mesma linha (só o código do fabricante diferia, ou
+    // Nome repetido no mesmo grupo (só o código do fabricante diferia, ou
     // não sobrou cor no nome): acrescenta o código do Noturno para a loja
     // não ter duas fitas iguais.
     const count = new Map<string, number>();
@@ -198,8 +252,15 @@ export function groupRibbonLines<T extends Item>(items: T[]): RibbonLine<T>[] {
       if (count.get(m.label)! > 1) m.label = `${m.label} (cód. ${m.item.sourceCode})`;
     }
     g.members.sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+    g.lines.sort((a, b) => a.localeCompare(b, "pt-BR"));
   }
-  return [...map.values()].sort((a, b) => b.members.length - a.members.length);
+  // Ordem da tabela: largura, metragem, preço; sem preço no fim da medida.
+  return [...map.values()].sort(
+    (a, b) =>
+      (a.widthMm ?? 999) - (b.widthMm ?? 999) ||
+      a.meters - b.meters ||
+      (a.suggestedRollPrice ?? Infinity) - (b.suggestedRollPrice ?? Infinity),
+  );
 }
 
 export interface RibbonLinePrices {
@@ -211,7 +272,8 @@ export interface RibbonLinePrices {
 export function buildRibbonProduct(
   item: Pick<IntakeItem, "sourceCode" | "stock"> &
     Partial<Pick<IntakeItem, "brand" | "flags">>,
-  line: Pick<RibbonLine<unknown>, "line" | "widthMm" | "meters">,
+  // `line`: linha legada da cor (MAXI, MASTER…); só ajuda a classificar.
+  line: { line: string } & Pick<RibbonLine<unknown>, "widthMm" | "meters">,
   label: string,
   prices: RibbonLinePrices,
   // Uma foto ou várias (foto real do fabricante/busca, relatório 27/10);
