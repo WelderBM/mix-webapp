@@ -25,9 +25,10 @@ describe("tabela de fitas do admin (#366)", () => {
   it("só fitas, ordenadas por nome", () => {
     expect(ids({})).toEqual(["b", "c", "a"]);
   });
-  it("filtra por status, linha e busca sem acento", () => {
+  it("filtra por status, faixa de preço e busca sem acento", () => {
     expect(ids({ status: "ABERTO" })).toEqual(["b"]);
-    expect(ids({ line: "maxi 32mm" })).toEqual(["c", "a"]);
+    // Faixa de preço = medida × acabamento (dono, 01/12).
+    expect(ids({ line: "32mm × 100m · padrao" })).toEqual(["c", "a"]);
     expect(ids({ query: "pessego" })).toEqual(["c"]);
   });
   it("preço sem valor vai para o fim nos dois sentidos", () => {

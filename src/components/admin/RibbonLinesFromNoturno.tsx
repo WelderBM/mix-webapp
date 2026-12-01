@@ -25,6 +25,8 @@ import { ImageSearchDialog } from "@/components/admin/ImageSearchDialog";
 import { imageSearchEnabled } from "@/lib/imageSearch/client";
 
 // Miniatura da foto escolhida na internet (o object URL é liberado ao sair).
+const brl = (n: number) => n.toFixed(2).replace(".", ",");
+
 function BlobThumb({ blob }: { blob: Blob }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -36,10 +38,11 @@ function BlobThumb({ blob }: { blob: Blob }) {
   return url ? <img src={url} alt="" className="h-full w-full object-cover" /> : null;
 }
 
-// Fitas de plástico para laço "por linha" (#259): linha × largura ×
-// metragem vêm do Noturno; o preço do rolo e do metro é digitado UMA vez
-// por linha e cada cor vira uma fita personalizada (RIBBON), com arte de
-// rolo gerada na cor. Uma linha por vez (dá para conferir antes da próxima).
+// Fitas de plástico para laço em grupos de preço (#259; desde 01/12 por
+// medida × acabamento, não pela linha Maxi/Master/Plástica). O preço do rolo
+// vem da tabela do dono (editável); o do metro é digitado UMA vez por grupo
+// e cada cor vira uma fita personalizada (RIBBON), com arte de rolo gerada
+// na cor. Um grupo por vez (dá para conferir antes do próximo).
 
 interface Props {
   open: boolean;
@@ -47,7 +50,7 @@ interface Props {
 }
 
 type LineState = {
-  roll: string;
+  roll?: string; // vazio = preço sugerido pela tabela
   meter: string;
   expanded: boolean;
   skip: Record<string, boolean>; // item.id → fora
@@ -78,7 +81,10 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
 
   const lines = useMemo(() => (items ? groupRibbonLines(items) : []), [items]);
   const st = (k: string): LineState =>
-    state[k] ?? { roll: "", meter: "", expanded: false, skip: {}, labels: {}, photos: {} };
+    state[k] ?? { meter: "", expanded: false, skip: {}, labels: {}, photos: {} };
+  // Preço do rolo: o digitado ou, se nada foi digitado, o da tabela.
+  const rollOf = (line: RibbonLine<IntakeItem>) =>
+    st(line.key).roll ?? (line.suggestedRollPrice != null ? brl(line.suggestedRollPrice) : "");
   const patch = (k: string, p: Partial<LineState>) =>
     setState((s) => ({ ...s, [k]: { ...st(k), ...p } }));
 
@@ -93,7 +99,7 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
 
   async function register(line: RibbonLine<IntakeItem>) {
     const s = st(line.key);
-    const prices = { rollPrice: parsePrice(s.roll), meterPrice: parsePrice(s.meter) };
+    const prices = { rollPrice: parsePrice(rollOf(line)), meterPrice: parsePrice(s.meter) };
     const err = validateLinePrices(prices);
     if (err) return toast.error(err);
     const members = line.members.filter((m) => !s.skip[m.item.id]);
@@ -162,7 +168,7 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
           item: m.item,
           product: buildRibbonProduct(
             m.item,
-            line,
+            { ...line, line: m.line },
             (s.labels[m.item.id] ?? m.label).trim(),
             { rollPrice: prices.rollPrice!, meterPrice: prices.meterPrice! },
             urls[i] ?? null,
@@ -191,8 +197,9 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
         <DialogHeader>
           <DialogTitle>Cadastrar fitas de laço pelo Noturno</DialogTitle>
           <DialogDescription>
-            Uma linha por vez: digite o preço do rolo fechado e o do metro
-            (etiqueta) e todas as cores da linha viram fitas personalizadas,
+            Um grupo de preço por vez (medida × acabamento): confira o preço
+            do rolo fechado, digite o do metro e todas as cores do grupo viram
+            fitas personalizadas,
             com a foto real do fabricante (ou da busca) e, se não houver,
             o desenho do rolo na cor.
           </DialogDescription>
@@ -221,6 +228,11 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
                     {line.members.length} cores · {Math.round(line.stock)} rolos em estoque
                   </p>
                 </div>
+                <p className="text-xs text-slate-500">
+                  No Noturno: {line.lines.join(", ")}
+                  {line.suggestedRollPrice == null && " · sem preço na tabela, digite o do rolo"}
+                  {line.cashRollPrice != null && ` · à vista R$ ${brl(line.cashRollPrice)} (o site ainda não tem preço à vista)`}
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   {(["roll", "meter"] as const).map((f) => (
                     <label key={f} className="space-y-1 text-xs text-slate-600">
@@ -229,7 +241,7 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
                         <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400">R$</span>
                         <input
                           inputMode="decimal"
-                          value={s[f]}
+                          value={f === "roll" ? rollOf(line) : s.meter}
                           onChange={(e) => patch(line.key, { [f]: e.target.value.replace(/[^\d.,]/g, "") })}
                           placeholder="0,00"
                           className="h-11 w-full rounded-md border border-slate-300 pl-8 pr-2 text-base"
