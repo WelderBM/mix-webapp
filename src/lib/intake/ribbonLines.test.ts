@@ -43,22 +43,46 @@ describe("fitas de plástico por linha (nomes reais do Noturno)", () => {
     expect(groupRibbonLines([semMetro])).toEqual([]);
   });
 
-  it("agrupa por linha × largura × metragem: mesma medida, mesmo preço (dono, 27/10); só pendentes", () => {
+  it("agrupa por medida × faixa de preço, não pela linha (tabela do dono, 01/12); só pendentes", () => {
     const lines = groupRibbonLines([
       fita("FITA MAXI FM 03D 32MMX100 PRETO/OURO", 4),
       fita("FITA MAXI FM03D 32MMX100 AMARELO", 3),
       fita("FITA MAXI LISO 32MMX100M ROSA", 2),
-      fita("FITA MAXI FM 100L 16MMX50 AZUL ESCURO", 2),
       fita("FITA MAXI LINE 32MMX100M ROSA BALE", 1, "publicado"),
-      fita("FITA PLASTICA 32MMX25M VERMELHA"),
+      // Master e Maxi da mesma medida: mesmo produto, mesmo preço.
+      fita("FITA MASTER LISA PRATA 16MMX50M", 2),
+      fita("FITA MAXI FM 100L 16MMX50 AZUL ESCURO", 2),
+      fita("FITA MASTER DECORADA FIORI BORGONHA 16MMX50M", 1),
+      fita("FITA PLASTICA VERMELHO 32MMX25M C/1 UN"),
+      fita("FITA PLASTICA GLITTER OURO 32MMX25M C/1 UN"),
+      fita("FITA PLASTICA GLITTER OURO 18MMX25M C/1 UN"),
+      fita("FITA PLASTICA LISTRADA AZUL 18MMX25M C/1 UN"),
     ]);
-    expect(lines.map((l) => [l.label, l.members.length, l.stock])).toEqual([
-      ["Maxi 32mm × 100m", 3, 9],
-      ["Maxi 16mm × 50m", 1, 2],
-      ["Plástica 32mm × 25m", 1, 5],
+    expect(lines.map((l) => [l.label, l.members.length, l.suggestedRollPrice, l.lines])).toEqual([
+      ["16mm × 50m · Lisa", 2, 10, ["Master", "Maxi"]],
+      ["16mm × 50m · Estampada / Decorada", 1, 15, ["Master"]],
+      ["18mm × 25m · Listrada / Nacarada", 1, 12, ["Plástica"]],
+      ["18mm × 25m · Glitter", 1, 15, ["Plástica"]],
+      ["32mm × 25m · Lisa", 1, 18, ["Plástica"]],
+      ["32mm × 25m · Glitter", 1, 20, ["Plástica"]],
+      ["32mm × 100m · Padrão", 3, 44, ["Maxi"]],
     ]);
+    const padrao = lines.find((l) => l.tier === "Padrão")!;
+    expect(padrao.cashRollPrice).toBe(42);
+    expect(padrao.stock).toBe(9);
     // O modelo continua no nome de cada cor.
-    expect(lines[0].members.map((m) => m.label)).toEqual(["FM 03D Amarelo", "FM 03D Preto/ouro", "Rosa"]);
+    expect(padrao.members.map((m) => m.label)).toEqual(["FM 03D Amarelo", "FM 03D Preto/ouro", "Rosa"]);
+  });
+
+  it("acabamento ou medida fora da tabela: grupo sem preço sugerido (não chuta)", () => {
+    const lines = groupRibbonLines([
+      fita("FITA PLASTICA VERMELHO 18MMX25M C/1 UN"), // lisa 18×25 não está na tabela
+      fita("FITA MAXI LISO 22MMX50M ROSA"), // medida fora da tabela
+    ]);
+    expect(lines.map((l) => [l.label, l.suggestedRollPrice, l.tier])).toEqual([
+      ["18mm × 25m · outros acabamentos", null, null],
+      ["22mm × 50m", null, null],
+    ]);
   });
 
   it("modelo do fabricante vai no nome da cor (a estampa continua identificável)", () => {
@@ -76,7 +100,7 @@ describe("fitas de plástico por linha (nomes reais do Noturno)", () => {
     // Estampada sem cor no nome: a cor fica vazia, não "Lisa" (revisão do #380).
     const [urso] = groupRibbonLines([fita("FITA MAXI PAPERLOOK URSO NATAL 32MMX100M")]);
     expect(urso.members[0].label).toBe("Paperlook Urso Natal");
-    expect(buildRibbonProduct({ sourceCode: "1", stock: 1 }, urso, urso.members[0].label, { rollPrice: 10, meterPrice: 1 }, null).name).toBe(
+    expect(buildRibbonProduct({ sourceCode: "1", stock: 1 }, { ...urso, line: urso.members[0].line }, urso.members[0].label, { rollPrice: 10, meterPrice: 1 }, null).name).toBe(
       "Fita Paper Look Urso Natal 32mm × 100m",
     );
 
@@ -86,10 +110,13 @@ describe("fitas de plástico por linha (nomes reais do Noturno)", () => {
       { ...fita("FITA PLASTICA 32MMX100M XINGO FLORAL LARANJA"), brand: "XINGO" },
       { ...fita("FITA PLASTICA 32MMX100M XINGO LISTRADA LARANJA"), brand: "XINGO" },
     ]);
+    // 32×100 tem um preço só na tabela: Maxi e Plástica ficam juntas.
     expect(lines.map((l) => [l.label, l.members.map((m) => m.label)])).toEqual([
-      ["Maxi 32mm × 100m", ["Paperlook Ameixa", "Paperlook Rosa Petala"]],
-      // Fora da Albano, a marca entra no nome (como no carrinho do relatório).
-      ["Plástica 32mm × 100m", ["Xingo Floral Laranja", "Xingo Listrada Laranja"]],
+      [
+        "32mm × 100m · Padrão",
+        // Fora da Albano, a marca entra no nome (como no carrinho do relatório).
+        ["Paperlook Ameixa", "Paperlook Rosa Petala", "Xingo Floral Laranja", "Xingo Listrada Laranja"],
+      ],
     ]);
   });
 

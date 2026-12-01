@@ -1,9 +1,12 @@
 import type { Product } from "@/types/product";
 import { normalizeText } from "@/lib/intake/search";
+import { ribbonPriceTier, ribbonSizeInTable } from "@/lib/ribbonPriceTable";
+import { ribbonSubcategory } from "@/lib/ribbonSubcategory";
 
-// Seções da loja de fitas (#345): 79 rolos numa lista só é difícil de
-// achar. Cada fita cai na seção da sua linha e largura ("Master 16mm",
-// "Maxi 32mm"); o que não tem linha no nome vai para "Outras fitas".
+// Seções das fitas no admin (#345, #366). Desde 01/12 (dono) a seção é a
+// FAIXA DE PREÇO: medida × acabamento ("16mm × 50m · Lisa"), e não mais a
+// linha Maxi/Master/Plástica, que não separa preço. Sem medida no cadastro
+// vai para "Outras fitas".
 export interface RibbonSection {
   key: string;
   label: string;
@@ -11,46 +14,64 @@ export interface RibbonSection {
 }
 
 export const OTHER_SECTION = "outras";
-const LINES = ["Maxi", "Master", "Plástica", "Line"];
 
-export function ribbonSectionOf(p: Pick<Product, "name" | "width">): { key: string; label: string } {
+type SectionInput = Pick<Product, "name" | "width"> &
+  Partial<Pick<Product, "subcategory" | "ribbonInventory">>;
+
+// Mesma leitura do `widthMm` de intake/ribbonLines.ts: em "32mmx100m" o mm
+// vem colado no x. Não importo de lá para não levar a regra de lançamento
+// para o bundle.
+function sizeOf(p: SectionInput): { w: number | null; m: number | null } {
   const name = normalizeText(p.name);
-  const line = LINES.find((l) => new RegExp(`\\b${normalizeText(l)}\\b`).test(name));
-  if (!line) return { key: OTHER_SECTION, label: "Outras fitas" };
-  // Mesma leitura do `widthMm` de intake/ribbonLines.ts: em "32mmx100m" o
-  // mm vem colado no x. Não importo de lá para não levar a regra de
-  // lançamento para o bundle da loja.
-  const mm = /(\d{1,3}) ?mm(?=x|\b)/.exec(name)?.[1] ?? (p.width ? String(p.width) : null);
-  const label = mm ? `${line} ${mm}mm` : line;
-  return { key: normalizeText(label), label };
+  const w = p.width || Number(/(\d{1,3}) ?mm(?=\s*[x×]|\b)/.exec(name)?.[1]) || null;
+  const m =
+    p.ribbonInventory?.totalRollMeters ||
+    Number(/\d ?mm ?[x×] ?(\d{1,3}) ?m?\b/.exec(name)?.[1]) ||
+    null;
+  return { w, m };
 }
 
-// Seções com quantas fitas cada uma tem: maiores primeiro, "Outras" no fim.
-export function ribbonSections(products: Pick<Product, "name" | "width">[]): RibbonSection[] {
-  const map = new Map<string, RibbonSection>();
+interface SectionInfo {
+  key: string;
+  label: string;
+  w: number;
+  m: number;
+  price: number;
+}
+
+function sectionInfo(p: SectionInput): SectionInfo {
+  const { w, m } = sizeOf(p);
+  if (!w || !m) return { key: OTHER_SECTION, label: "Outras fitas", w: Infinity, m: Infinity, price: Infinity };
+  const finish = p.subcategory || ribbonSubcategory(p.name).subcategory;
+  const tier = ribbonPriceTier(w, m, finish);
+  const size = `${w}mm × ${m}m`;
+  const label = tier ? `${size} · ${tier.label}` : ribbonSizeInTable(w, m) ? `${size} · outros acabamentos` : size;
+  return { key: normalizeText(label), label, w, m, price: tier?.rollPrice ?? Infinity };
+}
+
+export function ribbonSectionOf(p: SectionInput): { key: string; label: string } {
+  const { key, label } = sectionInfo(p);
+  return { key, label };
+}
+
+// Seções na ordem da tabela de preço: largura, metragem, preço; "Outras" no fim.
+export function ribbonSections(products: SectionInput[]): RibbonSection[] {
+  const map = new Map<string, SectionInfo & { count: number }>();
   for (const p of products) {
-    const s = ribbonSectionOf(p);
+    const s = sectionInfo(p);
     const cur = map.get(s.key) ?? { ...s, count: 0 };
     cur.count++;
     map.set(s.key, cur);
   }
-  return [...map.values()].sort((a, b) => {
-    if (a.key === OTHER_SECTION) return 1;
-    if (b.key === OTHER_SECTION) return -1;
-    return b.count - a.count || a.label.localeCompare(b.label, "pt-BR");
-  });
+  return [...map.values()]
+    .sort((a, b) => a.w - b.w || a.m - b.m || a.price - b.price || a.label.localeCompare(b.label, "pt-BR"))
+    .map(({ key, label, count }) => ({ key, label, count }));
 }
 
 // Filtro da tela: seção escolhida ("" = todas) e busca pelo nome, sem acento.
-export function filterRibbons<T extends Pick<Product, "name" | "width">>(
-  products: T[],
-  section: string,
-  query: string,
-): T[] {
+export function filterRibbons<T extends SectionInput>(products: T[], section: string, query: string): T[] {
   const q = normalizeText(query);
   return products.filter(
-    (p) =>
-      (!section || ribbonSectionOf(p).key === section) &&
-      (!q || normalizeText(p.name).includes(q)),
+    (p) => (!section || ribbonSectionOf(p).key === section) && (!q || normalizeText(p.name).includes(q)),
   );
 }

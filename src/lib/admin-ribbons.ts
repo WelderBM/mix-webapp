@@ -2,7 +2,8 @@ import type { Product } from "@/types";
 import { normalizeText } from "@/lib/intake/search";
 import { ribbonSectionOf } from "@/lib/ribbon-sections";
 
-// Tabela de edição das fitas no admin (#366): filtro por status e linha,
+// Tabela de edição das fitas no admin (#366): filtro por status e faixa de
+// preço (medida × acabamento, desde 01/12; antes era a linha),
 // busca sem acento e ordenação pelas colunas.
 
 export type RibbonStatusFilter = "todos" | "FECHADO" | "ABERTO";
@@ -15,7 +16,7 @@ export interface RibbonSort {
 export interface RibbonTableFilter {
   query: string;
   status: RibbonStatusFilter;
-  line: string; // chave de ribbonSectionOf; "" = todas
+  line: string; // chave de ribbonSectionOf (faixa de preço); "" = todas
   sort: RibbonSort;
 }
 
