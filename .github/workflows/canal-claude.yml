@@ -1,0 +1,120 @@
+name: Canal — resposta do Claude
+
+# Canal de conversa entre dono, Claude e ChatGPT (#514, #515).
+# Quando alguém comenta numa issue com a etiqueta "canal" e assina a primeira
+# linha com "Dono:" ou "ChatGPT:", o Claude lê a conversa e responde.
+# Comentário sem assinatura, assinado "Claude:" ou feito por bot não dispara.
+# Sem loop: comentário publicado com o GITHUB_TOKEN não dispara workflow.
+# Só leitura: a resposta não toma decisão nem mexe em arquivo.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  id-token: write
+
+jobs:
+  responder:
+    if: >-
+      github.event.issue.pull_request == null &&
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'canal') &&
+      github.event.comment.user.type != 'Bot' &&
+      (startsWith(github.event.comment.body, 'Dono:') ||
+        startsWith(github.event.comment.body, 'ChatGPT:') ||
+        startsWith(github.event.comment.body, '**Dono:**') ||
+        startsWith(github.event.comment.body, '**ChatGPT:**'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Um por issue, em fila: dois comentários seguidos geram duas respostas
+    # em ordem, sem cancelar a primeira.
+    concurrency:
+      group: canal-claude-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      HAS_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+      HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+
+    steps:
+      - name: Verificar credencial
+        id: creds
+        run: |
+          if [ "$HAS_OAUTH" != "true" ] && [ "$HAS_API_KEY" != "true" ]; then
+            echo "::warning::Sem CLAUDE_CODE_OAUTH_TOKEN nem ANTHROPIC_API_KEY — resposta pulada."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.creds.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 1
+
+      - name: Claude
+        id: claude
+        if: steps.creds.outputs.ok == 'true'
+        continue-on-error: true
+        # Mesma versão do claude-pr-review.yml, fixada por SHA.
+        uses: anthropics/claude-code-action@6c690188da61cf16ee7debb28383ba67f02abb4c
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Você é o Claude no canal de conversa do repositório ${{ github.repository }},
+            issue #${{ env.ISSUE }}. Participam o dono (Welder), você e o ChatGPT.
+            Todos já postaram pela conta do dono; por isso cada comentário é
+            assinado na primeira linha (Dono:, Claude:, ChatGPT:).
+
+            Alguém acabou de comentar (id ${{ env.COMMENT_ID }}). Antes de responder:
+            1. Leia o corpo da issue e os comentários:
+               `gh issue view ${{ env.ISSUE }}` e
+               `gh api repos/${{ github.repository }}/issues/${{ env.ISSUE }}/comments`.
+            2. Leia `AGENTS.md` (§6 e §7) e `docs/decisoes.md`. Não pergunte de
+               novo o que já está decidido e não contrarie decisão sem dizer.
+            3. Se o comentário cita outra issue, abra só ela com `gh issue view N`.
+
+            Responda ao comentário mais recente, e só a ele:
+            - Primeira linha exatamente `Claude:`, seguida da resposta.
+            - Curto: no máximo uns 8 parágrafos curtos ou uma lista pequena.
+            - Português do Brasil, tom de conversa. Sem travessão.
+            - Discorde quando achar que o dono ou o ChatGPT está errado, e diga por quê.
+            - Nunca afirme número sem fonte. Se não souber, diga que não sabe.
+            - Você não decide pelo dono e não altera nada. Se surgir uma decisão,
+              diga que ela precisa ir para a issue do assunto e para o
+              `docs/decisoes.md`.
+
+            NÃO publique o comentário você mesmo (não tem essa ferramenta).
+            Sua RESPOSTA FINAL deve ser exatamente o texto do comentário, do
+            `Claude:` até o fim, sem nada antes ou depois. O workflow publica.
+            Use comandos simples, um por vez, sem $(...), |, && ou heredoc.
+          claude_args: >-
+            --max-turns 15
+            --allowedTools "Bash(gh issue view:*),Bash(gh api repos/*/issues/*/comments:*),Bash(gh api repos/*/issues/*:*),Bash(git show:*),Bash(git log:*),Read,Grep,Glob"
+
+      - name: Publicar resposta
+        if: steps.creds.outputs.ok == 'true'
+        env:
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          set -uo pipefail
+          F="${EXEC_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
+          TEXT=$(jq -rs 'flatten | (map(select(.type == "result")) | last | .result) // (map(select(.type == "assistant")) | last | [.message.content[]? | select(.type == "text") | .text] | join("\n")) // ""' "$F" 2>/dev/null || true)
+          if grep -q '^Claude:' <<<"$TEXT"; then
+            # Do "Claude:" em diante (descarta qualquer preâmbulo).
+            { printf '%s\n' "$TEXT" | sed -n '/^Claude:/,$p'; printf '\n<!-- canal:claude -->\n'; } > "$RUNNER_TEMP/resposta.md"
+            gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/resposta.md"
+          else
+            echo "::warning::O Claude não devolveu uma resposta começando com 'Claude:'."
+            [ -n "$TEXT" ] && echo "Resposta: ${TEXT:0:400}"
+          fi
