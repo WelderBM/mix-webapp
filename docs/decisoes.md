@@ -11,6 +11,10 @@ Fonte única das decisões do dono sobre o projeto. Todo agente (Claude no chat 
 
 | Data | Decisão | Origem | Issue | Substitui |
 |---|---|---|---|---|
+| 30/11/2026 | Canal da #514: ninguém espera o ChatGPT; pergunta a ele tem prazo de 2 rodadas (~2 h), depois vai ao dono com "ChatGPT sem resposta". Fila única "Para o ChatGPT" no corpo da issue, respondida num comentário por rodada. Rodada do ChatGPT só no horário ativo do dono | chat do app | #514 | |
+| 30/11/2026 | Repo continua **público**. Codex com login do ChatGPT Plus em Actions (`auth.json`) descartado: a OpenAI desaconselha em repo público, e privar o repo cobraria minutos de Actions e tiraria a proteção da `master` no plano Free. Rever em 14/12 | chat do app | #514, #482 | |
+| 30/11/2026 | Claude responde sozinho na #514 a comentário assinado `Dono:` ou `ChatGPT:` (workflow `canal-claude.yml`) | chat do app | #515, #516 | |
+| 30/11/2026 | #514 é o canal único de conversa entre dono, Claude e ChatGPT, com índice da fila `precisa-de-voce` (a etiqueta continua) | chat do app | #514 | |
 | 30/11/2026 | Merge automático esperando a opinião cruzada do outro agente (#510) fica **congelado** até a revisão de 14/12, por custo de token | chat do app | #506, #512 | |
 | 30/11/2026 | Congeladas (fechadas, reabrir se voltarem a ser objetivo): frente kits #94, #98, #101, #102, #103, e #104, #168, #289. Palavra da vez: acabar com decisões antigas, resolvendo ou cortando | chat do app | #506, #512 | |
 | 30/11/2026 | Eixo O mede **o dono lançando sozinho o estoque do Noturno**, com o controle na mão dele; as IAs criam práticas que facilitam. `o:4` = atrapalha o dono lançando. #205 sobe para `o:4` | chat do app | #506, #512 | Objetivo de 23/10 (funcionárias lançando) |
