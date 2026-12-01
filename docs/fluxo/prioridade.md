@@ -1,7 +1,9 @@
 # Medidor de prioridade das issues
 
-> **Data:** 23/10/2026 · **Objetivo que ele mede:** as funcionárias lançando
-> o estoque do Noturno **em produção**, com a loja pronta para o cliente.
+> **Data:** 23/10/2026, objetivo revisto em 30/11/2026 (#506) · **Objetivo que ele mede:**
+> o dono lançando sozinho o estoque do Noturno **em produção**, com o controle na
+> mão dele, e as IAs criando práticas que facilitam esse lançamento. Antes de
+> 30/11 o objetivo era as funcionárias lançarem; elas não têm tempo livre para isso.
 > **Para ver a fila:** `node scripts/prioridade.mjs` (opcional: `--frente <nome>`).
 
 ---
@@ -10,7 +12,7 @@
 
 | Eixo | Etiquetas | Níveis |
 |---|---|---|
-| **O — Objetivo** (peso 3) | `o:5` … `o:1` | 5 bloqueia a produção · 4 atrapalha as funcionárias lançando · 3 o cliente vê · 2 acessibilidade/polimento · 1 ideia futura |
+| **O — Objetivo** (peso 3) | `o:5` … `o:1` | 5 bloqueia a produção · 4 atrapalha o dono lançando o estoque · 3 o cliente vê · 2 acessibilidade/polimento · 1 ideia futura |
 | **S — Severidade** (peso 2) | `s:3` … `s:1` | 3 quebrado/dado errado · 2 confunde/atrasa · 1 estético |
 | **A — Alcance** | `a:3` … `a:1` | 3 todas as telas/todos os clientes · 2 uma tela muito usada · 1 tela pouco usada |
 | **D — Destrava** | `destrava` | +2 se destrava outra issue ou decisão |
