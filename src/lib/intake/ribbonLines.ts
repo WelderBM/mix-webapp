@@ -5,6 +5,9 @@ import type { IntakeItem } from "@/types/intake";
 import { classifySubcategory } from "./subcategories";
 import { brandForProduct, extractRollMeters } from "./publish";
 import { normalizeText } from "./search";
+import { RIBBON_PRICE_TABLE, ribbonPriceTier, ribbonSizeInTable } from "@/lib/ribbonPriceTable";
+
+export { RIBBON_PRICE_TABLE, ribbonPriceTier };
 
 // Fitas de plástico para laço em GRUPOS DE PREÇO (#259; desde 01/12 o
 // grupo é medida × acabamento, não a linha). A atendente confere o preço
@@ -46,44 +49,6 @@ export interface RibbonLine<T> {
   lines: string[]; // tags legadas ("Maxi", "Master"), só para conferir
   stock: number;
   members: RibbonLineMember<T>[];
-}
-
-// Tabela de preço do rolo fechado por MEDIDA e acabamento (dono, 01/12/2026,
-// levantamento das etiquetas da loja). Linha (Maxi, Master, Plástica) não é
-// critério: Master e Maxi da mesma medida são o mesmo produto e o mesmo
-// preço. Acabamento = subcategoria da loja (#453). Acabamento que não está
-// na tabela fica num grupo sem preço sugerido: o sistema não chuta.
-interface PriceTier {
-  key: string;
-  label: string;
-  finishes: string[] | "todos";
-  rollPrice: number;
-  cashRollPrice?: number;
-}
-export const RIBBON_PRICE_TABLE: Record<string, PriceTier[]> = {
-  "16x50": [
-    { key: "lisa", label: "Lisa", finishes: ["Lisa"], rollPrice: 10 },
-    { key: "decorada", label: "Estampada / Decorada", finishes: ["Decorada", "Paper Look"], rollPrice: 15 },
-  ],
-  "18x25": [
-    { key: "listrada", label: "Listrada / Nacarada", finishes: ["Listrada", "Nacarado"], rollPrice: 12 },
-    { key: "glitter", label: "Glitter", finishes: ["Glitter"], rollPrice: 15 },
-  ],
-  "32x25": [
-    { key: "lisa", label: "Lisa", finishes: ["Lisa"], rollPrice: 18 },
-    { key: "glitter", label: "Glitter", finishes: ["Glitter"], rollPrice: 20 },
-  ],
-  "32x50": [
-    { key: "lisa", label: "Lisa", finishes: ["Lisa"], rollPrice: 22 },
-    { key: "decorada", label: "Decorada", finishes: ["Decorada", "Paper Look"], rollPrice: 25 },
-  ],
-  "32x100": [{ key: "padrao", label: "Padrão", finishes: "todos", rollPrice: 44, cashRollPrice: 42 }],
-  "32x150": [{ key: "padrao", label: "Padrão", finishes: "todos", rollPrice: 55 }],
-};
-
-export function ribbonPriceTier(widthMm: number | null, meters: number, finish: string): PriceTier | null {
-  const tiers = widthMm ? RIBBON_PRICE_TABLE[`${widthMm}x${meters}`] : undefined;
-  return tiers?.find((t) => t.finishes === "todos" || t.finishes.includes(finish)) ?? null;
 }
 
 const titleCase = (s: string) =>
@@ -220,7 +185,7 @@ export function groupRibbonLines<T extends Item>(items: T[]): RibbonLine<T>[] {
     // Acabamento pela mesma regra da subcategoria da loja (#453).
     const finish = ribbonSubcategory(`Fita ${LINE_LABEL[line]}${w ? ` ${w}mm` : ""} ${label}`).subcategory;
     const tier = ribbonPriceTier(w, meters, finish);
-    const inTable = !!(w && RIBBON_PRICE_TABLE[`${w}x${meters}`]);
+    const inTable = ribbonSizeInTable(w, meters);
     const size = `${w ? `${w}mm` : "?"} × ${meters}m`;
     const key = `${w ?? "?"}|${meters}|${tier?.key ?? "sem-preco"}`;
     const g =

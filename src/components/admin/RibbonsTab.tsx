@@ -712,7 +712,7 @@ export function RibbonsTab({
             </label>
             {lines.length > 1 && (
               <label className="flex items-center gap-2 text-sm text-slate-600">
-                Linha
+                Faixa de preço
                 <select
                   value={activeLine}
                   onChange={(e) => setLineFilter(e.target.value)}
