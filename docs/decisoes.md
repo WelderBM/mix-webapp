@@ -11,6 +11,9 @@ Fonte única das decisões do dono sobre o projeto. Todo agente (Claude no chat 
 
 | Data | Decisão | Origem | Issue | Substitui |
 |---|---|---|---|---|
+| 30/11/2026 | Merge automático esperando a opinião cruzada do outro agente (#510) fica **congelado** até a revisão de 14/12, por custo de token | chat do app | #506, #512 | |
+| 30/11/2026 | Congeladas (fechadas, reabrir se voltarem a ser objetivo): frente kits #94, #98, #101, #102, #103, e #104, #168, #289. Palavra da vez: acabar com decisões antigas, resolvendo ou cortando | chat do app | #506, #512 | |
+| 30/11/2026 | Eixo O mede **o dono lançando sozinho o estoque do Noturno**, com o controle na mão dele; as IAs criam práticas que facilitam. `o:4` = atrapalha o dono lançando. #205 sobe para `o:4` | chat do app | #506, #512 | Objetivo de 23/10 (funcionárias lançando) |
 | 30/11/2026 | Balões: a contagem de estoque na prateleira **vai ser feita, mas não agora**, e com prioridade baixa. Até lá, a atendente confere no WhatsApp antes de fechar o pedido (#423) e acerta o Noturno quando uma venda revelar diferença | chat do app | #287 | 28/11 "nada de contagem agora" e 29/11 "continua de pé" |
 | 30/11/2026 | Claude e ChatGPT trabalham em paralelo, com o mesmo peso, em tarefas diferentes. O papel secundário de cada um é opinar no trabalho do outro (revisão no PR) | chat do app | #482 | |
 | 30/11/2026 | Protocolo de reserva de issue entre agentes: termo formal (Agente, Início e Previsão com data e hora, Escopo), etiqueta neutra `reservada`, liberação com motivo, validade de 48 h. Branches sem nome de agente; autoria no PR e no rodapé do commit | chat do app | #483 | |
