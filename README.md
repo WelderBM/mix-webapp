@@ -1,153 +1,158 @@
-[PT-BR] · [EN](#english-version)
-
 <div align="center">
+
+<img src="public/brand/logo.svg" alt="Mix Novidades" width="280" />
 
 # Mix Webapp
 
-> Plataforma de e-commerce Full Stack com engine de customização de produtos, painel administrativo e integração Firebase — desenvolvida para um negócio real de presentes e decoração.
+**Comércio digital e gestão operacional para uma loja real de variedades em Boa Vista, Roraima.**
 
-<Img src="./page.png" alt="Mix Webapp" width="500px">
+[Visitar a loja](https://www.mixnovidades.com) · [Issues](https://github.com/WelderBM/mix-webapp/issues) · [English](#english-version)
 
-![Status](https://img.shields.io/badge/status-em%20desenvolvimento-d4a853)
-![Versão](https://img.shields.io/badge/versão-0.1.0-1be4c8)
-![Licença](https://img.shields.io/badge/licença-privado-d4a853)
-![Tipo](https://img.shields.io/badge/tipo-freelance-1be4c8)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)
+![React 19](https://img.shields.io/badge/React-19-20232a?logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?logo=firebase&logoColor=black)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 
-<br/>
+**Em produção · Evolução contínua**
 
 </div>
 
----
+## Sobre o projeto
 
-## 📋 Índice
+A Mix Novidades é uma loja de variedades, presentes e artigos para festas. O Mix Webapp conecta a experiência de compra online ao atendimento da loja física, respeitando a venda consultiva e a personalização de produtos.
 
-- [Sobre o Projeto](#sobre-o-projeto)
-- [Arquitetura do Sistema](#arquitetura-do-sistema)
-- [Tecnologias](#tecnologias)
-- [Status](#status)
-- [Aprendizados](#aprendizados)
-- [Contato](#contato)
+Mais do que uma vitrine, o sistema reúne catálogo, montagem de produtos, pedidos e ferramentas administrativas para apoiar a operação cotidiana. O objetivo é reduzir atrito entre a escolha do cliente e o atendimento, mantendo as decisões comerciais sob controle da loja.
 
----
+## Funcionalidades
 
-## Sobre o Projeto
+| Área | Recursos |
+| --- | --- |
+| Loja digital | Catálogo, categorias, páginas de produto, fitas, balões e Natura |
+| Personalização | Montadores de laços e kits, com cálculo de preço e seleção de componentes |
+| Pedidos | Carrinho, registro no Firestore, encaminhamento ao WhatsApp e acompanhamento sem login |
+| Administração | Gestão de pedidos, produtos, inventário, configurações e vitrines |
+| Operação de estoque | Importação de dados do estoque e controle de metragem de fitas abertas |
+| Experiência web | Layout responsivo, manifesto PWA, metadados, sitemap e dados estruturados |
 
-O **Mix Webapp** é uma plataforma de e-commerce Full Stack de alta performance, desenvolvida para transformar a experiência de compra de artigos para presentes e decoração. Diferente de lojas convencionais, o projeto foca na **venda consultiva e personalizada**: o cliente configura produtos complexos através de interfaces interativas e finaliza o pedido diretamente via WhatsApp com o vendedor.
-O projeto nasceu de uma necessidade real de negócio — a loja precisava de uma solução digital que respeitasse seu modelo de venda consultiva, ao invés de forçar o cliente a um checkout genérico.
+O catálogo digital está em evolução e não representa necessariamente todo o estoque físico. O atendimento confirma disponibilidade e condições de venda.
 
-> Do `KitBuilder` ao painel admin, cada feature foi construída para resolver um problema real do negócio.
+## Como funciona
 
-### Funcionalidades
-
-- [x] **Engine de Customização** — `KitBuilder` e `LacoBuilder` para montagem interativa de produtos
-- [x] **Painel Administrativo** — gestão de pedidos, inventário e configurações da loja
-- [x] **Controle de Loja** — status (Aberta/Fechada) e banners promocionais via Firestore
-- [x] **Inventário Dinâmico** — gerenciamento de produtos, incluindo seção Natura
-- [x] **SEO com JSON-LD** — dados estruturados para indexação pelo Google
-- [x] **PWA Ready** — instalável como app nativo em dispositivos móveis
-- [x] Integração Firebase completa (Auth, Firestore, Storage)
-- [ ] Pagamento direto (Stripe / Pix)
-- [ ] Dashboard de analytics de vendas
-- [ ] Notificações Push para status de pedidos
-
----
-
-## Arquitetura do Sistema
-
-### 1. Engine de Customização (The Builders)
-
-O maior desafio técnico: criar fluxos de montagem de produtos como `KitBuilder` e `LacoBuilder`.
-
-**Decisão:** **Zustand** para gerenciamento de estado global dos builders, permitindo atualização de preços e lista de componentes em tempo real sem re-renders desnecessários.
-
-**Impacto:** Redução na taxa de abandono de carrinho — o cliente visualiza o produto montado antes de confirmar o pedido.
-
-### 2. Painel Administrativo (Backoffice)
-
-Área restrita para gestão total da operação:
-
-- Listagem e atualização de status de pedidos recebidos
-- Gerenciamento de inventário com seção dedicada para itens Natura
-- Controle de status da loja e banners via Firebase Firestore
-
-### 3. SEO & Visibilidade
-
-- **JSON-LD** para dados estruturados — o Google entende a organização e os produtos
-- **PWA** configurado para instalação como app nativo, criando recorrência de acessos
-
----
-
-## Tecnologias
-
-| Tecnologia                                                                                         | Finalidade                                    |
-| :------------------------------------------------------------------------------------------------- | :-------------------------------------------- |
-| ![Next.js](https://img.shields.io/badge/Next.js_16-03080f?style=flat-square&logo=nextdotjs&)       | Framework com App Router para SSR e Streaming |
-| ![TypeScript](https://img.shields.io/badge/TypeScript-03080f?style=flat-square&logo=typescript&)   | Tipagem estática para contratos de pedido     |
-| ![Firebase](https://img.shields.io/badge/Firebase-03080f?style=flat-square&logo=firebase&)         | Auth, Firestore e Storage de imagens          |
-| ![Zustand](https://img.shields.io/badge/Zustand-03080f?style=flat-square&)                         | Estado global dos builders                    |
-| ![Tailwind](https://img.shields.io/badge/Tailwind_CSS-03080f?style=flat-square&logo=tailwindcss&)  | Estilização mobile-first                      |
-| ![Shadcn](https://img.shields.io/badge/shadcn%2Fui-03080f?style=flat-square&)                      | Componentes acessíveis e consistentes         |
-| ![Vitest](https://img.shields.io/badge/Vitest-03080f?style=flat-square&logo=vite&)                 | Testes unitários de lógica de negócio         |
-| ![Framer Motion](https://img.shields.io/badge/Framer_Motion-03080f?style=flat-square&logo=framer&) | Animações de interface                        |
-
----
-
-## Status
-
-```
-🟡 Em desenvolvimento
+```mermaid
+flowchart LR
+    A[Cliente] --> B[Catálogo e personalização]
+    B --> C[Carrinho e checkout]
+    C --> D[(Firestore: orders)]
+    C --> E[WhatsApp da loja]
+    D --> F[Painel administrativo]
+    F --> D
+    D --> G[Acompanhamento do pedido]
 ```
 
-**Versão atual:** 0.1.0
+O checkout registra o pedido no Firestore e prepara a mensagem de WhatsApp para continuidade do atendimento. O painel administrativo acompanha os pedidos em tempo real, enquanto o cliente consulta o andamento em `/meu-pedido`. O fluxo não pressupõe pagamento online integrado.
 
-### Roadmap
+## Stack tecnológica
 
-- [ ] Implementação de Pagamento Direto (Stripe / Pix)
-- [ ] Dashboard de análise de vendas com gráficos
-- [ ] Notificações Push para atualização de status de pedidos
+| Camada | Tecnologias |
+| --- | --- |
+| Aplicação | Next.js 16 (App Router, Turbopack), React 19, TypeScript 5 |
+| Interface | Tailwind CSS 4, shadcn/ui, Radix UI, Lucide, Framer Motion |
+| Estado e validação | Zustand, Zod |
+| Dados e autenticação | Firebase Firestore, Authentication e Storage |
+| Testes | Vitest, Testing Library, TypeScript |
+| Hospedagem e observabilidade | Vercel, Sentry, Vercel Analytics e Speed Insights |
+
+## Estrutura do repositório
+
+```text
+src/
+  app/          Rotas, páginas e endpoints
+  components/   Componentes e interfaces
+  hooks/        Hooks reutilizáveis
+  lib/          Lógica e integrações
+  providers/    Providers da aplicação
+  store/        Estado compartilhado
+  types/        Tipos e contratos
+  test/         Infraestrutura de testes
+public/         Recursos estáticos e identidade visual
+scripts/        Ferramentas de desenvolvimento e operação
+docs/           Documentação e decisões
+.github/        Workflows e templates de colaboração
+```
+
+## Desenvolvimento local
+
+Pré-requisitos: Node.js compatível com o Next.js 16, npm e acesso autorizado ao Firebase de staging.
+
+```bash
+git clone https://github.com/WelderBM/mix-webapp.git
+cd mix-webapp
+git checkout dev
+npm ci
+```
+
+Copie [`.env.example`](.env.example) para `.env.local` e preencha as variáveis com a configuração do projeto Firebase **de staging**. Não use dados reais de produção em desenvolvimento e não versione credenciais.
+
+```bash
+npm run dev
+```
+
+Acesse [localhost:3000](http://localhost:3000).
+
+### Validação
+
+```bash
+npx tsc --noEmit
+npx vitest run
+npm run build
+```
+
+Consulte o [AGENTS.md](AGENTS.md) para os critérios de validação de cada tipo de alteração. Scripts operacionais em `scripts/` podem acessar ou modificar dados; confira seus requisitos e ambiente antes de executá-los.
+
+## Ambientes e entregas
+
+| Branch / ambiente | Finalidade |
+| --- | --- |
+| `dev` | Branch principal de desenvolvimento; destino dos PRs |
+| `master` | Release e produção, por promoção de `dev` |
+| `preview/**` | Previews sob demanda |
+| Staging | Firebase separado para desenvolvimento e validação |
+
+A produção está disponível em [www.mixnovidades.com](https://www.mixnovidades.com). O CI do GitHub valida os PRs; a política de deploy e promoção está descrita no manual do agente.
+
+## Colaboração e evolução
+
+O projeto utiliza o GitHub como fonte compartilhada de contexto para o desenvolvimento humano e assistido por IA. Claude/Claude Code e ChatGPT/Codex trabalham em paralelo; Gemini/Antigravity integra um piloto de diversificação. A distribuição de responsabilidades está em avaliação, não é uma hierarquia definitiva.
+
+| Documento | Finalidade |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Entrada e regras de trabalho dos agentes |
+| [Manual do agente](docs/fluxo/manual-do-agente.md) | Fluxo operacional e técnico |
+| [Registro de decisões](docs/decisoes.md) | Decisões vigentes do proprietário |
+| [Passagens de sessão](docs/sessoes/) | Continuidade entre sessões |
+| [Prioridade](docs/fluxo/prioridade.md) | Critérios de seleção de trabalho |
+| [Issues e backlog](https://github.com/WelderBM/mix-webapp/issues) | Demandas, prioridades e evolução |
+| [Organização dos agentes](https://github.com/WelderBM/mix-webapp/issues/562) | Propostas e piloto de colaboração |
+
+As próximas entregas são acompanhadas nas issues, evitando manter um roadmap paralelo desatualizado no README.
+
+## Autoria
+
+Desenvolvido por [Welder Barroso de Melo](https://github.com/WelderBM).
+
+[Portfólio](https://welderbarroso.dev) · [LinkedIn](https://linkedin.com/in/welder-barroso-37b654207)
 
 ---
 
-## Aprendizados
+## English version
 
-### Contexto
+**Mix Webapp** is a full-stack digital commerce and operations platform built for Mix Novidades, a real variety and gift store in Boa Vista, Brazil.
 
-> Projeto freelance Full Stack de alta complexidade para um negócio real de presentes e decoração, com modelo de venda consultiva via WhatsApp.
+It connects product discovery and customization to the store's consultative sales process. Customers browse products, build customized items, submit orders and continue the conversation through WhatsApp. Staff manage orders, catalog, inventory and store settings through an administrative interface, and customers can track their orders without signing in.
 
-### O que aprendi
+The application uses Next.js 16, React 19, TypeScript, Firebase, Zustand, Tailwind CSS, shadcn/ui and Vitest, with Vercel deployment and Sentry monitoring.
 
-- Arquitetura **Next.js 15+ App Router** com Server Components, Streaming e React Server Actions
-- Gerenciamento de estado complexo com **Zustand**: builders com precificação reativa em tempo real
-- Design de sistema de componentes com **shadcn/ui** sobre Radix primitivos
-- Testes unitários com **Vitest** para lógica crítica de negócio (calculadoras de preço, regras de carrinho)
-- SEO técnico avançado: **JSON-LD**, metadata dinâmica, Open Graph via Next.js
-- Gestão de projeto Full Stack: da modelagem de dados no Firestore à entrega de UI
+Development takes place on `dev`, with `master` reserved for production releases. Local development must use the separate staging Firebase project. See [local setup](#desenvolvimento-local) and [AGENTS.md](AGENTS.md) for the workflow. The GitHub [issues](https://github.com/WelderBM/mix-webapp/issues) are the source of truth for planned work.
 
-### O que faria diferente
-
-- Implementaria **Server Actions** para mutações desde o início, reduzindo o tamanho do bundle client-side
-- Adotaria **React Query (TanStack Query)** em vez de `useEffect` para fetching de dados
-- Estruturaria as **Firestore Security Rules** com mais granularidade desde o dia zero
-
----
-
-## Contato
-
-<div align="center">
-
-Desenvolvido por **Welder Barroso de Melo**
-
-[![Nevalo](https://img.shields.io/badge/Nevalo-flow%20through%20every%20connection-1be4c8)](https://welderbarroso.dev)
-
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Welder%20Barroso-0a66c2=white)](https://linkedin.com/in/welder-barroso-37b654207)
-[![GitHub](https://img.shields.io/badge/GitHub-WelderBM-f0f4f8=03080f)](https://github.com/WelderBM)
-[![WhatsApp](https://img.shields.io/badge/WhatsApp-contato-25d366=white)](https://wa.me/5595984006377)
-[![Email](https://img.shields.io/badge/Email-welderbarroso.dev@gmail.com-1be4c8=white)](mailto:welderbarroso.dev@gmail.com)
-
-</div>
-
----
-
-<div align="center">
-<sub>Feito com foco e café · <a href="https://welderbarroso.dev">welderbarroso.dev</a></sub>
-</div>
+[Live website](https://www.mixnovidades.com) · [Developer portfolio](https://welderbarroso.dev)
