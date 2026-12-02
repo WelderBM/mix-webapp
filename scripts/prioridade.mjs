@@ -15,6 +15,15 @@ import { fileURLToPath } from "node:url";
 const ESFORCO = { p: 1, m: 2, g: 3 };
 // Issues que não são trabalho (lembrete, resumo de vistoria, épico).
 const FORA_DA_FILA = new Set(["lembrete", "vistoria-resumo", "epic"]);
+const REFERENCIA_LOCAL = /(?<![\w./#-])#(\d+)\b/g;
+const FECHAMENTO_LOCAL = /(?<![\w/])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[ \t]*:?[ \t]*#(\d+)\b/gi;
+
+// Consome cada exemplo inteiro para ignorar comentários dentro de código e vice-versa.
+const EXEMPLOS_NO_CORPO = new RegExp([
+  /^[ \t]*(?<cerca>(?<marca>[`~])\k<marca>{2,})[^\r\n]*\r?\n[\s\S]*?(?:^[ \t]*\k<cerca>\k<marca>*[ \t]*(?=\r?$)|(?![\s\S]))/,
+  /<!--[\s\S]*?(?:-->|(?![\s\S]))/,
+  /(?<!`)(?<crases>`+)(?!`)[^\r\n]*?(?<!`)\k<crases>(?!`)/,
+].map((expressao) => expressao.source).join("|"), "gm");
 
 const val = (labels, prefix) => {
   const l = labels.find((x) => x.startsWith(prefix));
@@ -38,9 +47,8 @@ export function pontuar(labels) {
 }
 
 // issues: [{ number, title, labels: string[] }]
-// emAndamento: números de issues com PR aberto ou com a etiqueta
-// `reservada` (protocolo entre agentes, #483): saem da fila e a frente delas
-// conta como "conflita".
+// Issues emAndamento ou com a etiqueta `reservada` (#483) saem da fila
+// e fazem a frente delas contar como "conflita".
 export function ordenar(issues, { frente = null, emAndamento = new Set() } = {}) {
   const frentesOcupadas = new Set();
   const pontuadas = [];
@@ -71,6 +79,18 @@ export function ordenar(issues, { frente = null, emAndamento = new Set() } = {})
   };
 }
 
+export function issuesEmAndamento(prs) {
+  const emAndamento = new Set();
+  for (const pr of prs) {
+    // Uma referência local no título conta mesmo quando é só contextual.
+    for (const [, numero] of pr.title.matchAll(REFERENCIA_LOCAL)) emAndamento.add(Number(numero));
+
+    const corpo = (pr.body ?? "").replace(EXEMPLOS_NO_CORPO, "\n");
+    for (const [, numero] of corpo.matchAll(FECHAMENTO_LOCAL)) emAndamento.add(Number(numero));
+  }
+  return emAndamento;
+}
+
 function linha(i) {
   const tags = [`O${i.o} S${i.s} A${i.a} E${i.e}`, i.destrava && "destrava", i.risco && "risco", i.frente]
     .filter(Boolean).join(" · ");
@@ -95,11 +115,7 @@ function main() {
     // A API de issues também devolve PRs; eles ficam de fora.
     .filter((i) => !i.pull_request)
     .map((i) => ({ number: i.number, title: i.title, labels: i.labels.map((l) => l.name) }));
-  // Issue citada por um PR aberto ("#123" no título ou corpo) = em andamento.
-  const emAndamento = new Set();
-  for (const pr of api("repos/{owner}/{repo}/pulls?state=open&per_page=100")) {
-    for (const m of `${pr.title} ${pr.body}`.matchAll(/#(\d+)/g)) emAndamento.add(Number(m[1]));
-  }
+  const emAndamento = issuesEmAndamento(api("repos/{owner}/{repo}/pulls?state=open&per_page=100"));
   const { autonoma, dono, semPontos } = ordenar(issues, { frente, emAndamento });
   console.log(`Fila autônoma (eu pego sem perguntar)${frente ? ` — frente atual: ${frente}` : ""}`);
   autonoma.forEach((i) => console.log(linha(i)));
