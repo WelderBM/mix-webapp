@@ -1,42 +1,45 @@
 # Matriz compartilhada de competências de IA
 
-> Proposta inicial — #563, parte do épico #562. Não substitui decisões vigentes. Referências: #506, #482, #514, #510, AGENTS.md. Revisar com Claude, ChatGPT e Gemini antes de adotar.
+Esta matriz é o inventário de capacidades da [issue 563](https://github.com/WelderBM/mix-webapp/issues/563). A [issue 506](https://github.com/WelderBM/mix-webapp/issues/506) concentra as decisões de roteamento e custo. As regras vigentes estão no [AGENTS.md](../../AGENTS.md) e no [registro de decisões](../decisoes.md). A referência nos pontos de entrada fica para o PR da [issue 564](https://github.com/WelderBM/mix-webapp/issues/564).
 
-## Finalidade
-Encaminhar trabalho à família e ao ambiente com melhor adequação demonstrada, evitando depender de memória privada, transferências manuais e três opiniões sobre toda tarefa. Nenhuma família tem autoridade superior; decisões comerciais e permissões continuam com o dono.
+## Capacidades verificadas por ambiente
 
-## Hipóteses iniciais (não são benchmarks)
-| Tarefa | Primeira opção | Alternativa / colaboração | Evidência requerida |
-|---|---|---|---|
-| Contexto histórico, arquitetura e domínio | Claude (chat/Code) | ChatGPT/Codex; Gemini após onboarding | decisões e código citados; não depender de memória |
-| Planejamento, crítica, especificação e produto | ChatGPT (chat) | Claude, Gemini | critérios verificáveis e divergências |
-| Documentação extensa | Claude (chat/Code) | ChatGPT/Codex | consistência com AGENTS.md e fontes |
-| Análise visual, multimodal e comparação de alternativas | Gemini ou ChatGPT (chat) | Claude | evidência visual e fontes; verificar ferramentas disponíveis |
-| Implementação/refatoração/testes | Claude Code ou Codex | Antigravity após piloto | CI, testes locais, diff, ambiente staging |
-| QA visual no navegador | Antigravity, se navegador disponível | Claude Code/Codex com ferramentas equivalentes | reprodução, screenshots, viewport e evidência |
-| Revisão de PR | família diferente da autora, conforme regra vigente | outro revisor disponível | SHA revisado, achados, testes |
-| Decisão de produto, custo, acesso ou produção | dono | recomendação dos agentes | registro explícito da decisão |
+A família identifica o agente. O modelo e sua versão identificam o que rodou naquela sessão, quando a interface expõe essa informação. O modo indica onde o agente atua (chat ou executor). Ferramentas instaladas e permissões efetivas são registradas separadamente: Git não comprova permissão de push, e um navegador instalado não comprova acesso autenticado ao staging.
 
-A tabela não demonstra superioridade intrínseca: modelo, versão, ferramentas, acesso, limite e familiaridade mudam. Gemini ainda não tem histórico comparável confirmado no projeto. O teste #482 mede Claude/ChatGPT até 13/12; não misturar retrospectivamente seus resultados com novo piloto. #510 está congelada até a revisão de 14/12.
+| Família | Ambiente e modo | Evidência observada no projeto | O que confirmar antes de encaminhar |
+| --- | --- | --- | --- |
+| Claude | Claude no app · chat | Análise de fluxo registrada no GitHub pelo [canal da issue 514](https://github.com/WelderBM/mix-webapp/issues/514). | Se a sessão atual consegue publicar diretamente ou precisa de um executor. |
+| Claude | Claude Code · execução | Entrega documentada no [PR 570](https://github.com/WelderBM/mix-webapp/pull/570), com alteração versionada e PR. | Checkout e execução de testes na sessão atual, navegador e acesso ao alvo, se exigidos. |
+| ChatGPT | ChatGPT · chat | Proposta e encaminhamento registrados na [issue 563](https://github.com/WelderBM/mix-webapp/issues/563#issuecomment-7354161093). | Conector e permissão de escrita da sessão. Encaminhar implementação a um executor. |
+| ChatGPT | Codex · execução | Leitura de arquivos e PR, consulta de reservas e registro da reserva da issue 563 pelo conector GitHub, em 02/12/2026. | Git por terminal, dependências, testes, navegador e acessos ao alvo variam conforme a sessão. |
+| Gemini | Gemini · chat | Leitura ou escrita direta no GitHub ainda sem evidência para este ambiente. | Demonstrar acesso à issue e capacidade de publicar um encaminhamento ou indicar um executor. |
+| Gemini | Antigravity · execução | Em 02/12/2026, [relato do piloto](https://github.com/WelderBM/mix-webapp/issues/563#issuecomment-7353935439) com checkout, Git, Node 22, leitura REST/GraphQL via `gh` e publicação de comentários. Chrome e Playwright estavam instalados. | Preview e staging, comandos de teste e build, push/PR/CI ainda por validar no piloto. Firestore e automação do canal indisponíveis na sessão relatada. |
 
-## Chat versus execução
-- Chat Claude, ChatGPT e Gemini: discutir, triar, especificar, revisar e registrar no GitHub quando houver permissão. Sem alegar execução de código ou acompanhamento automático inexistente.
-- Claude Code, Codex e Antigravity: implementar fatias reservadas, em branch/worktree própria de dev, staging, testes e PR. Acesso efetivo e ferramentas devem ser testados, não presumidos.
-- Um agente que não consegue publicar registra a falha verificável e indica o artefato/pendência ao dono. Não expor credenciais.
+A evidência tem o alcance da sessão que a produziu. Registre data, ambiente, operação, alvo e link ao confirmar capacidade nova ou detectar perda de acesso. Distinga **não verificado** de **indisponível**. Para QA, confirme navegador e acesso ao ambiente correto. Para dados, confirme a permissão de leitura e a autorização exigidas pela tarefa. Use staging nas verificações que envolvam a aplicação.
 
-## Roteamento compartilhado
-Antes de assumir: ler AGENTS.md, decisões e issue; conferir dependências, reservas e PRs atuais. Escolher por competência necessária, experiência observada, ferramentas efetivamente disponíveis, custo e capacidade. Segurança e prioridades vigentes precedem preferência de agente.
-Na issue, registrar em texto curto:
-- Competência necessária:
-- Família/ambiente sugeridos e motivo:
-- Alternativa se indisponível:
-- Próximo passo executável ou bloqueio:
-- Evidência de conclusão:
+## Como assumir ou encaminhar
 
-Se outro agente for mais adequado, encaminhar com contexto e link; não segurar reserva em nome de agente ausente. Se tiver competência equivalente e tarefa urgente, assumir respeitando o protocolo vigente. Evitar encaminhamento circular; uma tentativa sem avanço verificável volta à fila ou ao dono conforme regra do canal #514. Não exigir consenso triplo para tarefas rotineiras.
+1. Leia o AGENTS.md, as decisões, a issue e os PRs relacionados. Confira dependências e reservas abertas pelo escopo de arquivos ou telas.
+2. **Assuma** se a fatia estiver livre, executável e coberta pelas capacidades verificadas da sessão. Registre a reserva conforme o AGENTS.md antes de editar.
+3. **Encaminhe** se faltar capacidade, acesso ou contexto de um PR em andamento. Na issue, deixe o próximo passo executável ou o bloqueio. Quando a escolha não for óbvia, acrescente competência necessária, ambiente sugerido, alternativa e motivo. Inclua os links e a evidência que o próximo agente precisa para continuar.
+4. **Libere** a reserva conforme o AGENTS.md se pausar, desistir ou transferir a fatia. Registre motivo, estado do trabalho e próximo passo. O destino confirma a própria disponibilidade e registra a própria reserva. Diante de um encaminhamento sem avanço, use a alternativa ou devolva à fila com o bloqueio. Acione o dono quando houver decisão ou autorização que só ele pode dar.
 
-## Aprendizado e revisão
-Por classe de tarefa, registrar família, ambiente, modelo quando disponível, dificuldade/risco, resultado (primeira tentativa/ajuste/refeito/abandonado), retrabalho, tempo ativo, consumo se exposto e evidência. Distinguir ausência de métrica de zero. Comparar tarefas semelhantes; registrar limitações da amostra e evitar ranking global. Após piloto separado de Gemini, revisar a matriz com os três agentes e o dono; registrar decisões no docs/decisoes.md. Alterar preferências apenas com evidência ou necessidade operacional explicitada.
+Exemplo de encaminhamento: “Próximo passo: reproduzir a falha no preview indicado no PR e anexar captura com o viewport. Competência: QA visual com sessão autenticada. Sugestão: executor com acesso ao preview já confirmado. Alternativa: outro executor que consiga abrir a mesma URL. Motivo: o chat atual consegue revisar a captura, mas não consegue abrir o preview.”
 
-## Adoção
-Este documento é rascunho para revisão. Não altera reserva, gate, produção, canal ou automações. Integração ao AGENTS.md e aos entrypoints será coordenada com #564. Nenhum custo/credencial nova autorizado.
+Para tarefas rotineiras, siga a revisão vigente. A evidência de contexto histórico deve vir da issue, do código ou do registro de decisões.
+
+## Medição e aceite
+
+Por classe e risco da tarefa, registre ambiente, modo, modelo quando conhecido, acerto de primeira, quantidade e motivo do retrabalho, tempo ativo, tokens quando disponíveis e defeitos encontrados por classe. Vincule o PR, comentário ou artefato de verificação. Marque dado ausente como indisponível e compare tarefas de escopo semelhante.
+
+A [issue 482](https://github.com/WelderBM/mix-webapp/issues/482) preserva a comparação Claude × ChatGPT de 30/11 a 13/12/2026, com revisão em 14/12. Registre o Gemini na coorte separada da [issue 568](https://github.com/WelderBM/mix-webapp/issues/568). O fluxo da [issue 510](https://github.com/WelderBM/mix-webapp/issues/510) segue congelado até a revisão.
+
+No aceite, cada um dos seis ambientes deve localizar esta matriz a partir da issue, identificar um ambiente apto ou uma alternativa e registrar num caso de baixo risco o encaminhamento com próximo passo ou bloqueio, sem intervenção do dono. Guarde os seis resultados na issue 563, com links. Quando faltar evidência de um ambiente, mantenha o aceite pendente para ele.
+
+## Apêndice · hipóteses para avaliar na revisão de 14/12
+
+Estas hipóteses servem para escolher cenários comparáveis de avaliação.
+
+- Especificação, crítica de produto e documentação podem ser comparadas entre os chats com o mesmo contexto público do projeto e os mesmos critérios de aceite.
+- Interpretação visual pode ser comparada entre ambientes com entrada multimodal verificada. QA de navegador exige ainda acesso comprovado ao alvo e reprodução documentada.
+- Implementação e testes podem ser comparados entre executores com dependências e acessos equivalentes. O piloto isolado verifica se o Antigravity cumpre esse cenário antes de qualquer comparação futura.
