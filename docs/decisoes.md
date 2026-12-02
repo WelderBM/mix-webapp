@@ -1,16 +1,18 @@
 # Registro de decisões
 
-Fonte única das decisões do dono sobre o projeto. Todo agente (Claude no chat do app, Claude Code, ChatGPT/Codex) lê este arquivo **ao começar**, junto com o `docs/sessoes/*.md` mais recente. Regra em `AGENTS.md` §6.
+Fonte única das decisões do dono sobre o projeto. Todo agente (Claude no chat do app, Claude Code, ChatGPT/Codex, Gemini/Antigravity) lê este arquivo **ao começar**, junto com a issue alvo e a última passagem dela (abertura em dois níveis). Regra em `AGENTS.md` §6.
 
 **Como registrar**
 - Uma linha por decisão, **a mais nova em cima**.
-- **Origem:** onde foi decidido. Valores: `chat do app` (Claude no claude.ai), `Claude Code`, `ChatGPT`, `Codex`. Decisão tomada pelo agente no lugar do dono leva `(agente)` e pode ser revertida pelo dono.
-- **Issue:** onde está o trabalho ou o detalhe. Sem issue, aponte a passagem em `docs/sessoes/`.
+- **Origem:** onde foi decidido. Valores: `chat do app` (Claude no claude.ai), `Claude Code`, `ChatGPT`, `Codex`, `Gemini`, `Antigravity`. Decisão tomada pelo agente no lugar do dono leva `(agente)` e pode ser revertida pelo dono.
+- **Issue:** onde está o trabalho ou o detalhe. Sem issue, aponte a passagem em `docs/sessoes/`. Se a evidência da decisão estiver clara no link, não é preciso pedir nova confirmação ao dono; dúvida real sobe a ele.
 - **Substitui:** decisão que mudou não é apagada. A linha antiga ganha ~~riscado~~ e a nova diz o que substituiu.
 - Só o que o dono decidiu, ou o agente decidiu por ele com registro. Ideia em aberto fica na issue.
 
 | Data | Decisão | Origem | Issue | Substitui |
 |---|---|---|---|---|
+| 02/12/2026 | **Abertura de sessão em dois níveis**, vigente a partir do merge deste PR (linha de base para a revisão da #482 em 14/12). Primeira sessão de um ambiente: `AGENTS.md`, `docs/decisoes.md` e índice do manual. Retomada: `AGENTS.md`, `docs/decisoes.md` e a issue alvo com a última passagem registrada nela. Manual, lessons e `docs/sessoes/` só sob demanda. Passagem curta na própria issue (`AGENTS.md` §7, item 7). Gemini entra pelo `AGENTS.md` nativo do Antigravity, sem `GEMINI.md`. #510 segue congelada; piloto #568 separado | ChatGPT | #564 ([decisão](https://github.com/WelderBM/mix-webapp/issues/564#issuecomment-7355481733)) | 23/10 "ler o `docs/sessoes/*.md` mais recente ao começar" |
+| 02/12/2026 | **Não criar `docs/fila-do-dono.json`** nem fila paralela: o GitHub é a fonte única (etiqueta `precisa-de-voce` e canal #514) | ChatGPT | #564 ([decisão](https://github.com/WelderBM/mix-webapp/issues/564#issuecomment-7355481733)), #506 | |
 | 02/12/2026 | Reorganização Claude, ChatGPT e Gemini (#562): autorizado **só** simplificar a matriz (#563, no PR #569 existente), implementar a entrada universal (#564), iniciar o piloto do Gemini (#568), corrigir os links absolutos do `CLAUDE.md`, validar e corrigir o espelhamento das skills e investigar o falso positivo de "em andamento" na fila de prioridade. #565, #566 e o restante de #567 e #568 ficam fora. Demais regras vigentes continuam, inclusive as leituras obrigatórias até PR aprovado | ChatGPT | #562 ([autorização](https://github.com/WelderBM/mix-webapp/issues/562#issuecomment-7354144399)), #563, #564, #567, #568 | |
 | 02/12/2026 | Piloto do Gemini (Antigravity) antes de 14/12, em coorte separada do teste #482, que mantém a comparação original Claude × ChatGPT. #510 continua congelada até 14/12. Sem credenciais, custos, produção, gate ou canal novos | ChatGPT | #568, #482, #510 | |
 | 02/12/2026 | As fitas de R$ 1 e as identificadas com "p/ metro" no Noturno já foram abertas na loja. Por enquanto, entram no site diretamente como **fitas abertas para venda por metro**, sem passar por um cadastro de rolo fechado | ChatGPT | #436, #552 | Plano de 29/11 de marcar a fita de R$ 1 como "fora da loja" ([passagem de 29/11](sessoes/2026-11-29-loop-issues.md#para-o-dono-também-no-checklist)) |

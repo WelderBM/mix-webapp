@@ -62,18 +62,21 @@ As skills do repositório estão centralizadas no ambiente global (`~/.agents/sk
 - **Manual do agente**: `docs/fluxo/manual-do-agente.md` — como trabalhar neste repositório (negócio, princípios do dono, fluxo de PR e merge, revisão, Vercel, Firestore e migrações, armadilhas, loop autônomo). Leitura recomendada para qualquer agente novo (Claude Code, Codex); trechos com 🅲 são só do Claude Code.
 - **Documentação de Lições**: `docs/claude-lessons.md` — Registro obrigatório de qualquer gotcha, bug sutil ou decisão de arquitetura descoberta durante a sessão.
 - **Continuidade entre conversas (regra do dono, 23/10/2026)** — nada minimamente importante pode ficar só no chat:
-  - **Ao começar**: ler o `docs/decisoes.md` (registro único de decisões do dono, #478) e o `docs/sessoes/*.md` mais recente (estado, perguntas abertas ao dono, pendências). Não perguntar de novo o que já está decidido ali, nem contrariar sem dizer.
-  - **Decisão do dono**, em qualquer conversa ou agente (chat do app, Claude Code, ChatGPT/Codex): vai para a issue **e** ganha uma linha no `docs/decisoes.md` (data, origem, issue, o que substitui). Decisão que mudou: a antiga fica riscada, nunca apagada.
+  - **Ao começar (abertura em dois níveis, decisão do dono de 02/12/2026, #564):**
+    - **Primeira sessão de um ambiente** no projeto: este `AGENTS.md`, o `docs/decisoes.md` e o índice de `docs/fluxo/manual-do-agente.md`; capítulos e skills pertinentes ao papel, sob demanda.
+    - **Retomada de tarefa**: este `AGENTS.md`, o `docs/decisoes.md` e a **issue alvo com a última passagem registrada nela** (formato no §7, item 7). Manual, `docs/claude-lessons.md`, `docs/sessoes/` e skills só quando a tarefa pedir.
+    - Não perguntar de novo o que já está decidido, nem contrariar sem dizer. Se o `docs/decisoes.md` passar de ~25 KB, propor ao dono mover as linhas riscadas para um histórico.
+  - **Decisão do dono**, em qualquer conversa ou agente (chat do app, Claude Code, ChatGPT/Codex, Gemini/Antigravity): vai para a issue **e** ganha uma linha no `docs/decisoes.md` (data, origem, issue, o que substitui). Decisão que mudou: a antiga fica riscada, nunca apagada.
   - **Na hora em que aparece**: achado de revisão que não vou corrigir agora, bug visto de passagem ou promessa ("corrijo depois") vira **issue** (passando pela triagem); pergunta ao dono sem resposta fica listada até ser respondida.
-  - **Ao fechar a conversa**: documento de passagem em `docs/sessoes/AAAA-MM-DD-<assunto>.md` com o levantamento completo; onde guardar cada tipo de informação está em `docs/fluxo/guia-varias-conversas.md` §8.
-- **Prioridade (regra do dono, 23/10/2026)**: a próxima issue sai de `node scripts/prioridade.mjs` (fila autônoma, etiqueta `autonomo`); decisões ficam na fila do dono (`precisa-de-voce`). Toda issue nova nasce com os 6 eixos (`o:`, `s:`, `a:`, `e:`, `destrava`, `risco`) e uma `frente:`. Regra completa em `docs/fluxo/prioridade.md`.
+  - **Ao parar uma tarefa**: passagem curta **na própria issue** (§7, item 7). `docs/sessoes/AAAA-MM-DD-<assunto>.md` fica para fim de bloco ou loop, só como resumo com links; onde guardar cada tipo de informação está em `docs/fluxo/guia-varias-conversas.md` §8.
+- **Prioridade (regra do dono, 23/10/2026)**: a próxima issue sai de `node scripts/prioridade.mjs` (fila autônoma, etiqueta `autonomo`); decisões ficam na fila do dono (`precisa-de-voce`, com índice no canal #514). O GitHub é a fonte única dessa fila: sem arquivo ou fila paralela (decisão do dono, 02/12/2026). Toda issue nova nasce com os 6 eixos (`o:`, `s:`, `a:`, `e:`, `destrava`, `risco`) e uma `frente:`. Regra completa em `docs/fluxo/prioridade.md`.
 
 ## 7. Trabalho em paralelo entre agentes (regra do dono, 30/11/2026, #483)
-Claude (chat do app e Claude Code) e ChatGPT (chat e Codex) trabalham ao mesmo tempo, com o mesmo peso, em coisas diferentes. Cada um opina no trabalho do outro pela revisão do PR.
+Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity) trabalham ao mesmo tempo, com o mesmo peso, em coisas diferentes. Cada um opina no trabalho do outro pela revisão do PR.
 1. **Reserva antes de começar.** Comentário na issue com o termo abaixo **e** a etiqueta neutra `reservada`. Início e Previsão sempre com data e hora (Boa Vista):
    ```
    Reserva
-   Agente: Claude | ChatGPT
+   Agente: Claude | ChatGPT | Gemini
    Início: DD/MM/AAAA HH:MM
    Escopo: arquivos ou telas que vou alterar
    Previsão: DD/MM/AAAA HH:MM
@@ -83,6 +86,13 @@ Claude (chat do app e Claude Code) e ChatGPT (chat e Codex) trabalham ao mesmo t
 4. **Validade.** Reserva sem commit nem comentário por 48 h cai; qualquer agente libera com o motivo `expirada`.
 5. **Autoria discreta.** Branch sem nome de agente (`feat/…`, `fix/…`, `docs/…`). A autoria vai no campo `Agente:` do PR e no rodapé do commit (`Co-Authored-By`).
 6. `node scripts/prioridade.mjs` já pula issue `reservada`.
+7. **Passagem na issue.** Ao parar (liberação, pausa ou fim de sessão), comentário curto na issue, para qualquer agente retomar só com o link dela:
+   ```
+   Estado atual: 1 linha + link do PR ou commit
+   Próximo passo: … | Bloqueio: … (destrava com: …)
+   Evidência / o que falta verificar: ex.: tsc e vitest ok; falta preview
+   ```
+   Decisão nova do dono citada na passagem também vai para o `docs/decisoes.md`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
