@@ -60,6 +60,7 @@ As skills do repositório estão centralizadas no ambiente global (`~/.agents/sk
 - **Staging**: Firebase `mix-webapp-staging` (usado em preview Vercel e `.env` local)
 - **Deploys da Vercel (#457)**: só `master`, `dev` e `preview/**` buildam; branch de PR não gera preview, e push só de docs não builda. A validação de PR é o CI do GitHub; preview sob demanda com `git push origin HEAD:preview/<nome>`. Detalhes na skill `deploy-vercel`.
 - **Manual do agente**: `docs/fluxo/manual-do-agente.md` — como trabalhar neste repositório (negócio, princípios do dono, fluxo de PR e merge, revisão, Vercel, Firestore e migrações, armadilhas, loop autônomo). Leitura recomendada para qualquer agente novo (Claude Code, Codex); trechos com 🅲 são só do Claude Code.
+- **Matriz de competências de IA**: [docs/fluxo/matriz-de-competencias-ia.md](docs/fluxo/matriz-de-competencias-ia.md) — inventário de capacidades verificadas dos ambientes, critérios de encaminhamento e alinhamento com o uso econômico (#563, #506).
 - **Documentação de Lições**: `docs/claude-lessons.md` — Registro obrigatório de qualquer gotcha, bug sutil ou decisão de arquitetura descoberta durante a sessão.
 - **Continuidade entre conversas (regra do dono, 23/10/2026)** — nada minimamente importante pode ficar só no chat:
   - **Ao começar (abertura em dois níveis, decisão do dono de 02/12/2026, #564):**
@@ -93,6 +94,18 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
    Evidência / o que falta verificar: ex.: tsc e vitest ok; falta preview
    ```
    Decisão nova do dono citada na passagem também vai para o `docs/decisoes.md`.
+
+### Modos de atuação e uso econômico (#506, #563, #564)
+- **Três modos:**
+  - **Conversacional:** discussão, planejamento e decisões, preferencialmente em chats convencionais.
+  - **Consultivo:** análise contextualizada no repositório, com leitura seletiva e sem execução desnecessária de comandos, testes ou builds.
+  - **Executor:** implementação, testes e validação técnica.
+- **Princípios de escolha e economia:**
+  - Usar esforço de raciocínio proporcional à complexidade e ao risco da tarefa, escalando apenas quando necessário.
+  - Escolher ambiente por competências, ferramentas, permissões, disponibilidade e orçamento de uso; encaminhar para outro agente apto quando houver limitação de recursos, sem transferir reserva ativa sem liberação formal.
+  - Evitar análises redundantes, exploração desnecessária do repositório e dependência excessiva de uma única família de IA.
+  - Preservar integralmente qualidade, segurança e verificações obrigatórias (staging, testes, CI e revisão).
+  - Princípios permanentes ficam aqui e no documento de roteamento ([docs/fluxo/matriz-de-competencias-ia.md](docs/fluxo/matriz-de-competencias-ia.md)); restrições temporárias de disponibilidade ou orçamento vão apenas no canal #514.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
