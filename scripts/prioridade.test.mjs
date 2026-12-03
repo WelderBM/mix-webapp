@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ordenar, pontuar } from "./prioridade.mjs";
+import { issuesEmAndamento, ordenar, pontuar } from "./prioridade.mjs";
 
 const issue = (number, labels, title = `issue ${number}`) => ({ number, title, labels });
 
@@ -75,5 +75,77 @@ describe("ordenar (desempate em 6 degraus)", () => {
     expect(r.autonoma.map((i) => i.number)).toEqual([22, 21]);
     expect(r.dono).toEqual([]);
     expect(r.semPontos).toEqual([]);
+  });
+});
+
+describe("issues em andamento por PR aberto", () => {
+  it("mantém as referências contextuais do corpo do PR #569 na fila", () => {
+    const emAndamento = issuesEmAndamento([{
+      title: "Matriz de competências (#563)",
+      body: "Refs #563, #562, #482, #506\n\nFora de escopo: #564.",
+    }]);
+
+    expect(emAndamento).toEqual(new Set([563]));
+  });
+
+  it("reconhece as diretivas locais de fechamento e ignora o cabeçalho do template", () => {
+    const emAndamento = issuesEmAndamento([{
+      title: "Atualiza dependências",
+      body: "Closes #532\n\n## Registro do teste entre agentes (#482, até 13/12/2026)\n"
+        + "Close #10, Closed #11, Fix #12, fIXes: #13, Fixed #14, Resolve #15, Resolves #16, Resolved #17.",
+    }]);
+
+    expect(emAndamento).toEqual(new Set([532, 10, 11, 12, 13, 14, 15, 16, 17]));
+  });
+
+  it("ignora exemplos em código e comentários, sem ocultar diretivas seguintes", () => {
+    const emAndamento = issuesEmAndamento([{
+      title: "Atualiza dependências",
+      body: [
+        "Como testar: `Fixes #10` ou `` `Fixes #11` ``.",
+        "```md", "Closes #12", "<!-- exemplo de comentário", "````",
+        "<!-- exemplo", "~~~md", "Resolves #13", "-->",
+        "~~~md", "Fixes #14", "~~~",
+        "Closes #15",
+        "Closes `exemplo` #16.",
+      ].join("\r\n"),
+    }]);
+
+    expect(emAndamento).toEqual(new Set([15]));
+  });
+
+  it("ignora referências de outro repositório e aceita PR sem descrição", () => {
+    const emAndamento = issuesEmAndamento([
+      { title: "Integra owner/repo#18 e #19", body: null },
+      { title: "Ajuste", body: "Closes owner/repo#20. Fixes #19." },
+    ]);
+
+    expect(emAndamento).toEqual(new Set([19]));
+  });
+
+  it("mantém o desempate da frente quando o corpo traz apenas contexto", () => {
+    const labels = ["o:3", "s:2", "a:2", "e:p", "autonomo"];
+    const issues = [
+      issue(10, [...labels, "frente:fluxo"]),
+      issue(11, [...labels, "frente:loja"]),
+      issue(12, [...labels, "frente:fluxo"]),
+    ];
+    const contexto = issuesEmAndamento([{ title: "Ajuste", body: "Refs #12" }]);
+    const fechamento = issuesEmAndamento([{ title: "Ajuste", body: "Closes #12" }]);
+
+    expect(ordenar(issues, { emAndamento: contexto }).autonoma.map((i) => i.number)).toEqual([10, 11, 12]);
+    expect(ordenar(issues, { emAndamento: fechamento }).autonoma.map((i) => i.number)).toEqual([11, 10]);
+  });
+
+  it("expõe a limitação: referência contextual no título ainda retira a issue e ocupa a frente", () => {
+    const labels = ["o:3", "s:2", "a:2", "e:p", "autonomo"];
+    const issues = [
+      issue(10, [...labels, "frente:fluxo"]),
+      issue(11, [...labels, "frente:loja"]),
+      issue(12, [...labels, "frente:fluxo"]),
+    ];
+    const emAndamento = issuesEmAndamento([{ title: "Ajuste após discussão na #12", body: null }]);
+
+    expect(ordenar(issues, { emAndamento }).autonoma.map((i) => i.number)).toEqual([11, 10]);
   });
 });
