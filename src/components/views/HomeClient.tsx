@@ -95,7 +95,7 @@ export default function HomeClient({
               <div
                 key={section.id}
                 className={cn(
-                  "animate-in fade-in zoom-in-95 duration-500 h-full",
+                  "h-full",
                   section.width === "full" ? "md:col-span-2" : "md:col-span-1"
                 )}
               >
