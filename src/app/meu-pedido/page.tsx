@@ -313,6 +313,34 @@ export function TrackOrderContent() {
                 {error}
               </div>
             )}
+            <section
+              aria-labelledby="onde-esta-o-codigo"
+              className="mt-5 border-t border-slate-200 pt-4"
+            >
+              <h3 id="onde-esta-o-codigo" className="font-semibold text-slate-900">
+                Onde encontro o código?
+              </h3>
+              <p className="mt-1 text-sm text-slate-700">
+                Abra a conversa com a Mix Novidades no WhatsApp e procure
+                &quot;Acompanhe seu pedido&quot;. O código está depois de &quot;ID -&quot;.
+              </p>
+              <figure className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <figcaption className="mb-1 text-xs font-semibold text-slate-600">
+                  Exemplo fictício da mensagem
+                </figcaption>
+                <p className="text-sm text-slate-800">
+                  Acompanhe seu pedido (ID -{" "}
+                  <code className="rounded bg-slate-200 px-1 font-bold text-slate-900">
+                    EXEMPLO123
+                  </code>
+                  ): [link do pedido]
+                </p>
+              </figure>
+              <p className="mt-3 text-sm text-slate-700">
+                Use o seu código, não o do exemplo. Se não recebeu a mensagem,
+                peça o link do pedido à loja pelo WhatsApp.
+              </p>
+            </section>
           </div>
         )}
 
