@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { storefrontShareImage } from "@/lib/storefrontShareImage";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
@@ -108,7 +109,7 @@ export async function generateMetadata({
     openGraph: {
       title: `${product.name} | Mix Novidades`,
       description,
-      images: image ? [image] : undefined,
+      images: image ? [image] : [storefrontShareImage],
     },
   };
 }

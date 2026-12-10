@@ -69,6 +69,10 @@ Logo depois da promoção para produção (21/10/2026), a home quebrava inteira 
 
 **Padrão**: todo estado persistido (`zustand/persist`, `localStorage`) é dado não confiável vindo do passado. Valide e descarte o que não serve **na reidratação** (`merge` do `persist`, ver `dropUnpricedCartItems`), e use variantes que não lançam (`getCartItemTotalOrNull`) em telas que exibem dado já gravado. Para reproduzir bug "só na minha máquina", suspeite primeiro de storage antigo.
 
+### Favicon ICO com quadros PNG RGB pode compilar no navegador, mas falhar no Turbopack
+
+Na #541 o favicon oficial funcionava como imagem, mas o build do App Router recusou os PNGs RGB dentro do ICO. Reempacotar os mesmos quadros em RGBA preserva dimensões e pixels. Valide com `next build` e confira se `/favicon.ico` responde no HTML e por HTTP.
+
 ## Firebase / Firestore
 
 ### `request.resource` só existe em operações de escrita nas regras
