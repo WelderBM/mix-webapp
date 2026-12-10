@@ -5,10 +5,12 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { StoreSettings } from "@/types";
 import { useSettingsStore } from "@/store/settingsStore";
+import { resolveStorefrontColors } from "@/lib/storefront-theme";
 
 interface ThemeSettings {
   primaryColor: string;
   secondaryColor?: string;
+  activeTheme?: StoreSettings["theme"]["activeTheme"];
 }
 
 const ThemeContext = createContext<ThemeSettings | null>(null);
@@ -37,20 +39,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         useSettingsStore.getState().applySettings(data);
         if (data.theme) {
           setTheme(data.theme);
-          updateCssVariables(data.theme);
         }
+        updateCssVariables(data.theme);
       }
     });
     return () => unsub();
   }, []);
 
-  const updateCssVariables = (theme: ThemeSettings) => {
+  const updateCssVariables = (theme?: ThemeSettings) => {
+    const { primary, secondary } = resolveStorefrontColors(theme);
     const root = document.documentElement;
-    // Injeta a cor escolhida como variável CSS
-    root.style.setProperty("--brand-primary", theme.primaryColor);
-    if (theme.secondaryColor) {
-      root.style.setProperty("--brand-secondary", theme.secondaryColor);
-    }
+    root.style.setProperty("--brand-primary", primary);
+    root.style.setProperty("--brand-secondary", secondary);
   };
 
   return (

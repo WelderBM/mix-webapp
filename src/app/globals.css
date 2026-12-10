@@ -6,6 +6,10 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand: var(--brand-primary);
+  --color-brand-secondary: var(--brand-secondary);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-soft: var(--brand-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -46,14 +50,12 @@
 :root {
   --radius: 0.625rem;
 
-  /* Tokens de marca (roxo/verde/laranja). Valores abaixo são o fallback de
-     primeira pintura — o ThemeProvider os sobrescreve em runtime a partir de
-     settings/general no Firestore. --brand-accent ainda não é escrito pelo
-     ThemeProvider (só primary/secondary), então hoje ele permanece fixo
-     neste valor até essa gravação ser adicionada. */
-  --brand-primary: #7c3aed;
-  --brand-secondary: #16a34a;
-  --brand-accent: #f97316;
+  /* Paleta oficial na primeira pintura. O ThemeProvider aplica somente
+     as personalizações válidas de primary/secondary, sem gravar dados. */
+  --brand-primary: #e3141e;
+  --brand-secondary: #b30f1f;
+  --brand-accent: #6b0f1a;
+  --brand-soft: #fdecec;
 
   --background: oklch(1 0 0);
   --foreground: oklch(0.147 0.004 49.25);
@@ -138,6 +140,11 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* A loja usa Poppins; nas rotas administrativas permanece o Inter. */
+body:not(:has([data-mix-admin])) {
+  font-family: var(--mix-font-store);
 }
 
 @layer utilities {
