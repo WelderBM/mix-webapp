@@ -366,7 +366,7 @@ export function BalloonBuilder() {
   if (loading) {
     return (
       <div className="flex justify-center items-center py-20">
-        <Loader2 className="animate-spin text-purple-600" size={40} />
+        <Loader2 className="animate-spin text-[#B30F1F]" size={40} />
       </div>
     );
   }
@@ -406,7 +406,7 @@ export function BalloonBuilder() {
             key={s}
             className={cn(
               "h-2 rounded-full transition-all",
-              s <= step ? "bg-purple-600 w-16" : "bg-slate-200 w-8"
+              s <= step ? "bg-[#E3141E] w-16" : "bg-slate-200 w-8"
             )}
           />
         ))}
@@ -431,12 +431,12 @@ export function BalloonBuilder() {
                     if (g.types.length === 1) handleSelectType(g.types[0].id);
                   }}
                   className={cn(
-                    "group relative w-[calc(50%-0.5rem)] md:w-48 bg-white border-2 rounded-2xl p-4 hover:border-purple-500 hover:shadow-lg transition-all",
-                    g.preferred ? "border-purple-300" : "border-slate-200"
+                    "group relative w-[calc(50%-0.5rem)] md:w-48 bg-white border-2 rounded-2xl p-4 hover:border-[#E3141E] hover:shadow-lg transition-all",
+                    g.preferred ? "border-[#E3141E]" : "border-slate-200"
                   )}
                 >
                   {g.preferred && (
-                    <span className="absolute top-2 left-2 z-10 rounded-full bg-purple-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                    <span className="absolute top-2 left-2 z-10 rounded-full bg-[#E3141E] px-2 py-0.5 text-[11px] font-bold text-white">
                       ★ Mais pedida
                     </span>
                   )}
@@ -459,7 +459,7 @@ export function BalloonBuilder() {
                       />
                     )}
                   </div>
-                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-purple-600 transition-colors">
+                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-[#B30F1F] transition-colors">
                     {g.label}
                   </h4>
                   <p className="text-xs text-slate-500 text-center mt-1 line-clamp-2">
@@ -494,7 +494,7 @@ export function BalloonBuilder() {
                 <button
                   key={type.id}
                   onClick={() => handleSelectType(type.id)}
-                  className="group relative bg-white border-2 border-slate-200 rounded-2xl p-4 hover:border-purple-500 hover:shadow-lg transition-all"
+                  className="group relative bg-white border-2 border-slate-200 rounded-2xl p-4 hover:border-[#E3141E] hover:shadow-lg transition-all"
                 >
                   <div className="aspect-square bg-slate-50 rounded-xl mb-3 flex items-center justify-center overflow-hidden relative">
                     {/* Prioridade: Imagem específica do tipo > Placeholder global > Ícone padrão */}
@@ -522,7 +522,7 @@ export function BalloonBuilder() {
                       />
                     )}
                   </div>
-                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-purple-600 transition-colors">
+                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-[#B30F1F] transition-colors">
                     {type.name}
                   </h4>
                   <p className="text-xs text-slate-500 text-center mt-1">
@@ -563,7 +563,7 @@ export function BalloonBuilder() {
                   <button
                     key={size.size}
                     onClick={() => handleSelectSize(size)}
-                    className="bg-white border-2 border-slate-200 rounded-xl p-6 hover:border-purple-500 hover:shadow-lg transition-all group"
+                    className="bg-white border-2 border-slate-200 rounded-xl p-6 hover:border-[#E3141E] hover:shadow-lg transition-all group"
                   >
                     <div className="mb-3 flex h-28 items-end justify-center">
                       <img
@@ -623,7 +623,7 @@ export function BalloonBuilder() {
                     className="group flex flex-col items-center gap-2"
                   >
                     {/* O balão na cor (no foil, a letra), não só um quadrado (#321). */}
-                    <div className="w-full aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 group-hover:border-purple-500 transition-colors relative overflow-hidden">
+                    <div className="w-full aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 group-hover:border-[#E3141E] transition-colors relative overflow-hidden">
                       {/* eslint-disable-next-line @next/next/no-img-element -- SVG gerado no navegador */}
                       <img
                         src={colorArt(selectedType.id, colorName, isFoil ? "A" : undefined)}
@@ -662,7 +662,7 @@ export function BalloonBuilder() {
               <ArrowLeft size={16} className="mr-2" /> Voltar
             </Button>
 
-            <div className="bg-white rounded-2xl p-4 sm:p-8 shadow-lg border-2 border-purple-200">
+            <div className="bg-white rounded-2xl p-4 sm:p-8 shadow-lg border-2 border-[#E3141E]">
               <div className="text-center mb-6">
                 {/* Prévia: o balão na cor; no foil, o que a cliente digitou (#321). */}
                 {/* Foil: uma linha por palavra, como fica montado na festa (#342). */}
@@ -717,7 +717,7 @@ export function BalloonBuilder() {
                     autoComplete="off"
                     placeholder="Ex.: ANA ou FELIZ 15 ANOS"
                     className={cn(
-                      "h-12 w-full rounded-xl border-2 border-slate-200 px-4 text-center font-black outline-none focus:border-purple-500",
+                      "h-12 w-full rounded-xl border-2 border-slate-200 px-4 text-center font-black outline-none focus:border-[#E3141E]",
                       // A fonte diminui para o texto inteiro caber no campo.
                       characters.length > 24
                         ? "text-sm tracking-normal"
@@ -767,7 +767,7 @@ export function BalloonBuilder() {
                           className={cn(
                             "h-11 min-w-11 rounded-lg border text-lg font-black transition-colors",
                             has
-                              ? "border-slate-200 bg-white text-slate-800 hover:border-purple-500 disabled:opacity-40"
+                              ? "border-slate-200 bg-white text-slate-800 hover:border-[#E3141E] disabled:opacity-40"
                               : "border-slate-100 bg-slate-50 text-slate-300 line-through"
                           )}
                         >
@@ -780,7 +780,7 @@ export function BalloonBuilder() {
                     type="button"
                     disabled={!pieces || characters.endsWith(" ")}
                     onClick={() => setCharacters((t) => foilCharacters(t + " "))}
-                    className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:border-purple-500 disabled:opacity-40"
+                    className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:border-[#E3141E] disabled:opacity-40"
                   >
                     Espaço (nova palavra)
                   </button>
@@ -793,7 +793,7 @@ export function BalloonBuilder() {
                           setFoilBlocked("");
                           setCharacters((t) => t.slice(0, -1));
                         }}
-                        className="min-h-11 px-3 font-bold text-purple-700"
+                        className="min-h-11 px-3 font-bold text-[#B30F1F]"
                       >
                         Apagar último
                       </button>
@@ -834,7 +834,7 @@ export function BalloonBuilder() {
                 >
                   <Minus size={20} />
                 </Button>
-                <div className="text-4xl font-black text-purple-600 w-20 text-center">
+                <div className="text-4xl font-black text-[#B30F1F] w-20 text-center">
                   {quantity}
                 </div>
                 <Button
@@ -862,7 +862,7 @@ export function BalloonBuilder() {
               <Button
                 onClick={handleAddToCart}
                 disabled={isFoil && (!characters || foilShort.length > 0)}
-                className="w-full h-14 px-8 text-lg font-bold bg-purple-600 hover:bg-purple-700 rounded-full"
+                className="w-full h-14 px-8 text-lg font-bold bg-[#E3141E] hover:bg-[#B30F1F] rounded-full"
               >
                 <ShoppingCart className="mr-2" size={20} />
                 Adicionar ao Carrinho

@@ -41,7 +41,7 @@ function Swatch({
       onClick={() => onSelect(ribbon.id)}
       className={cn(
         "relative flex min-h-11 flex-col items-center gap-2 rounded-lg border p-2 transition-all hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-        selected ? "border-primary bg-purple-50 ring-2 ring-primary/20" : "border-slate-200 bg-white hover:border-primary/50"
+        selected ? "border-primary bg-[#FDECEC] ring-2 ring-primary/20" : "border-slate-200 bg-white hover:border-primary/50"
       )}
     >
       <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-slate-100 shadow-sm sm:h-14 sm:w-14">
