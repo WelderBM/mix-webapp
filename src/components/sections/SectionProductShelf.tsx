@@ -68,8 +68,7 @@ export const SectionProductShelf = ({
     <div className="flex flex-col h-full justify-between py-4">
       {section.title && (
         <h2
-          className="text-xl font-bold text-slate-800 pl-3 border-l-4 mb-4 shrink-0"
-          style={{ borderColor: "var(--primary)" }}
+          className="text-xl font-bold text-slate-800 pl-3 border-l-4 border-[#E3141E] mb-4 shrink-0"
         >
           {section.title}
         </h2>
@@ -98,7 +97,7 @@ export const SectionProductShelf = ({
           {seeAllHref && (
             <Link
               href={seeAllHref}
-              className="min-w-[160px] w-[160px] snap-center shrink-0 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+              className="min-w-[160px] w-[160px] snap-center shrink-0 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:border-[#B30F1F] hover:text-[#B30F1F] focus-visible:outline-2 focus-visible:outline-[#B30F1F]"
             >
               <ArrowRight aria-hidden="true" />
               Ver todos
