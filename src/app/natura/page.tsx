@@ -124,7 +124,7 @@ export default async function NaturaPage() {
   return (
     <main className="bg-slate-50 min-h-screen">
       {/* HERO SECTION */}
-      <section className="relative py-20 bg-slate-900 overflow-hidden">
+      <section className="relative py-20 bg-[#FDECEC] overflow-hidden">
         <Image
           src="https://images.unsplash.com/photo-1596462502278-27bfdc403348?q=80&w=2000&auto=format&fit=crop"
           alt=""
@@ -133,32 +133,32 @@ export default async function NaturaPage() {
           sizes="100vw"
           className="object-cover object-center opacity-15"
         />
-        <div className="absolute inset-0 bg-linear-to-t from-slate-900 via-slate-900/80 to-transparent" />
+        <div className="absolute inset-0 bg-[#FDECEC]/80" />
 
         <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
-          <span className="inline-block px-3 py-1 rounded-full bg-green-500/20 text-green-300 text-sm font-bold border border-green-500/30 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
             🌿 Produtos Originais Natura
           </span>
-          <h1 className="text-4xl md:text-6xl font-black text-white mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
+          <h1 className="text-4xl md:text-6xl font-black text-[#6B0F1A] mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
             Natura em Boa Vista <br />
-            <span className="text-transparent bg-clip-text bg-linear-to-r from-green-400 to-emerald-400">
+            <span className="text-[#E3141E]">
               Beleza e Bem-Estar
             </span>
           </h1>
-          <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
+          <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
             Encontre perfumes, cosméticos, maquiagem e kits exclusivos Natura no
             bairro {STORE_ADDRESS.neighborhood}. Consultoria especializada e entrega
             rápida!
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-6 duration-700 delay-300">
-            <Button asChild className="h-14 px-8 text-lg font-bold rounded-full bg-green-700 hover:bg-green-800 shadow-xl shadow-green-900/50 transition-all hover:scale-105">
+            <Button asChild className="h-14 px-8 text-lg font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-xl transition-all hover:scale-105">
               <a href="#produtos">Ver Produtos Natura</a>
             </Button>
             <Button
               asChild
               variant="outline"
-              className="h-14 px-8 text-lg font-bold rounded-full text-white border-white/20 hover:bg-white/10 hover:border-white transition-all bg-transparent"
+              className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
             >
               <Link href="https://wa.me/5595984244194" target="_blank" rel="noopener noreferrer">
                 <Phone className="mr-2 h-5 w-5" /> Falar no WhatsApp
@@ -205,10 +205,10 @@ export default async function NaturaPage() {
                 sizes="(min-width: 768px) 50vw, 100vw"
                 className="object-cover transition-transform duration-700 hover:scale-105"
               />
-              <div className="absolute inset-0 bg-linear-to-t from-slate-900/80 via-transparent to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-[#6B0F1A]/60 pointer-events-none" />
               <div className="absolute bottom-6 left-6 text-white z-10">
                 <p className="font-bold text-lg flex items-center gap-2">
-                  <MapPin size={18} className="text-green-400" /> Mix Novidades
+                  <MapPin size={18} className="text-[#FDECEC]" /> Mix Novidades
                 </p>
                 <p className="text-sm opacity-90 pl-6">
                   {STORE_ADDRESS.street}
@@ -302,7 +302,7 @@ export default async function NaturaPage() {
       </section>
 
       {/* SEO TEXT BLOCK - NATURA INFO */}
-      <section className="py-16 bg-linear-to-br from-green-50 to-emerald-50">
+      <section className="py-16 bg-[#FDECEC]">
         <div className="container mx-auto px-4 max-w-4xl">
           <article className="prose prose-lg max-w-none">
             <h2 className="text-3xl font-black text-slate-800 mb-6 flex items-center gap-3">
@@ -413,12 +413,12 @@ export default async function NaturaPage() {
       </section>
 
       {/* FOOTER CTA */}
-      <section className="py-16 bg-green-900 text-white text-center">
+      <section className="py-16 bg-[#FDECEC] text-[#6B0F1A] text-center">
         <div className="container mx-auto px-4">
           <h2 className="text-3xl md:text-4xl font-black mb-6">
             Descubra a beleza Natura
           </h2>
-          <Button asChild className="h-16 px-10 text-xl font-bold bg-white text-green-900 hover:bg-slate-100 rounded-full shadow-lg hover:scale-105 transition-all">
+          <Button asChild className="h-16 px-10 text-xl font-bold bg-[#E3141E] text-white hover:bg-[#B30F1F] rounded-full shadow-lg hover:scale-105 transition-all">
             <a href="#produtos">
               Ver Todos os Produtos <ArrowRight className="ml-2" />
             </a>
@@ -432,8 +432,8 @@ export default async function NaturaPage() {
 function FeatureItem({ title, desc }: { title: string; desc: string }) {
   return (
     <div className="flex gap-4 p-4 rounded-xl hover:bg-white hover:shadow-md transition-all border border-transparent hover:border-slate-100">
-      <div className="bg-green-100 p-3 rounded-lg h-fit text-green-600">
-        <Star className="fill-green-600" size={20} />
+      <div className="bg-[#FDECEC] p-3 rounded-lg h-fit text-[#E3141E]">
+        <Star className="fill-[#E3141E]" size={20} />
       </div>
       <div>
         <h3 className="font-bold text-slate-800 mb-1">{title}</h3>
@@ -475,9 +475,9 @@ function ProductLineCard({
 
 function FaqItem({ q, a }: { q: string; a: string }) {
   return (
-    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-green-200 transition-colors">
+    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-[#E3141E]/20 transition-colors">
       <h3 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
-        <span className="text-green-600">?</span> {q}
+        <span className="text-[#B30F1F]">?</span> {q}
       </h3>
       <p className="text-slate-600 pl-5">{a}</p>
     </div>

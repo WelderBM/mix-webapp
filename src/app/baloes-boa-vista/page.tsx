@@ -27,7 +27,7 @@ export default function BaloesBoaVistaPage() {
   return (
     <main className="bg-slate-50 min-h-screen">
       {/* HERO SECTION */}
-      <section className="relative py-20 bg-slate-900 overflow-hidden">
+      <section className="relative py-20 bg-[#FDECEC] overflow-hidden">
         <Image
           src="https://images.unsplash.com/photo-1530103862676-de3c9da59af7?q=80&w=2000&auto=format&fit=crop"
           alt=""
@@ -36,19 +36,19 @@ export default function BaloesBoaVistaPage() {
           sizes="100vw"
           className="object-cover object-center opacity-20"
         />
-        <div className="absolute inset-0 bg-linear-to-t from-slate-900 via-slate-900/80 to-transparent" />
+        <div className="absolute inset-0 bg-[#FDECEC]/80" />
 
         <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
-          <span className="inline-block px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-sm font-bold border border-purple-500/30 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
             🎈 Sua festa começa aqui
           </span>
-          <h1 className="text-4xl md:text-6xl font-black text-white mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
+          <h1 className="text-4xl md:text-6xl font-black text-[#6B0F1A] mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
             A Maior Variedade de <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">
+            <span className="text-[#E3141E]">
               Balões em Boa Vista
             </span>
           </h1>
-          <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
+          <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
             Encontre balões São Roque, metalizados, candy colors e tudo para sua
             decoração no bairro {STORE_ADDRESS.neighborhood}. Simule seu pedido online e
             retire na loja!
@@ -56,14 +56,14 @@ export default function BaloesBoaVistaPage() {
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-6 duration-700 delay-300">
             <Link href="/baloes">
-              <Button className="h-14 px-8 text-lg font-bold rounded-full bg-purple-600 hover:bg-purple-700 shadow-xl shadow-purple-900/50 transition-all hover:scale-105">
+              <Button className="h-14 px-8 text-lg font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-xl transition-all hover:scale-105">
                 Fazer Orçamento Online
               </Button>
             </Link>
             <Link href="https://wa.me/5595984244194" target="_blank">
               <Button
                 variant="outline"
-                className="h-14 px-8 text-lg font-bold rounded-full text-white border-white/20 hover:bg-white/10 hover:border-white transition-all bg-transparent"
+                className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
               >
                 <Phone className="mr-2 h-5 w-5" /> Falar no WhatsApp
               </Button>
@@ -109,10 +109,10 @@ export default function BaloesBoaVistaPage() {
                 sizes="(min-width: 768px) 50vw, 100vw"
                 className="object-cover transition-transform duration-700 hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-[#6B0F1A]/60 pointer-events-none" />
               <div className="absolute bottom-6 left-6 text-white z-10">
                 <p className="font-bold text-lg flex items-center gap-2">
-                  <MapPin size={18} className="text-purple-400" /> Mix Novidades
+                  <MapPin size={18} className="text-[#FDECEC]" /> Mix Novidades
                 </p>
                 <p className="text-sm opacity-90 pl-6">
                   {STORE_ADDRESS.street}
@@ -174,13 +174,13 @@ export default function BaloesBoaVistaPage() {
       </section>
 
       {/* FOOTER CTA */}
-      <section className="py-16 bg-purple-900 text-white text-center">
+      <section className="py-16 bg-[#FDECEC] text-[#6B0F1A] text-center">
         <div className="container mx-auto px-4">
           <h2 className="text-3xl md:text-4xl font-black mb-6">
             Pronto para começar sua festa?
           </h2>
           <Link href="/baloes">
-            <Button className="h-16 px-10 text-xl font-bold bg-white text-purple-900 hover:bg-slate-100 rounded-full shadow-lg hover:scale-105 transition-all">
+            <Button className="h-16 px-10 text-xl font-bold bg-[#E3141E] text-white hover:bg-[#B30F1F] rounded-full shadow-lg hover:scale-105 transition-all">
               Ver Catálogo de Balões <ArrowRight className="ml-2" />
             </Button>
           </Link>
@@ -193,8 +193,8 @@ export default function BaloesBoaVistaPage() {
 function FeatureItem({ title, desc }: { title: string; desc: string }) {
   return (
     <div className="flex gap-4 p-4 rounded-xl hover:bg-white hover:shadow-md transition-all border border-transparent hover:border-slate-100">
-      <div className="bg-purple-100 p-3 rounded-lg h-fit text-purple-600">
-        <Star className="fill-purple-600" size={20} />
+      <div className="bg-[#FDECEC] p-3 rounded-lg h-fit text-[#E3141E]">
+        <Star className="fill-[#E3141E]" size={20} />
       </div>
       <div>
         <h3 className="font-bold text-slate-800 mb-1">{title}</h3>
@@ -206,9 +206,9 @@ function FeatureItem({ title, desc }: { title: string; desc: string }) {
 
 function FaqItem({ q, a }: { q: string; a: string }) {
   return (
-    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-purple-200 transition-colors">
+    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-[#E3141E]/20 transition-colors">
       <h3 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
-        <span className="text-purple-600">?</span> {q}
+        <span className="text-[#B30F1F]">?</span> {q}
       </h3>
       <p className="text-slate-600 pl-5">{a}</p>
     </div>
