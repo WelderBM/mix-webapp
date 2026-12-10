@@ -218,6 +218,7 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
         <div className="space-y-3">
           {lines.map((line) => {
             const s = st(line.key);
+            const size = line.widthMm != null ? `${line.widthMm}mm × ${line.meters}m` : `${line.meters}m`;
             const chosen = line.members.filter((m) => !s.skip[m.item.id]).length;
             const working = busy?.key === line.key;
             return (
@@ -288,7 +289,7 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
                               setSearchFor({
                                 line: line.key,
                                 id: m.item.id,
-                                q: `fita ${line.label} ${(s.labels[m.item.id] ?? m.label).trim()}`,
+                                q: `fita ${size} ${(s.labels[m.item.id] ?? m.label).trim()}`.trimEnd(),
                               })
                             }
                             aria-label={`Buscar foto: ${s.labels[m.item.id] ?? m.label}`}
