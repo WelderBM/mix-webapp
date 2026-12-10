@@ -1,7 +1,8 @@
 "use client";
-import { STORE_ADDRESS, STORE_CITY_LINE, STORE_MAPS_URL } from "@/lib/storeAddress";
 
-import { MapPin } from "lucide-react";
+import { STORE_ADDRESS, STORE_CITY_LINE, STORE_MAPS_URL } from "@/lib/storeAddress";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
+import { MapPin, MessageCircle } from "lucide-react";
 import { StoreStatusBadge } from "./StoreStatusBadge";
 import { SafeImage } from "../ui/SafeImage";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -11,49 +12,91 @@ import { useSettingsStore } from "@/store/settingsStore";
 // loja deixa de ser <h1> (a página tem o seu) — #307.
 export function StoreHeader({ compact = false }: { compact?: boolean }) {
   const storeName = useSettingsStore((state) => state.settings.storeName);
+  const whatsappNumber = useSettingsStore((s) => s.settings.whatsappNumber);
   const Title = compact ? "p" : "h1";
+  const whatsappUrl = storeWhatsAppUrl(whatsappNumber, pageHelloText());
+
   return (
-    <div className={compact ? "max-w-6xl mx-auto px-4 mt-4 mb-6 md:mt-6 md:mb-8" : "max-w-6xl mx-auto px-4 mt-6 mb-8"}>
-      {/* VOLTOU PARA O FUNDO NEUTRO (bg-slate-900) */}
-      <div
-        className={`relative ${compact ? "h-[170px] md:h-[260px]" : "h-[280px] md:h-[350px]"} w-full overflow-hidden rounded-3xl shadow-xl flex justify-center items-center bg-slate-900`}
-      >
-        {/* A imagem continua contida para não perder qualidade */}
-        <div className="relative h-full w-full max-w-5xl">
+    <div
+      className={
+        compact
+          ? "max-w-6xl mx-auto px-4 mt-4 mb-6 md:mt-6 md:mb-8"
+          : "max-w-6xl mx-auto px-4 mt-6 mb-8"
+      }
+    >
+      <div className="grid grid-cols-1 md:grid-cols-2 overflow-hidden rounded-3xl border border-[#6B0F1A]/15 bg-[#FDECEC] text-[#6B0F1A] shadow-sm">
+        <div
+          className={`order-1 md:order-2 relative w-full overflow-hidden bg-[#FDECEC] ${
+            compact
+              ? "aspect-[2/1] sm:aspect-[12/5] md:aspect-auto md:min-h-[200px] md:h-full"
+              : "aspect-[3/2] md:aspect-auto md:min-h-[340px] md:h-full"
+          }`}
+        >
           <SafeImage
             src="/loja-fachada.webp"
             alt="Fachada da loja de presentes Mix Novidades"
             name="Fachada da loja de presentes Mix Novidades"
-            fill
-            sizes="(min-width: 1024px) 1024px, 100vw"
-            className="object-contain opacity-90 hover:scale-105 transition-transform duration-700"
+            width={1200}
+            height={800}
+            sizes="(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
+            className="h-full w-full object-cover object-center transition-transform duration-700 hover:scale-105"
             priority
           />
         </div>
 
-        <div className="absolute inset-0 bg-linear-to-t from-slate-900/95 via-slate-900/40 to-transparent pointer-events-none" />
-
-        <div className={`absolute bottom-0 left-0 w-full ${compact ? "p-4 md:p-8" : "p-6 md:p-8"} z-20 text-white`}>
+        <div
+          className={`order-2 md:order-1 flex flex-col justify-center ${
+            compact ? "p-4 md:p-6" : "p-6 md:p-8 lg:p-10"
+          }`}
+        >
           <Title
-            className={`${compact ? "text-xl md:text-4xl mb-2" : "text-3xl md:text-5xl mb-3"} font-extrabold tracking-tight drop-shadow-md`}
+            className={`${
+              compact
+                ? "text-xl md:text-3xl mb-2"
+                : "text-3xl md:text-4xl lg:text-5xl mb-3"
+            } font-extrabold tracking-tight text-[#6B0F1A]`}
           >
             {storeName}
           </Title>
 
-          <div className="flex flex-col sm:flex-row gap-3 text-sm font-medium text-slate-100">
+          <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-[#6B0F1A]">
             <a
               href={STORE_MAPS_URL}
               target="_blank"
               rel="noopener noreferrer"
               // Compacto no celular: o endereço sai (já está no rodapé) para o
-              // nome e o horário caberem sem cobrir a foto (revisão do #434).
-              className={`${compact ? "hidden sm:flex" : "flex"} min-h-11 items-center gap-2 hover:text-purple-400 transition-colors bg-white/10 px-3 py-1.5 rounded-full backdrop-blur-md border border-white/10`}
+              // nome e o horário caberem sem alongar o topo (revisão do #434).
+              className={`${
+                compact ? "hidden sm:flex" : "flex"
+              } min-h-11 items-center gap-2 rounded-full border border-[#6B0F1A]/15 bg-white px-3.5 py-2 text-[#6B0F1A] transition-colors hover:border-[#E3141E]/40 hover:text-[#B30F1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B0F1A]`}
             >
-              <MapPin size={16} className="text-purple-400" />
-              {STORE_ADDRESS.neighborhood}, {STORE_CITY_LINE}
+              <MapPin size={16} className="shrink-0 text-[#E3141E]" aria-hidden="true" />
+              <span>
+                {STORE_ADDRESS.neighborhood}, {STORE_CITY_LINE}
+              </span>
             </a>
             <StoreStatusBadge />
           </div>
+
+          {!compact && (
+            <div className="mt-5 flex flex-wrap gap-3">
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-green-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B0F1A]"
+              >
+                <MessageCircle size={18} className="shrink-0" aria-hidden="true" />
+                Chamar no WhatsApp
+              </a>
+              <a
+                href="#vitrines"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#E3141E] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#B30F1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B0F1A]"
+              >
+                Ver produtos
+              </a>
+            </div>
+          )}
         </div>
       </div>
     </div>
