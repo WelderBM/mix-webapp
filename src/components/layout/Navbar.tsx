@@ -144,8 +144,8 @@ const Navbar = () => {
           visível em toda página (mobile e desktop) sem competir com os CTAs
           principais da linha de baixo (Loja, carrinho, Kit Builder). Só
           informativo — não é link, não precisa de alvo de toque. */}
-      <div className="bg-purple-50/80 border-b border-purple-100/60">
-        <div className="mx-auto flex max-w-7xl items-center justify-center gap-1 px-4 py-1 text-[11px] font-medium text-purple-700 whitespace-nowrap">
+      <div className="bg-[#FDECEC]/80 border-b border-[#FDECEC]">
+        <div className="mx-auto flex max-w-7xl items-center justify-center gap-1 px-4 py-1 text-[11px] font-medium text-[#6B0F1A] whitespace-nowrap">
           <MapPin size={12} className="shrink-0" aria-hidden="true" />
           <span>Entregamos em Boa Vista - RR</span>
         </div>
@@ -153,11 +153,30 @@ const Navbar = () => {
 
       <div className="mx-auto flex max-w-7xl items-center justify-between p-4">
         {/* Logo */}
+        {/* Logo oficial (#540): compacto (mix.svg) no mobile, completo
+            (logo.svg) a partir de sm. width/height seguem o viewBox de cada
+            SVG para reservar o espaço e não pular layout. */}
         <Link
           href="/"
-          className="flex min-h-11 items-center text-xl font-bold bg-linear-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent hover:opacity-80 transition-opacity"
+          aria-label="Mix Novidades"
+          className="flex min-h-11 items-center hover:opacity-80 transition-opacity"
         >
-          {storeName}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/mix.svg"
+            alt="Mix Novidades"
+            width={79}
+            height={40}
+            className="block h-10 w-auto sm:hidden"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/logo.svg"
+            alt="Mix Novidades"
+            width={68}
+            height={44}
+            className="hidden h-11 w-auto sm:block"
+          />
         </Link>
 
         {/* Desktop Navigation */}
@@ -170,7 +189,7 @@ const Navbar = () => {
               {cat.type === "link" ? (
                 <Link
                   href={cat.href!}
-                  className="text-sm font-medium text-slate-700 hover:text-purple-600 transition-colors"
+                  className="text-sm font-medium text-slate-700 hover:text-[#B30F1F] transition-colors"
                 >
                   {cat.label}
                 </Link>
@@ -185,7 +204,7 @@ const Navbar = () => {
                         current === cat.label ? null : cat.label
                       )
                     }
-                    className="flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-purple-600 transition-colors group-hover:text-purple-600 py-2"
+                    className="flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-[#B30F1F] transition-colors group-hover:text-[#B30F1F] py-2"
                   >
                     {cat.label}
                     <ChevronDown
@@ -212,7 +231,7 @@ const Navbar = () => {
                         const ItemIcon = child.Icon!;
                         const content = (
                           <div className="flex items-start gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors">
-                            <div className="bg-purple-50 text-purple-600 p-2 rounded-md shrink-0">
+                            <div className="bg-[#FDECEC] text-[#B30F1F] p-2 rounded-md shrink-0">
                               <ItemIcon size={18} />
                             </div>
                             <div>
@@ -256,7 +275,7 @@ const Navbar = () => {
                 onClick={() =>
                   setOpenGroup((current) => (current === "Loja" ? null : "Loja"))
                 }
-                className="flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-purple-600 transition-colors group-hover:text-purple-600 py-2"
+                className="flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-[#B30F1F] transition-colors group-hover:text-[#B30F1F] py-2"
               >
                 Loja
                 <ChevronDown
@@ -285,7 +304,7 @@ const Navbar = () => {
                         onClick={() => setOpenGroup(null)}
                         className="flex items-start gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors"
                       >
-                        <div className="bg-purple-50 text-purple-600 p-2 rounded-md shrink-0">
+                        <div className="bg-[#FDECEC] text-[#B30F1F] p-2 rounded-md shrink-0">
                           <Tag size={18} />
                         </div>
                         <div>
@@ -308,7 +327,7 @@ const Navbar = () => {
                               key={sub.id}
                               href={`/categoria/${category.id}?sub=${sub.id}`}
                               onClick={() => setOpenGroup(null)}
-                              className="text-xs font-medium text-slate-500 hover:text-purple-600 bg-slate-50 hover:bg-purple-50 rounded-full px-2.5 py-1 transition-colors"
+                              className="text-xs font-medium text-slate-500 hover:text-[#B30F1F] bg-slate-50 hover:bg-[#FDECEC] rounded-full px-2.5 py-1 transition-colors"
                             >
                               {sub.name}
                             </Link>
@@ -372,7 +391,7 @@ const Navbar = () => {
                         const ItemIcon = child.Icon!;
                         const content = (
                           <>
-                            <div className="w-10 h-10 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-purple-600 shrink-0">
+                            <div className="w-10 h-10 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-[#B30F1F] shrink-0">
                               <ItemIcon size={20} />
                             </div>
                             <div className="flex-1 text-left">
@@ -421,7 +440,7 @@ const Navbar = () => {
                         onClick={() => setIsMobileMenuOpen(false)}
                         className="flex items-center gap-3 p-3 min-h-11 bg-white rounded-xl border border-slate-100 shadow-sm active:scale-95 transition-transform"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-purple-600 shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-[#B30F1F] shrink-0">
                           <Tag size={20} />
                         </div>
                         <div className="flex-1 text-left">
@@ -456,7 +475,7 @@ const Navbar = () => {
                             <Link
                               href={`/categoria/${category.id}`}
                               onClick={() => setIsMobileMenuOpen(false)}
-                              className="min-h-11 flex items-center justify-center text-xs font-semibold text-purple-700 bg-white border border-dashed border-purple-200 rounded-full px-3 py-2"
+                              className="min-h-11 flex items-center justify-center text-xs font-semibold text-[#6B0F1A] bg-white border border-dashed border-[#E3141E]/30 rounded-full px-3 py-2"
                             >
                               Ver todas ({category.visibleSubcategories.length})
                             </Link>

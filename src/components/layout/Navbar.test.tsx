@@ -110,6 +110,22 @@ describe("Navbar", () => {
     mockProductState.allProducts = [];
   });
 
+  describe("logo oficial (issue #540)", () => {
+    it("links to / with accessible name 'Mix Novidades'", () => {
+      render(<Navbar />);
+      const homeLink = screen.getByRole("link", { name: "Mix Novidades" });
+      expect(homeLink).toHaveAttribute("href", "/");
+    });
+
+    it("renders compact mix.svg (mobile) and full logo.svg (sm+) with alt 'Mix Novidades'", () => {
+      render(<Navbar />);
+      const srcs = screen
+        .getAllByAltText("Mix Novidades")
+        .map((img) => img.getAttribute("src"));
+      expect(srcs).toEqual(["/brand/mix.svg", "/brand/logo.svg"]);
+    });
+  });
+
   describe("badge de área de atendimento (issue #159)", () => {
     it("renders 'Entregamos em Boa Vista - RR' visible on every page", () => {
       render(<Navbar />);
