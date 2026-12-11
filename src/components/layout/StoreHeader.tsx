@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { SITE_URL } from "@/lib/siteUrl";
 import { STORE_ADDRESS, STORE_CITY_LINE, STORE_MAPS_URL } from "@/lib/storeAddress";
 import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
 import { MapPin, MessageCircle } from "lucide-react";
@@ -11,10 +13,14 @@ import { useSettingsStore } from "@/store/settingsStore";
 // banner fica baixo para a ação da página aparecer sem rolar, e o nome da
 // loja deixa de ser <h1> (a página tem o seu) — #307.
 export function StoreHeader({ compact = false }: { compact?: boolean }) {
+  const pathname = usePathname() ?? "/";
   const storeName = useSettingsStore((state) => state.settings.storeName);
   const whatsappNumber = useSettingsStore((s) => s.settings.whatsappNumber);
   const Title = compact ? "p" : "h1";
-  const whatsappUrl = storeWhatsAppUrl(whatsappNumber, pageHelloText());
+  const whatsappUrl = storeWhatsAppUrl(
+    whatsappNumber,
+    pageHelloText(`${SITE_URL}${pathname}`)
+  );
 
   return (
     <div
@@ -28,8 +34,8 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
         <div
           className={`order-1 md:order-2 relative w-full overflow-hidden bg-[#FDECEC] ${
             compact
-              ? "aspect-[2/1] sm:aspect-[12/5] md:aspect-auto md:min-h-[200px] md:h-full"
-              : "aspect-[3/2] md:aspect-auto md:min-h-[340px] md:h-full"
+              ? "aspect-[2/1] sm:aspect-[12/5] md:aspect-auto md:min-h-[160px] md:h-full"
+              : "aspect-[3/2] md:aspect-auto md:min-h-[240px] md:h-full"
           }`}
         >
           <SafeImage
@@ -39,14 +45,14 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
             width={1200}
             height={800}
             sizes="(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
-            className="h-full w-full object-cover object-center transition-transform duration-700 hover:scale-105"
+            className="h-full w-full md:absolute md:inset-0 object-cover object-[50%_30%] transition-transform duration-700 hover:scale-105"
             priority
           />
         </div>
 
         <div
           className={`order-2 md:order-1 flex flex-col justify-center ${
-            compact ? "p-4 md:p-6" : "p-6 md:p-8 lg:p-10"
+            compact ? "p-4 md:p-5" : "p-5 md:p-6 lg:p-8"
           }`}
         >
           <Title
