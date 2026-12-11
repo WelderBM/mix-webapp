@@ -70,6 +70,17 @@ describe("TrackOrderContent", () => {
     ).toBeTruthy();
   });
 
+  it("shows a fictitious WhatsApp example without filling or searching for it", () => {
+    render(<TrackOrderContent />);
+
+    const help = screen.getByRole("region", { name: "Onde encontro o código?" });
+    expect(help.textContent).toContain("Exemplo fictício da mensagem");
+    expect(help.textContent).toMatch(/Acompanhe seu pedido \(ID -\s+EXEMPLO123\):/);
+    expect(help.textContent).toContain("Use o seu código, não o do exemplo.");
+    expect((screen.getByRole("textbox", { name: "Código do pedido" }) as HTMLInputElement).value).toBe("");
+    expect(firestore.onSnapshot).not.toHaveBeenCalled();
+  });
+
   it("should auto-load order if ID is in URL", async () => {
     params.set("id", "order123");
 
