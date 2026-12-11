@@ -178,6 +178,67 @@ describe("CartSidebar — progressive disclosure do checkout (#72)", () => {
     expect(window.open).not.toHaveBeenCalled();
   });
 
+  it("envio sem contato devolve o foco ao início da seção e rola só o carrinho", async () => {
+    const { toast } = await import("sonner");
+    render(<CartSidebar />);
+
+    const contact = screen.getByRole("group", { name: "Dados de contato" });
+    const scrollContainer = contact.closest<HTMLElement>(".overflow-y-auto")!;
+    const scroll = vi.spyOn(scrollContainer, "scrollTo").mockImplementation(() => {});
+    const pageScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const matchMedia = vi.spyOn(window, "matchMedia");
+    const focus = vi.spyOn(contact, "focus");
+    try {
+      scrollContainer.scrollTop = 60;
+      vi.spyOn(contact, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 430, 320, 150));
+      vi.spyOn(scrollContainer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 120, 360, 320));
+
+      const submit = screen.getByRole("button", { name: "Finalizar Pedido" });
+      submit.focus();
+      fireEvent.click(submit);
+
+      await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Por favor, digite seu nome."));
+      expect(document.activeElement).toBe(contact);
+      expect(contact.tabIndex).toBe(-1);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      expect(matchMedia).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
+      expect(scroll).toHaveBeenCalledWith({ top: 354, behavior: "smooth" });
+      expect(pageScroll).not.toHaveBeenCalled();
+      expect(addDocMock).not.toHaveBeenCalled();
+    } finally {
+      pageScroll.mockRestore();
+      matchMedia.mockRestore();
+    }
+  });
+
+  it("telefone ausente mantém o nome e respeita movimento reduzido ao voltar ao contato", async () => {
+    const { toast } = await import("sonner");
+    render(<CartSidebar />);
+    const contact = screen.getByRole("group", { name: "Dados de contato" });
+    const scroll = vi.spyOn(contact.closest<HTMLElement>(".overflow-y-auto")!, "scrollTo").mockImplementation(() => {});
+    const originalMatchMedia = window.matchMedia.bind(window);
+    const reducedMotion = vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      query === "(prefers-reduced-motion: reduce)"
+        ? Object.defineProperty(originalMatchMedia(query), "matches", { value: true })
+        : originalMatchMedia(query)
+    );
+    try {
+      const name = screen.getByRole("textbox", { name: /Seu Nome/ }) as HTMLInputElement;
+      fireEvent.change(name, { target: { value: "Maria Silva" } });
+      fireEvent.click(screen.getByRole("button", { name: "Finalizar Pedido" }));
+
+      await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+        "Digite seu WhatsApp com DDD, ex.: (95) 98424-4194."
+      ));
+      expect(document.activeElement).toBe(contact);
+      expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ behavior: "instant" }));
+      expect(name.value).toBe("Maria Silva");
+      expect(addDocMock).not.toHaveBeenCalled();
+    } finally {
+      reducedMotion.mockRestore();
+    }
+  });
+
   it("bloqueia o envio se o telefone não for preenchido, mesmo em Retirar", async () => {
     const sonner = await import("sonner");
     render(<CartSidebar />);

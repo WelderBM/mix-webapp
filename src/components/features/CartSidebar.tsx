@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useCartStore } from "@/store/cartStore";
 import { cartProductIds, fetchLiveCartProducts } from "@/lib/cartLiveProducts";
 import {
@@ -156,6 +156,24 @@ export function CartSidebar() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [observation, setObservation] = useState("");
+  const cartScrollRef = useRef<HTMLDivElement>(null);
+  const contactRef = useRef<HTMLDivElement>(null);
+
+  function returnToContact() {
+    const cartScroll = cartScrollRef.current;
+    const contact = contactRef.current;
+    if (!cartScroll || !contact) return;
+
+    // Foca o grupo, sem abrir o teclado no celular nem rolar a página atrás.
+    contact.focus({ preventScroll: true });
+    const top =
+      cartScroll.scrollTop +
+      contact.getBoundingClientRect().top -
+      cartScroll.getBoundingClientRect().top -
+      16;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    cartScroll.scrollTo({ top, behavior: reduceMotion ? "instant" : "smooth" });
+  }
 
   // Regras da loja (#346): na Retirada vale qualquer forma de pagamento.
   // Na Entrega o motoboy é terceirizado e só aceita Pix ou dinheiro:
@@ -253,6 +271,7 @@ export function CartSidebar() {
 
     if (!customerName.trim()) {
       toast.warning("Por favor, digite seu nome.");
+      returnToContact();
       return;
     }
 
@@ -260,6 +279,7 @@ export function CartSidebar() {
     // manda o pedido pelo WhatsApp): precisa do DDD (revisão do #389).
     if (!waPhone(customerPhone)) {
       toast.warning("Digite seu WhatsApp com DDD, ex.: (95) 98424-4194.");
+      returnToContact();
       return;
     }
 
@@ -380,7 +400,7 @@ export function CartSidebar() {
             </div>
           ) : (
             <>
-              <div className="flex-1 overflow-y-auto overscroll-contain bg-slate-50">
+              <div ref={cartScrollRef} className="flex-1 overflow-y-auto overscroll-contain bg-slate-50">
                 <div className="p-6 space-y-4 pb-28">
                   {items.map((item) => {
                     const imageUrl = getProductImage(
@@ -558,30 +578,38 @@ export function CartSidebar() {
                 <div className="h-px bg-slate-200 mx-6 mb-6" />
 
                 <div className="px-6 pb-28 space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="checkout-name">Seu Nome *</Label>
-                    <Input
-                      id="checkout-name"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Digite seu nome"
-                      className="bg-white"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="checkout-phone">
-                      Seu Telefone / WhatsApp *
-                    </Label>
-                    <Input
-                      id="checkout-phone"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(maskPhone(e.target.value))}
-                      placeholder="(99) 99999-9999"
-                      className="bg-white"
-                      maxLength={15}
-                      type="tel"
-                      inputMode="numeric"
-                    />
+                  <div
+                    ref={contactRef}
+                    role="group"
+                    aria-label="Dados de contato"
+                    tabIndex={-1}
+                    className="space-y-4 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-700"
+                  >
+                    <div className="space-y-2">
+                      <Label htmlFor="checkout-name">Seu Nome *</Label>
+                      <Input
+                        id="checkout-name"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="Digite seu nome"
+                        className="bg-white"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="checkout-phone">
+                        Seu Telefone / WhatsApp *
+                      </Label>
+                      <Input
+                        id="checkout-phone"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(maskPhone(e.target.value))}
+                        placeholder="(99) 99999-9999"
+                        className="bg-white"
+                        maxLength={15}
+                        type="tel"
+                        inputMode="numeric"
+                      />
+                    </div>
                   </div>
 
                   {/* Decisão-mãe: Retirar x Entrega decide se endereço e
