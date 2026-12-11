@@ -89,7 +89,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {product.originalPrice != null &&
             finalPrice != null &&
             product.originalPrice > finalPrice && (
-              <div className="absolute left-2 top-2 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white shadow-md z-10">
+              <div className="absolute left-2 top-2 rounded-full bg-[#E3141E] px-3 py-1 text-xs font-bold text-white shadow-md z-10">
                 Oferta
               </div>
             )}
@@ -111,7 +111,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {product.originalPrice != null &&
             finalPrice != null &&
             product.originalPrice > finalPrice && (
-              <div className="absolute left-2 top-2 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white shadow-md z-10">
+              <div className="absolute left-2 top-2 rounded-full bg-[#E3141E] px-3 py-1 text-xs font-bold text-white shadow-md z-10">
                 Oferta
               </div>
             )}
@@ -131,7 +131,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
         ) : (
           <Link href={productHref} className="block min-h-11 cursor-pointer">
-            <h3 className="line-clamp-3 sm:line-clamp-2 text-sm sm:text-base font-semibold text-slate-800 group-hover:text-primary transition-colors">
+            <h3 className="line-clamp-3 sm:line-clamp-2 text-sm sm:text-base font-semibold text-slate-800 group-hover:text-[#B30F1F] transition-colors">
               {product.name}
             </h3>
             <p className="line-clamp-3 text-sm text-slate-600 mt-1">
@@ -153,7 +153,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 )}
               {finalPrice != null ? (
                 <div className="flex items-baseline gap-1">
-                  <span className="text-lg font-extrabold text-primary whitespace-nowrap">
+                  <span className="text-lg font-extrabold text-[#6B0F1A] whitespace-nowrap">
                     {formatCurrency(finalPrice)}
                   </span>
                   <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tighter shrink-0">
@@ -175,7 +175,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               size="sm"
               className={cn(
                 "w-full min-h-11 rounded-xl font-bold shadow-sm transition-all duration-300",
-                "bg-purple-600 hover:bg-purple-700 text-white"
+                "bg-[#E3141E] hover:bg-[#B30F1F] text-white"
               )}
             >
               Montar Kit
@@ -198,7 +198,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 </Link>
               ) : (
                 <Button
-                  className="w-full bg-green-700 hover:bg-green-800 text-white gap-2 font-bold shadow-green-200 shadow-md h-11 transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+                  className="w-full bg-[#E3141E] hover:bg-[#B30F1F] text-white gap-2 font-bold shadow-[#FDECEC] shadow-md h-11 transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
                   onClick={handleAction}
                   disabled={priceUnavailable}
                 >

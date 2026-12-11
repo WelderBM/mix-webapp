@@ -502,7 +502,7 @@ function FitasContent() {
                                   ? "opacity-50 grayscale cursor-not-allowed border-slate-200 bg-white"
                                   : `cursor-pointer hover:shadow-md ${
                                       selectedRibbonId === ribbon.id
-                                        ? "border-primary ring-2 ring-primary ring-opacity-20 bg-purple-50"
+                                        ? "border-primary ring-2 ring-primary ring-opacity-20 bg-[#FDECEC]"
                                         : "border-slate-200 bg-white hover:border-(--primary)/50"
                                     }`
                               }`}
@@ -678,7 +678,7 @@ function FitasContent() {
                           <span className="text-slate-500 font-medium">
                             Total
                           </span>
-                          <span className="text-3xl font-bold text-primary">
+                          <span className="text-3xl font-bold text-[#6B0F1A]">
                             {meterTotalPrice != null
                               ? `R$ ${meterTotalPrice.toFixed(2)}`
                               : "—"}
@@ -708,7 +708,7 @@ function FitasContent() {
                     <span className="text-xs text-slate-500 font-medium">
                       Total ({shownMeters}m)
                     </span>
-                    <span className="text-xl font-bold text-primary">
+                    <span className="text-xl font-bold text-[#6B0F1A]">
                       {meterTotalPrice != null
                         ? `R$ ${meterTotalPrice.toFixed(2)}`
                         : "—"}

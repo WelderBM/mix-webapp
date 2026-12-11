@@ -132,8 +132,8 @@ function CategoriaContent() {
                     // no mobile).
                     "min-h-11 min-w-11 flex items-center justify-center text-xs font-bold rounded-full px-3 py-1.5 border transition-colors",
                     !activeSubcategory
-                      ? "bg-purple-600 border-purple-600 text-white"
-                      : "bg-white border-slate-200 text-slate-600 hover:border-purple-300"
+                      ? "bg-[#E3141E] border-[#E3141E] text-white"
+                      : "bg-white border-slate-200 text-slate-600 hover:border-[#E3141E]/50"
                   )}
                 >
                   Todas
@@ -145,8 +145,8 @@ function CategoriaContent() {
                     className={cn(
                       "min-h-11 min-w-11 flex items-center justify-center text-xs font-bold rounded-full px-3 py-1.5 border transition-colors",
                       activeSubcategory?.id === sub.id
-                        ? "bg-purple-600 border-purple-600 text-white"
-                        : "bg-white border-slate-200 text-slate-600 hover:border-purple-300"
+                        ? "bg-[#E3141E] border-[#E3141E] text-white"
+                        : "bg-white border-slate-200 text-slate-600 hover:border-[#E3141E]/50"
                     )}
                   >
                     {sub.name}
