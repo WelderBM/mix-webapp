@@ -38,6 +38,8 @@ export default withSentryConfig(nextConfig, {
   project: process.env.SENTRY_PROJECT,
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: true,
+  // O CI valida o build sem enviar telemetria do plugin; o SDK em runtime não muda.
+  telemetry: process.env.GITHUB_ACTIONS !== "true",
   widenClientFileUpload: true,
   sourcemaps: {
     disable: !process.env.SENTRY_AUTH_TOKEN,
