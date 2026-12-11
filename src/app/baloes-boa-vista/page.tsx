@@ -1,4 +1,10 @@
+import { SITE_URL } from "@/lib/siteUrl";
 import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
+import {
+  DEFAULT_STORE_WHATSAPP,
+  pageHelloText,
+  storeWhatsAppUrl,
+} from "@/lib/whatsapp";
 import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -24,6 +30,11 @@ export const metadata: Metadata = {
 };
 
 export default function BaloesBoaVistaPage() {
+  const whatsappUrl = storeWhatsAppUrl(
+    DEFAULT_STORE_WHATSAPP,
+    pageHelloText(`${SITE_URL}/baloes-boa-vista`)
+  );
+
   return (
     <main className="bg-slate-50 min-h-screen">
       {/* HERO SECTION */}
@@ -60,7 +71,7 @@ export default function BaloesBoaVistaPage() {
                 Fazer Orçamento Online
               </Button>
             </Link>
-            <Link href="https://wa.me/5595984244194" target="_blank">
+            <Link href={whatsappUrl} target="_blank" rel="noopener noreferrer">
               <Button
                 variant="outline"
                 className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"

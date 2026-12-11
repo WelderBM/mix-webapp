@@ -1,5 +1,8 @@
 "use client";
+import { usePathname } from "next/navigation";
+import { SITE_URL } from "@/lib/siteUrl";
 import { STORE_ADDRESS, STORE_CITY_LINE } from "@/lib/storeAddress";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
 import {
   MapPin,
   Phone,
@@ -17,7 +20,15 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { STORE_HOURS_DISPLAY } from "@/lib/storeHours";
 
 export function Footer() {
+  const pathname = usePathname() ?? "/";
   const storeName = useSettingsStore((state) => state.settings.storeName);
+  const whatsappNumber = useSettingsStore(
+    (state) => state.settings.whatsappNumber
+  );
+  const whatsappUrl = storeWhatsAppUrl(
+    whatsappNumber,
+    pageHelloText(`${SITE_URL}${pathname}`)
+  );
   const publicMapUrl =
     "https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=15&ie=UTF8&iwloc=&output=embed";
   const mapsDirectionsUrl =
@@ -120,7 +131,7 @@ export function Footer() {
             </p>
           </a>
           <a
-            href="https://wa.me/5595984244194"
+            href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex min-h-11 items-center gap-3 group cursor-pointer text-[#6B0F1A] hover:text-green-800 transition-colors"

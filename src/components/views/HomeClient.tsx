@@ -73,7 +73,7 @@ export default function HomeClient({
   };
 
   return (
-    <main className="min-h-screen bg-slate-50 pb-20" style={themeStyles}>
+    <main className="min-h-screen bg-slate-50 pb-8" style={themeStyles}>
       <StoreHeader />
       <div className="mx-auto max-w-6xl">
         <RibbonUsageCarousel page="home" />
@@ -89,7 +89,7 @@ export default function HomeClient({
       )}
 
       {/* GRID DE SEÇÕES */}
-      <div id="vitrines" ref={shelvesRef} className="max-w-6xl mx-auto px-4 mt-8 mb-12 scroll-mt-6">
+      <div id="vitrines" ref={shelvesRef} className="max-w-6xl mx-auto px-4 mt-8 mb-6 scroll-mt-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {activeSections.map((section: StoreSection) => (
               <div

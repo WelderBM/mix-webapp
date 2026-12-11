@@ -139,12 +139,12 @@ const Navbar = () => {
   ];
 
   return (
-    <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md shadow-sm border-b border-slate-100/50">
+    <nav className="sticky top-0 z-50 bg-white shadow-sm border-b border-slate-200">
       {/* Badge de área de atendimento (issue #159): faixa fina, própria,
           visível em toda página (mobile e desktop) sem competir com os CTAs
           principais da linha de baixo (Loja, carrinho, Kit Builder). Só
           informativo — não é link, não precisa de alvo de toque. */}
-      <div className="bg-[#FDECEC]/80 border-b border-[#FDECEC]">
+      <div className="bg-[#FDECEC] border-b border-[#FDECEC]">
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-1 px-4 py-1 text-[11px] font-medium text-[#6B0F1A] whitespace-nowrap">
           <MapPin size={12} className="shrink-0" aria-hidden="true" />
           <span>Entregamos em Boa Vista - RR</span>
@@ -343,7 +343,7 @@ const Navbar = () => {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center space-x-2">
+        <div className="flex shrink-0 items-center space-x-2">
           <TrackingIcon />
           <CartIcon />
           <Button

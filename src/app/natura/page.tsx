@@ -1,4 +1,10 @@
+import { SITE_URL } from "@/lib/siteUrl";
 import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
+import {
+  DEFAULT_STORE_WHATSAPP,
+  pageHelloText,
+  storeWhatsAppUrl,
+} from "@/lib/whatsapp";
 import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -120,6 +126,10 @@ export default async function NaturaPage() {
   const { settings, shelves } = await getNaturaData();
 
   const activeSections = settings.sections?.filter((s) => s.isActive) || [];
+  const whatsappUrl = storeWhatsAppUrl(
+    DEFAULT_STORE_WHATSAPP,
+    pageHelloText(`${SITE_URL}/natura`)
+  );
 
   return (
     <main className="bg-slate-50 min-h-screen">
@@ -136,22 +146,22 @@ export default async function NaturaPage() {
         <div className="absolute inset-0 bg-[#FDECEC]/80" />
 
         <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
-          <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
             🌿 Produtos Originais Natura
           </span>
-          <h1 className="text-4xl md:text-6xl font-black text-[#6B0F1A] mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
+          <h1 className="text-4xl md:text-6xl font-black text-[#6B0F1A] mb-6 leading-tight motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
             Natura em Boa Vista <br />
             <span className="text-[#E3141E]">
               Beleza e Bem-Estar
             </span>
           </h1>
-          <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
+          <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
             Encontre perfumes, cosméticos, maquiagem e kits exclusivos Natura no
             bairro {STORE_ADDRESS.neighborhood}. Consultoria especializada e entrega
             rápida!
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-6 duration-700 delay-300">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
             <Button asChild className="h-14 px-8 text-lg font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-xl transition-all hover:scale-105">
               <a href="#produtos">Ver Produtos Natura</a>
             </Button>
@@ -160,7 +170,7 @@ export default async function NaturaPage() {
               variant="outline"
               className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
             >
-              <Link href="https://wa.me/5595984244194" target="_blank" rel="noopener noreferrer">
+              <Link href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                 <Phone className="mr-2 h-5 w-5" /> Falar no WhatsApp
               </Link>
             </Button>
