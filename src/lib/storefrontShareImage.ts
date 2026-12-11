@@ -1,6 +1,6 @@
-// A capa oficial é servida pelo arquivo de metadados do App Router.
+// A capa oficial é servida pela rota gerada do App Router (opengraph-image.tsx).
 export const storefrontShareImage = {
-  url: "/opengraph-image.png",
+  url: "/opengraph-image",
   width: 1200,
   height: 630,
   type: "image/png",
