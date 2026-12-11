@@ -22,6 +22,7 @@ import {
 import { useCartStore } from "@/store/cartStore";
 import { toast } from "sonner";
 import { hexToRgb, getContrastColor } from "@/lib/utils";
+import { resolveStorefrontColors } from "@/lib/storefront-theme";
 import { LacoBuilder } from "@/components/features/LacoBuilder";
 import { getProductImage } from "@/lib/image-utils";
 import { SafeImage } from "@/components/ui/SafeImage";
@@ -119,7 +120,7 @@ function FitasContent() {
   }, [highlightedRibbonId, activeTab, allProducts]);
 
   const themeStyles = useMemo(() => {
-    const primary = settings.theme?.primaryColor || "#E3141E";
+    const { primary } = resolveStorefrontColors(settings.theme);
     return {
       "--primary": primary,
       "--primary-rgb": hexToRgb(primary),
