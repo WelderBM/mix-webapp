@@ -392,7 +392,7 @@ export function KitBuilderModal() {
                         label: "Caixa Surpresa",
                         desc: "Elegante e misterioso com seda.",
                         icon: <Box />,
-                        color: "purple",
+                        color: "mix",
                       },
                       {
                         id: "CESTA_VITRINE",
@@ -413,7 +413,7 @@ export function KitBuilderModal() {
                         )}
                       >
                         <div
-                          className={`p-3 bg-${style.color}-100 rounded-full text-${style.color}-600`}
+                          className={cn("p-3 rounded-full", style.color === "mix" ? "bg-[#FDECEC] text-[#B30F1F]" : `bg-${style.color}-100 text-${style.color}-600`)}
                         >
                           {style.icon}
                         </div>
@@ -712,7 +712,7 @@ export function KitBuilderModal() {
             ) : (
               <Button
                 onClick={handleFinish}
-                className="bg-green-700 hover:bg-green-800 text-white font-bold gap-2"
+                className="bg-[#E3141E] hover:bg-[#B30F1F] text-white font-bold gap-2"
               >
                 <Check size={18} /> Finalizar e Comprar
               </Button>

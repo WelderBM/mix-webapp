@@ -191,7 +191,7 @@ export function LacoBuilder() {
                   onClick={() => setSelectedStyleId(style.id)}
                   className={`cursor-pointer rounded-xl border p-4 flex flex-col items-center gap-3 transition-all relative ${
                     selectedStyleId === style.id
-                      ? "border-primary bg-purple-50 ring-1 ring-primary shadow-md"
+                      ? "border-primary bg-[#FDECEC] ring-1 ring-primary shadow-md"
                       : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm"
                   }`}
                 >
@@ -215,7 +215,7 @@ export function LacoBuilder() {
                   </div>
                   {selectedStyleId === style.id && (
                     <div className="absolute top-2 right-2">
-                      <CheckCircle2 className="text-primary w-5 h-5 fill-purple-50" />
+                      <CheckCircle2 className="text-primary w-5 h-5 fill-[#FDECEC]" />
                     </div>
                   )}
                 </div>
