@@ -89,7 +89,7 @@ export default function HomeClient({
       )}
 
       {/* GRID DE SEÇÕES */}
-      <div ref={shelvesRef} className="max-w-6xl mx-auto px-4 mt-8 mb-12">
+      <div id="vitrines" ref={shelvesRef} className="max-w-6xl mx-auto px-4 mt-8 mb-12 scroll-mt-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {activeSections.map((section: StoreSection) => (
               <div
