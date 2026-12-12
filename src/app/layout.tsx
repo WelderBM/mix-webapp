@@ -62,7 +62,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Mix Novidades | Presentes e Festas",
     description: "Encomende fitas, balões e presentes online em Boa Vista.",
-    creator: "@mixnovidades",
+    creator: "@lojamixnovidades",
   },
   robots: {
     index: true,
