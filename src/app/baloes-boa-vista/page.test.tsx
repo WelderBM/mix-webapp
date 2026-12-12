@@ -11,15 +11,16 @@ describe("BaloesBoaVistaPage", () => {
     ).toBeTruthy();
   });
 
-  it("renders the hero image via next/image with fill, priority and real sizes instead of a CSS background", () => {
+  it("não usa banco de imagem no hero nem bg-cover e mantém apenas foto real da loja", () => {
     const { container } = render(<BaloesBoaVistaPage />);
 
-    // A imagem de fundo não deve mais existir como CSS "background: url(...)".
+    // Sem imagem de fundo em CSS ("bg-cover") e sem banco de imagem no hero.
     expect(container.innerHTML).not.toContain("bg-cover");
+    expect(container.innerHTML).not.toContain("images.unsplash.com");
+    expect(container.querySelector("section")?.querySelector("img")).toBeNull();
 
-    const heroImg = container.querySelector("img");
-    expect(heroImg).not.toBeNull();
-    expect(heroImg?.getAttribute("sizes")).toBe("100vw");
-    expect(heroImg?.src).toContain("images.unsplash.com");
+    const storeImg = container.querySelector("img");
+    expect(storeImg).not.toBeNull();
+    expect(storeImg?.src).toContain("loja-fachada.webp");
   });
 });

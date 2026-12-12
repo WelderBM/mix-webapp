@@ -479,7 +479,7 @@ export default function ProductPageClient({
               )}
             </div>
 
-            <div className="text-3xl font-bold text-purple-600 mt-4">
+            <div className="text-3xl font-bold text-brand-secondary mt-4">
               {effectivePrice != null ? (
                 <>
                   R$ {effectivePrice.toFixed(2)}
@@ -530,7 +530,7 @@ export default function ProductPageClient({
                               className={cn(
                                 "px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all",
                                 isSelected
-                                  ? "border-purple-600 bg-purple-50 text-purple-700"
+                                  ? "border-brand bg-brand-soft text-brand-accent"
                                   : "border-slate-200 hover:border-slate-300 text-slate-600"
                               )}
                             >
@@ -567,7 +567,7 @@ export default function ProductPageClient({
                             className={cn(
                               "px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all",
                               isSelected
-                                ? "border-purple-600 bg-purple-50 text-purple-700"
+                                ? "border-brand bg-brand-soft text-brand-accent"
                                 : "border-slate-200 hover:border-slate-300 text-slate-600",
                               outOfStock &&
                                 "opacity-40 line-through decoration-slate-400"
