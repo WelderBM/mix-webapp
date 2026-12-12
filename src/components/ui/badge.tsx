@@ -35,9 +35,10 @@ const badgeTones = {
   success: "border-transparent bg-green-100 text-green-800",
   warning: "border-transparent bg-yellow-100 text-yellow-800",
   danger: "border-transparent bg-red-100 text-red-800",
-  brand: "border-transparent bg-purple-100 text-purple-800",
+  brand: "border-brand/20 bg-brand-soft text-brand-accent",
   accent: "border-transparent bg-orange-100 text-orange-800",
-  pink: "border-transparent bg-pink-100 text-pink-800",
+  // Chave legada mantida por compatibilidade com consumidores (ex.: RIBBON em status-badge.tsx).
+  pink: "border-brand-accent/25 bg-white text-brand-accent",
   teal: "border-transparent bg-teal-100 text-teal-800",
 } as const
 

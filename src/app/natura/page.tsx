@@ -6,7 +6,6 @@ import {
   storeWhatsAppUrl,
 } from "@/lib/whatsapp";
 import { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import {
   collection,
@@ -135,17 +134,7 @@ export default async function NaturaPage() {
   return (
     <main className="bg-slate-50 min-h-screen">
       {/* HERO SECTION */}
-      <section className="relative py-20 bg-[#FDECEC] overflow-hidden">
-        <Image
-          src="https://images.unsplash.com/photo-1596462502278-27bfdc403348?q=80&w=2000&auto=format&fit=crop"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-center opacity-15"
-        />
-        <div className="absolute inset-0 bg-[#FDECEC]/80" />
-
+      <section className="relative py-20 bg-brand-soft border-b border-brand/10 overflow-hidden">
         <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
           <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
             🌿 Produtos Natura — consulte a disponibilidade
@@ -262,26 +251,26 @@ export default async function NaturaPage() {
             <ProductLineCard
               icon={<Wind className="w-8 h-8" />}
               name="Kaiak"
-              desc="Perfumes masculinos e femininos com fragrâncias marcantes e duradouras"
-              color="blue"
+              desc="Perfumes masculinos e femininos em diferentes famílias olfativas"
+              tone="brand"
             />
             <ProductLineCard
               icon={<Leaf className="w-8 h-8" />}
               name="Ekos"
-              desc="Cosméticos naturais com ingredientes da biodiversidade brasileira"
-              color="green"
+              desc="Cosméticos para corpo e cabelo com ativos da biodiversidade brasileira"
+              tone="neutral"
             />
             <ProductLineCard
               icon={<Droplet className="w-8 h-8" />}
               name="Tododia"
               desc="Hidratantes e sabonetes líquidos para cuidado diário da pele"
-              color="purple"
+              tone="soft"
             />
             <ProductLineCard
               icon={<Flower2 className="w-8 h-8" />}
               name="Chronos"
-              desc="Linha anti-idade com tecnologia avançada para rejuvenescimento"
-              color="pink"
+              desc="Linha de cuidados faciais voltada para diferentes rotinas e fases da pele"
+              tone="wine"
             />
           </div>
         </div>
@@ -314,7 +303,7 @@ export default async function NaturaPage() {
             </div>
           ) : (
             <div className="text-center py-20 bg-white rounded-2xl shadow-sm">
-              <Leaf className="w-16 h-16 mx-auto mb-4 text-green-300" />
+              <Leaf className="w-16 h-16 mx-auto mb-4 text-brand/40" />
               <h3 className="text-2xl font-bold text-slate-700 mb-2">
                 Nenhum produto publicado nesta vitrine no momento
               </h3>
@@ -329,56 +318,55 @@ export default async function NaturaPage() {
       </section>
 
       {/* SEO TEXT BLOCK - NATURA INFO */}
-      <section className="py-16 bg-[#FDECEC]">
+      <section className="py-16 bg-brand-soft">
         <div className="container mx-auto px-4 max-w-4xl">
           <article className="prose prose-lg max-w-none">
             <h2 className="text-3xl font-black text-slate-800 mb-6 flex items-center gap-3">
-              <Leaf className="text-green-600" size={32} />
-              Natura em Boa Vista: Beleza Sustentável e Brasileira
+              <Leaf className="text-brand" size={32} />
+              Natura em Boa Vista: Perfumes, Cosméticos e Cuidados
             </h2>
 
             <p className="text-slate-700 leading-relaxed mb-4">
-              A <strong>Natura</strong> é uma das marcas de cosméticos mais
-              amadas do Brasil, conhecida por sua filosofia de{" "}
-              <strong>beleza sustentável</strong> e produtos de alta qualidade.
-              Na <strong>Mix Novidades em Boa Vista - RR</strong>, no bairro{" "}
+              A <strong>Natura</strong> é uma marca brasileira de perfumaria,
+              cosméticos e cuidados pessoais. Na{" "}
+              <strong>Mix Novidades em Boa Vista - RR</strong>, no bairro{" "}
               <strong>{STORE_ADDRESS.neighborhood}</strong>, a disponibilidade
-              de itens Natura varia conforme o estoque. Consulte pelo WhatsApp
-              o produto procurado, o preço atual e as condições de retirada
-              ou entrega antes de fechar o pedido.
+              de itens Natura varia conforme o estoque da loja. Consulte pelo
+              WhatsApp o produto procurado, o preço atual e as condições de
+              retirada ou entrega antes de fechar o pedido.
             </p>
 
             <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4">
-              Perfumes Natura: Fragrâncias Inesquecíveis
+              Perfumes Natura
             </h3>
             <p className="text-slate-700 leading-relaxed mb-4">
-              Os <strong>perfumes Natura</strong> são referência em qualidade e
-              durabilidade. Linhas como <strong>Kaiak</strong>,{" "}
+              A perfumaria da marca inclui linhas como <strong>Kaiak</strong>,{" "}
               <strong>Luna</strong>, <strong>Homem</strong> e{" "}
-              <strong>Essencial</strong> oferecem opções para todos os gostos,
-              desde fragrâncias amadeiradas até florais delicados. Cada perfume
-              Natura conta uma história e marca presença.
+              <strong>Essencial</strong>, com opções entre fragrâncias
+              amadeiradas, frescas e florais. Os modelos disponíveis na Mix
+              Novidades variam conforme o estoque.
             </p>
 
             <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4">
               Cosméticos e Cuidados com a Pele
             </h3>
             <p className="text-slate-700 leading-relaxed mb-4">
-              A linha <strong>Ekos</strong> traz o melhor da{" "}
-              <strong>biodiversidade brasileira</strong> em produtos para cabelo
-              e corpo. <strong>Tododia</strong> oferece hidratação intensa com
-              fragrâncias incríveis. Já <strong>Chronos</strong> é a escolha
-              perfeita para quem busca tratamento anti-idade com tecnologia de
-              ponta.
+              A linha <strong>Ekos</strong> reúne produtos para cabelo e corpo
+              com ativos da <strong>biodiversidade brasileira</strong>.{" "}
+              <strong>Tododia</strong> conta com hidratantes, sabonetes e itens
+              de cuidado diário em diversas fragrâncias. Já{" "}
+              <strong>Chronos</strong> é voltada para rotinas de cuidados
+              faciais.
             </p>
 
             <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4">
-              Maquiagem Natura: Beleza com Propósito
+              Maquiagem Natura
             </h3>
             <p className="text-slate-700 leading-relaxed">
-              A linha <strong>Una</strong> de maquiagem Natura oferece produtos
-              veganos e de alta performance. Batons, bases, sombras e muito mais
-              para realçar sua beleza natural com qualidade profissional.
+              A linha <strong>Una</strong> reúne itens de maquiagem como batons,
+              bases e sombras, com opções veganas no portfólio da marca. Para
+              saber quais tonalidades e produtos estão disponíveis na loja,
+              consulte nossa equipe pelo WhatsApp.
             </p>
           </article>
         </div>
@@ -476,24 +464,25 @@ function ProductLineCard({
   icon,
   name,
   desc,
-  color,
+  tone,
 }: {
   icon: React.ReactNode;
   name: string;
   desc: string;
-  color: "blue" | "green" | "purple" | "pink";
+  tone: "brand" | "soft" | "wine" | "neutral";
 }) {
-  const colorClasses = {
-    blue: "bg-blue-50 text-blue-600 border-blue-200 hover:border-blue-400",
-    green: "bg-green-50 text-green-600 border-green-200 hover:border-green-400",
-    purple:
-      "bg-purple-50 text-purple-600 border-purple-200 hover:border-purple-400",
-    pink: "bg-pink-50 text-pink-600 border-pink-200 hover:border-pink-400",
+  const toneClasses = {
+    brand:
+      "bg-brand-soft text-brand-secondary border-brand/25 hover:border-brand/50",
+    neutral:
+      "bg-stone-50 text-brand-accent border-stone-200 hover:border-brand-accent/40",
+    soft: "bg-white text-brand-secondary border-brand/20 hover:border-brand/45",
+    wine: "bg-slate-50 text-brand-accent border-brand-accent/20 hover:border-brand-accent/45",
   };
 
   return (
     <div
-      className={`p-6 rounded-2xl border-2 transition-all hover:shadow-lg hover:scale-105 ${colorClasses[color]}`}
+      className={`p-6 rounded-2xl border-2 transition-all hover:shadow-lg hover:scale-105 ${toneClasses[tone]}`}
     >
       <div className="mb-4">{icon}</div>
       <h3 className="text-xl font-black mb-2">{name}</h3>
