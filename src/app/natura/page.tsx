@@ -322,7 +322,7 @@ export default async function NaturaPage() {
         <div className="container mx-auto px-4 max-w-4xl">
           <article className="prose prose-lg max-w-none">
             <h2 className="text-3xl font-black text-slate-800 mb-6 flex items-center gap-3">
-              <Leaf className="text-brand" size={32} />
+              <Leaf className="shrink-0 text-brand" size={32} />
               Natura em Boa Vista: Perfumes, Cosméticos e Cuidados
             </h2>
 
