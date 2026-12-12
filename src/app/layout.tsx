@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     template: "%s | Mix Novidades",
   },
   description:
-    "Sua loja completa de fitas, balões personalizados, kits de presentes e produtos Natura em Boa Vista - RR. Encomende online e receba em casa!",
+    "Mix Novidades em Boa Vista - RR: fitas, balões, presentes e utilidades. Monte seu pedido pelo site e confirme disponibilidade, preço e condições de retirada ou entrega pelo WhatsApp.",
   keywords: [
     "Mix Novidades",
     "Fitas",

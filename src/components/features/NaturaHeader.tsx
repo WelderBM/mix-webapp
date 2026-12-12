@@ -19,7 +19,7 @@ export function NaturaHeader() {
   return (
     <header className="sticky top-0 z-50 bg-white shadow-sm border-b border-green-100">
       <div className="bg-green-700 text-white text-xs py-1 text-center font-medium">
-        🌿 Produtos Originais Natura | Entrega Rápida em Boa Vista
+        🌿 Produtos Natura — disponibilidade confirmada pelo WhatsApp
       </div>
 
       <div className="container mx-auto px-4 h-20 flex items-center justify-between">
@@ -33,7 +33,7 @@ export function NaturaHeader() {
               Mix Novidades
             </span>
             <span className="text-xs font-bold text-green-600 uppercase tracking-widest">
-              Consultoria Natura
+              Produtos Natura
             </span>
           </div>
         </Link>

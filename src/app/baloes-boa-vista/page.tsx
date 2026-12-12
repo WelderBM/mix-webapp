@@ -93,8 +93,8 @@ export default function BaloesBoaVistaPage() {
               </h2>
               <div className="space-y-4">
                 <FeatureItem
-                  title="Catálogo Completo São Roque"
-                  desc="Trabalhamos com a linha completa: Lisos, Cintilantes, Metálicos e Candy Colors. Todas as cores e tamanhos."
+                  title="Opções de balões conforme estoque"
+                  desc="Trabalhamos com opções como lisos, cintilantes, metálicos e candy colors, conforme as cores e tamanhos em estoque no momento."
                 />
                 <FeatureItem
                   title="Orçamento Digital Inteligente"
@@ -102,11 +102,11 @@ export default function BaloesBoaVistaPage() {
                 />
                 <FeatureItem
                   title="Localização Acessível"
-                  desc={`Estamos no bairro ${STORE_ADDRESS.neighborhood}, fácil de chegar e estacionar.`}
+                  desc={`Nossa loja física fica no bairro ${STORE_ADDRESS.neighborhood}, em Boa Vista.`}
                 />
                 <FeatureItem
-                  title="Preços Competitivos"
-                  desc="Os melhores preços de Boa Vista para decoradores e festas particulares."
+                  title="Preço confirmado no orçamento"
+                  desc="Monte seu orçamento pelo site e confirme disponibilidade e preço final no atendimento pelo WhatsApp."
                 />
               </div>
             </div>
@@ -149,7 +149,7 @@ export default function BaloesBoaVistaPage() {
             />
             <FaqItem
               q="Quais marcas de balão vocês trabalham?"
-              a="Somos especialistas na marca São Roque e Pic Pic, garantindo durabilidade e cores vivas para sua decoração profissional ou festa em casa."
+              a="Trabalhamos com balões de marcas como São Roque e Pic Pic, conforme o estoque. Consulte pelo WhatsApp as cores e tamanhos disponíveis para a sua festa."
             />
             <FaqItem
               q="Posso fazer o pedido pelo site e retirar na loja?"
