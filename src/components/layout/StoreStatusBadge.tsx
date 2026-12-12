@@ -38,7 +38,7 @@ export function StoreStatusBadge() {
       const today = schedule[day];
       let isOpen = false;
       let text = "";
-      let colorClass = "bg-slate-800 text-slate-300 border-slate-700"; // Padrão (Fechado)
+      let colorClass = "bg-slate-100 text-slate-700 border-slate-300"; // Padrão (Fechado)
 
       // 1. Verifica se está ABERTO agora
       if (currentTime >= today.open && currentTime < today.close) {
@@ -54,10 +54,10 @@ export function StoreStatusBadge() {
         // Lógica "Fecha em Breve" (Faltando menos de 1 hora)
         if (today.close - currentTime <= 1) {
           text = `Fecha em breve às ${closeStr}`;
-          colorClass = "bg-yellow-500/10 text-yellow-500 border-yellow-500/20";
+          colorClass = "bg-amber-50 text-amber-800 border-amber-200";
         } else {
           text = `Aberto até às ${closeStr}`;
-          colorClass = "bg-green-500/10 text-green-500 border-green-500/20";
+          colorClass = "bg-green-50 text-green-800 border-green-200";
         }
       } else {
         // 2. Se estiver FECHADO, calcula a próxima abertura
@@ -122,7 +122,7 @@ export function StoreStatusBadge() {
 
   if (!status)
     return (
-      <div className="h-8 w-32 bg-slate-800/50 rounded-full animate-pulse" />
+      <div className="h-8 w-32 bg-slate-200 rounded-full animate-pulse" />
     );
 
   return (
@@ -137,7 +137,7 @@ export function StoreStatusBadge() {
 
       {/* Tooltip com horários completos ao passar o mouse */}
       <div className="absolute top-full left-0 mt-2 w-48 bg-slate-900 p-3 rounded-xl shadow-xl border border-slate-800 opacity-0 group-hover:opacity-100 invisible group-hover:visible transition-all z-50 text-slate-300 font-normal pointer-events-none">
-        <p className="text-[10px] uppercase font-bold text-slate-500 mb-2">
+        <p className="text-[10px] uppercase font-bold text-slate-400 mb-2">
           Horário de Funcionamento
         </p>
         <div className="space-y-1">

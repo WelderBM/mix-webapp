@@ -25,7 +25,7 @@ export default function OrganizationJsonLd() {
     currenciesAccepted: "BRL",
     paymentAccepted: "Pix, Dinheiro, Cartão de crédito, Cartão de débito",
     areaServed: { "@type": "City", name: "Boa Vista" },
-    sameAs: ["https://instagram.com/mixnovidades_rr"],
+    sameAs: ["https://instagram.com/lojamixnovidades"],
   };
 
   return (

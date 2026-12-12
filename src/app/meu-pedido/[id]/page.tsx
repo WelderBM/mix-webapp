@@ -12,6 +12,8 @@ import Link from "next/link";
 import { BackButton } from "@/components/ui/BackButton";
 import { cn } from "@/lib/utils";
 import { getCartItemTotalOrNull } from "@/lib/cart-pricing";
+import { SITE_URL } from "@/lib/siteUrl";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
 
 export default function OrderTrackingPage() {
   const { id } = useParams();
@@ -170,7 +172,14 @@ export default function OrderTrackingPage() {
 
         {/* AJUDA */}
         <div className="text-center">
-          <Link href="https://wa.me/5595991111111" target="_blank">
+          <Link
+            href={storeWhatsAppUrl(
+              null,
+              pageHelloText(`${SITE_URL}/meu-pedido/${order.id}`),
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               variant="outline"
               className="gap-2 text-slate-500 hover:text-green-600"
