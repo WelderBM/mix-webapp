@@ -419,7 +419,7 @@ ${paymentInstruction}`;
       case "ready":
         return "bg-green-100 text-green-700 border-green-200 hover:bg-green-200";
       case "out_for_delivery":
-        return "bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-200";
+        return "bg-brand-soft text-brand-accent border-brand-accent/50 hover:bg-brand/20";
       case "delivered":
         return "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200";
       case "cancelled":

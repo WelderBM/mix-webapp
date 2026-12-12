@@ -37,9 +37,9 @@ function level1Class(active: boolean) {
 const LEVEL2_TRIGGER_CLASS = cn(
   NAV_ITEM_BASE,
   "min-h-11 flex-auto justify-center rounded-none bg-transparent p-3 shadow-none md:flex-none",
-  "data-[state=active]:border-purple-600 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-purple-700 data-[state=active]:shadow-none",
+  "data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-brand-secondary data-[state=active]:shadow-none",
   "data-[state=inactive]:border-transparent data-[state=inactive]:text-slate-500",
-  "dark:data-[state=active]:bg-transparent dark:data-[state=active]:text-purple-300"
+  "dark:data-[state=active]:bg-transparent dark:data-[state=active]:text-brand-soft"
 );
 
 interface AdminNavProps {

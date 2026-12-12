@@ -322,7 +322,7 @@ export function CategoryManager({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  className="text-slate-400 hover:text-purple-600"
+                  className="text-slate-400 hover:text-brand-secondary"
                   disabled={busyId === category.id}
                   onClick={() => {
                     setRenamingCategoryId(category.id);
@@ -411,7 +411,7 @@ export function CategoryManager({
                           type="button"
                           size="icon-sm"
                           variant="ghost"
-                          className="text-slate-400 hover:text-purple-600"
+                          className="text-slate-400 hover:text-brand-secondary"
                           onClick={() => {
                             setRenamingSub({
                               categoryId: category.id,
@@ -469,7 +469,7 @@ export function CategoryManager({
                     setAddingSubFor(category.id);
                     setNewSubName("");
                   }}
-                  className="text-xs text-purple-600 font-bold flex items-center gap-1 pt-1"
+                  className="text-xs text-brand-secondary font-bold flex items-center gap-1 pt-1"
                 >
                   <Plus size={12} /> Nova subcategoria
                 </button>
@@ -516,7 +516,7 @@ export function CategoryManager({
         <button
           type="button"
           onClick={() => setAddingCategory(true)}
-          className="text-xs text-purple-600 font-bold flex items-center gap-1 p-2"
+          className="text-xs text-brand-secondary font-bold flex items-center gap-1 p-2"
         >
           <Plus size={14} /> Nova categoria
         </button>

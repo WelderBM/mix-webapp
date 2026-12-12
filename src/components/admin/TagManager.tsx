@@ -174,7 +174,7 @@ export function TagManager({ tags, products = [] }: TagManagerProps) {
                     type="button"
                     size="icon-sm"
                     variant="ghost"
-                    className="text-slate-400 hover:text-purple-600"
+                    className="text-slate-400 hover:text-brand-secondary"
                     disabled={busyId === tag.id}
                     onClick={() => {
                       setRenamingId(tag.id);
@@ -245,7 +245,7 @@ export function TagManager({ tags, products = [] }: TagManagerProps) {
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="text-xs text-purple-600 font-bold flex items-center gap-1 p-2"
+          className="text-xs text-brand-secondary font-bold flex items-center gap-1 p-2"
         >
           <Plus size={14} /> Nova tag
         </button>
