@@ -164,13 +164,29 @@ describe("buildProductFromIntake", () => {
       .not.toHaveProperty("balloonSizeLabel");
   });
 
-  it.each(["BALAO LISO BRANCO 50 UN", "BALAO LATEX ROXO 25 UNID", "BALAO 50 UND ROXO"])(
+  it.each([
+    "BALAO LISO BRANCO 50 UN",
+    "BALAO LATEX ROXO 25 UNID",
+    "BALAO 50 UND ROXO",
+    // Com marcador de látex e pacote na primeira posição: exercita o
+    // packageMarker de verdade (revisão cruzada do #603).
+    "BALAO 50 UND LISO ROXO",
+    "BALAO 25 UNID NEON ROSA",
+    "BALAO 50 PCS LISO ROXO",
+    "BALAO 50 LISO ROXO",
+    "BALAO 6,50 LISO ROXO",
+  ])(
     "não confunde quantidade com polegadas em %s",
     (name) => {
       const p = buildProductFromIntake(item({ family: "BALAO", name }), input());
       expect(p).not.toHaveProperty("balloonSizeLabel");
     },
   );
+
+  it("decimal com ponto não trunca: 6.5 vira 6,5 polegadas (#455)", () => {
+    const p = buildProductFromIntake(item({ family: "BALAO", name: "BALAO 6.5 LISO C/50 LILAS" }), input());
+    expect(p.balloonSizeLabel).toBe('6,5"');
+  });
 
   it("faixa colada no C vira faixa, não só o último número (#455)", () => {
     const p = buildProductFromIntake(item({ family: "BALAO", name: "BALAO METAL C70-75 CM N.0 PRATA" }), input());

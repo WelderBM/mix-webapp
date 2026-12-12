@@ -83,5 +83,6 @@ describe("balloonSizePlan (#455)", () => {
     expect(needsBalloonSize(balao("a", "x", "1", { balloonSizeLabel: '9"' }))).toBe(false);
     expect(needsBalloonSize(balao("a", "x", "1", { variants: [] }))).toBe(true);
     expect(needsBalloonSize(balao("a", "x"))).toBe(false);
+    expect(needsBalloonSize(balao("a", "x", "1", { type: "RIBBON" }))).toBe(false);
   });
 });

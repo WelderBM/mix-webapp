@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, doc, documentId, getDocs, query, where, writeBatch } from "firebase/firestore";
 import { ArrowRight, Loader2, Ruler } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +32,10 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
+  // Códigos já buscados nesta abertura: produto que chega depois (snapshot
+  // atrasado) é buscado sem reler os anteriores (revisão cruzada do #603).
+  const attempted = useRef<Set<string>>(new Set());
+
   const candidates = useMemo(() => products.filter(needsBalloonSize), [products]);
   const plan = useMemo(() => (intake ? balloonSizePlan(candidates, intake) : []), [candidates, intake]);
 
@@ -39,16 +43,24 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
   // Fechar descarta a leitura: reabrir lê de novo, já sem o que foi gravado.
   useEffect(() => {
     if (!open) {
+      attempted.current = new Set();
       if (intake != null || intakeError) {
         setIntake(null);
         setIntakeError(false);
       }
       return;
     }
-    if (intake != null) return;
+    if (intakeError) return;
+    const codes = [...new Set(candidates.map((p) => p.sourceCode as string))].filter(
+      (c) => !attempted.current.has(c)
+    );
+    if (codes.length === 0) {
+      if (intake == null) setIntake({});
+      return;
+    }
+    codes.forEach((c) => attempted.current.add(c));
     let alive = true;
     (async () => {
-      const codes = [...new Set(candidates.map((p) => p.sourceCode as string))];
       const out: Record<string, IntakeBalloonSource> = {};
       try {
         for (let i = 0; i < codes.length; i += IN_LIMIT) {
@@ -62,22 +74,28 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
         }
       } catch (err) {
         console.error(err);
-        if (alive) setIntakeError(true);
+        if (alive) {
+          // Leitura parcial não vira plano nem contador (revisão do #603).
+          setIntake({});
+          setIntakeError(true);
+        }
+        return;
       }
-      if (alive) setIntake(out);
+      if (alive) setIntake((prev) => ({ ...(prev ?? {}), ...out }));
     })();
     return () => {
       alive = false;
     };
   }, [open, intake, intakeError, candidates]);
 
-  // Padrão: tudo marcado.
+  // Padrão: tudo marcado, mas atualização ao vivo de `products` não remarca
+  // o que a pessoa desmarcou (revisão cruzada do #603).
   useEffect(() => {
     if (intake == null) return;
-    setChecked(Object.fromEntries(plan.map((r) => [r.id, true])));
+    setChecked((prev) => Object.fromEntries(plan.map((r) => [r.id, prev[r.id] ?? true])));
   }, [intake, plan]);
 
-  const chosen = plan.filter((r) => checked[r.id] === true);
+  const chosen = intakeError ? [] : plan.filter((r) => checked[r.id] === true);
 
   const apply = async () => {
     setSaving(true);
@@ -104,10 +122,10 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
   return (
     <>
       <Button variant="outline" className="h-11 w-full gap-2 md:w-auto" onClick={() => setOpen(true)}>
-        <Ruler size={16} /> Tamanho dos publicados
+        <Ruler size={16} aria-hidden="true" /> Tamanho dos publicados
       </Button>
       <Dialog open={open} onOpenChange={(v) => !saving && setOpen(v)}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
+        <DialogContent className="overflow-y-auto sm:max-h-[90dvh] overscroll-contain sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Tamanho dos balões já publicados</DialogTitle>
             <DialogDescription>
@@ -116,7 +134,7 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
             </DialogDescription>
           </DialogHeader>
           {intake == null ? (
-            <p className="flex items-center gap-2 text-sm text-slate-600">
+            <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
               <Loader2 size={16} className="animate-spin" /> Lendo os nomes no Noturno…
             </p>
           ) : intakeError ? (
@@ -130,16 +148,17 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
               reconhecida com segurança.
             </p>
           ) : (
-            <>
+            <div>
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="ghost"
                   className="h-11"
+                  disabled={saving}
                   onClick={() => setChecked(Object.fromEntries(plan.map((r) => [r.id, true])))}
                 >
                   Marcar todos
                 </Button>
-                <Button variant="ghost" className="h-11" onClick={() => setChecked({})}>
+                <Button variant="ghost" className="h-11" disabled={saving} onClick={() => setChecked({})}>
                   Desmarcar todos
                 </Button>
               </div>
@@ -151,6 +170,7 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
                         type="checkbox"
                         className="mt-1 size-5 shrink-0 accent-purple-700"
                         checked={checked[r.id] === true}
+                        disabled={saving}
                         onChange={(e) => setChecked((c) => ({ ...c, [r.id]: e.target.checked }))}
                       />
                       <span className="min-w-0">
@@ -167,7 +187,7 @@ export function BalloonSizeMigration({ products }: { products: Product[] }) {
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" className="h-11" disabled={saving} onClick={() => setOpen(false)}>

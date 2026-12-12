@@ -22,6 +22,8 @@ export interface BalloonSizeRow {
 // ainda sem tamanho. Grupo (com variações) fica fora: cada cor pode ter uma
 // medida e o grupo não herda a do primeiro item.
 export function needsBalloonSize(p: Product): boolean {
+  // Balão publicado é STANDARD_ITEM; fita e kit nem são buscados no Noturno.
+  if (p.type !== "STANDARD_ITEM") return false;
   if (p.sourceCode == null || p.sourceCode === "") return false;
   if (p.balloonSizeLabel != null) return false;
   if (p.variants != null && p.variants.length > 0) return false;
