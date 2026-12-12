@@ -6,7 +6,6 @@ import {
   storeWhatsAppUrl,
 } from "@/lib/whatsapp";
 import { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MapPin, Phone, CheckCircle, Star, ArrowRight } from "lucide-react";
@@ -15,7 +14,7 @@ import { SafeImage } from "@/components/ui/SafeImage";
 export const metadata: Metadata = {
   title: "Balões em Boa Vista RR | Decoração de Festas",
   description:
-    "Procurando balões em Boa Vista - Roraima? A Mix Novidades tem a maior variedade de cores e modelos da São Roque, Metalizados e muito mais. Faça seu orçamento online!",
+    "Procurando balões em Boa Vista - Roraima? Na Mix Novidades você consulta opções de cores e modelos como São Roque e metalizados conforme o estoque, com disponibilidade e preço confirmados no WhatsApp.",
   keywords: [
     "balões boa vista rr",
     "artigos de festa boa vista",
@@ -38,31 +37,22 @@ export default function BaloesBoaVistaPage() {
   return (
     <main className="bg-slate-50 min-h-screen">
       {/* HERO SECTION */}
-      <section className="relative py-20 bg-[#FDECEC] overflow-hidden">
-        <Image
-          src="https://images.unsplash.com/photo-1530103862676-de3c9da59af7?q=80&w=2000&auto=format&fit=crop"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-center opacity-20"
-        />
-        <div className="absolute inset-0 bg-[#FDECEC]/80" />
-
+      <section className="relative py-20 bg-brand-soft border-b border-brand/10 overflow-hidden">
         <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
           <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
             🎈 Sua festa começa aqui
           </span>
           <h1 className="text-4xl md:text-6xl font-black text-[#6B0F1A] mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
-            A Maior Variedade de <br />
+            Opções de <br />
             <span className="text-[#E3141E]">
               Balões em Boa Vista
             </span>
           </h1>
           <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
-            Encontre balões São Roque, metalizados, candy colors e tudo para sua
-            decoração no bairro {STORE_ADDRESS.neighborhood}. Simule seu pedido online e
-            retire na loja!
+            Na Mix Novidades, no bairro {STORE_ADDRESS.neighborhood}, você pode
+            consultar balões São Roque, metalizados e candy colors conforme o
+            estoque do momento. Monte sua solicitação online e confirme
+            disponibilidade, preço e retirada pelo WhatsApp.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-6 duration-700 delay-300">
@@ -97,8 +87,8 @@ export default function BaloesBoaVistaPage() {
                   desc="Trabalhamos com opções como lisos, cintilantes, metálicos e candy colors, conforme as cores e tamanhos em estoque no momento."
                 />
                 <FeatureItem
-                  title="Orçamento Digital Inteligente"
-                  desc="Não perca tempo esperando. Monte seu pacote de balões no nosso site e veja o preço na hora."
+                  title="Solicitação de orçamento online"
+                  desc="Escolha referências de cores e tamanhos pelo site para agilizar a consulta com nossa equipe no WhatsApp."
                 />
                 <FeatureItem
                   title="Localização Acessível"
@@ -144,16 +134,16 @@ export default function BaloesBoaVistaPage() {
 
           <div className="grid gap-6">
             <FaqItem
-              q="Onde comprar balões baratos em Boa Vista?"
-              a={`Na Mix Novidades você encontra balões a partir de preços acessíveis com a qualidade São Roque. Nossa loja fica no bairro ${STORE_ADDRESS.neighborhood}.`}
+              q="Onde encontrar balões em Boa Vista?"
+              a={`A Mix Novidades fica no bairro ${STORE_ADDRESS.neighborhood}. Você pode consultar as opções de balões, incluindo linhas como São Roque, e confirmar disponibilidade e preços atualizados pelo WhatsApp.`}
             />
             <FaqItem
               q="Quais marcas de balão vocês trabalham?"
               a="Trabalhamos com balões de marcas como São Roque e Pic Pic, conforme o estoque. Consulte pelo WhatsApp as cores e tamanhos disponíveis para a sua festa."
             />
             <FaqItem
-              q="Posso fazer o pedido pelo site e retirar na loja?"
-              a="Sim! Nossa ferramenta de orçamento online permite que você escolha as cores e quantidades exatas. Ao finalizar, enviamos o pedido para separação via WhatsApp."
+              q="Posso montar o orçamento pelo site e retirar na loja?"
+              a="Você pode indicar cores e quantidades desejadas na página de balões e enviar a solicitação pelo WhatsApp. Nossa equipe confirma a disponibilidade em estoque, o valor final e as condições de retirada na loja."
             />
           </div>
         </div>

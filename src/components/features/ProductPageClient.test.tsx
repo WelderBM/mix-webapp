@@ -5,7 +5,8 @@ import ProductPageClient from "./ProductPageClient";
 import { Product, ProductVariant } from "@/types";
 
 // Mock stores
-const addItem = vi.fn();
+// addItem devolve se o item entrou (o store recusa indisponível).
+const addItem = vi.fn((_item: unknown) => true);
 const openCart = vi.fn();
 vi.mock("@/store/cartStore", () => ({
   useCartStore: () => ({
@@ -155,6 +156,35 @@ describe("ProductPageClient", () => {
     expect(screen.getByText("Preço Indisponível")).toBeInTheDocument();
   });
 
+  describe("item 5 — produto esgotado", () => {
+    it("produto simples esgotado: 'Esgotado no Momento', não adiciona e explica", () => {
+      render(<ProductPageClient product={makeProduct({ inStock: false })} />);
+      fireEvent.click(screen.getByText("Esgotado no Momento"));
+      expect(addItem).not.toHaveBeenCalled();
+      expect(openCart).not.toHaveBeenCalled();
+      expect(screen.getByText("Este produto está esgotado no momento.")).toBeInTheDocument();
+    });
+
+    it("produto pai esgotado bloqueia variação em estoque", () => {
+      const product = makeProduct({
+        inStock: false,
+        variants: [{ id: "v-p", type: "Tamanho", name: "P", price: 90, inStock: true }],
+      });
+      render(<ProductPageClient product={product} />);
+      fireEvent.click(screen.getByRole("button", { name: "P" }));
+      fireEvent.click(screen.getByText("Esgotado no Momento"));
+      expect(addItem).not.toHaveBeenCalled();
+    });
+
+    it("regressão: inStock ausente segue comprável", () => {
+      const product = makeProduct();
+      delete (product as Partial<Product>).inStock;
+      render(<ProductPageClient product={product} />);
+      fireEvent.click(screen.getByText("Adicionar ao Carrinho"));
+      expect(addItem).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("modo matriz (dimensões combinadas)", () => {
     // 3 variações: a partir do default (P-Azul), tanto "Vermelho" (mesmo
     // Tamanho) quanto "G" (mesma Cor) formam combinação existente — os dois
@@ -275,6 +305,16 @@ describe("ProductPageClient", () => {
       expect(openCart).toHaveBeenCalledTimes(1);
       // O aviso "adicionado" vem só do cartStore (#339); a página não repete.
       expect(toastSuccess).not.toHaveBeenCalled();
+    });
+
+    it("não abre o carrinho quando o store recusa o item (addItem → false)", () => {
+      addItem.mockReturnValueOnce(false);
+      render(<ProductPageClient product={makeProduct()} />);
+
+      fireEvent.click(screen.getByText("Adicionar ao Carrinho"));
+
+      expect(addItem).toHaveBeenCalledTimes(1);
+      expect(openCart).not.toHaveBeenCalled();
     });
 
     it("resets selection state when the product prop changes (client navigation)", () => {

@@ -27,6 +27,9 @@ import { LacoBuilder } from "@/components/features/LacoBuilder";
 import { getProductImage } from "@/lib/image-utils";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { getEffectiveUnitPrice } from "@/lib/ribbon-pricing";
+import { getPurchaseBlock } from "@/lib/purchasable";
+import type { Product } from "@/types";
+import Link from "next/link";
 import { filterRibbonsBy, ribbonFacets } from "@/lib/ribbon-facets";
 import { PAGE_PRODUCTS, PAGE_SWATCHES, useShowMore } from "@/hooks/useShowMore";
 import { ShowMoreButton } from "@/components/ui/ShowMoreButton";
@@ -211,9 +214,20 @@ function FitasContent() {
     pinned: (p) => p.id === selectedRibbonId,
   });
 
-  const handleAddRoll = (product: any) => {
+  const handleAddRoll = (product: Product) => {
+    // Regra única de comprável (item 5): esgotado, com variação obrigatória
+    // (/fitas não escolhe variação) ou sem preço não entram.
+    const block = getPurchaseBlock(product);
+    if (block === "out_of_stock") {
+      toast.error("Esse rolo está esgotado no momento.");
+      return;
+    }
+    if (block === "variant_required") {
+      toast.error("Esse rolo tem opções. Escolha a opção na página do produto.");
+      return;
+    }
     const rollPrice = getEffectiveUnitPrice(product);
-    if (rollPrice == null) {
+    if (block || rollPrice == null) {
       toast.error("Esse rolo ainda não tem preço configurado.");
       return;
     }
@@ -230,8 +244,18 @@ function FitasContent() {
   const handleAddMeter = () => {
     const product = openRibbons.find((p) => p.id === selectedRibbonId);
     if (!product) return;
+    // Bloqueio nunca limpa a seleção: o cliente vê o motivo na própria fita.
+    const block = getPurchaseBlock(product);
+    if (block === "out_of_stock") {
+      toast.error("Essa fita está esgotada no momento.");
+      return;
+    }
+    if (block === "variant_required") {
+      toast.error("Essa fita tem opções. Escolha a opção na página do produto.");
+      return;
+    }
     const meterPrice = getEffectiveUnitPrice(product);
-    if (meterPrice == null) {
+    if (block || meterPrice == null) {
       toast.error("Essa fita ainda não tem preço por metro configurado.");
       return;
     }
@@ -240,13 +264,16 @@ function FitasContent() {
     // que a loja consegue fazer. A metragem é conferida antes do corte.
     const meters = clampMeters(meterAmount);
     const totalPrice = meterPrice * meters;
-    addItem({
+    const added = addItem({
       cartId: crypto.randomUUID(),
       type: "SIMPLE",
       product: product,
       quantity: meters,
       kitTotalAmount: totalPrice,
     });
+    // Store recusou (ex: esgotado já confirmado no carrinho): mantém a
+    // seleção, o aviso já saiu do store.
+    if (!added) return;
     setSelectedRibbonId("");
     setMeterAmount(1);
 
@@ -261,11 +288,35 @@ function FitasContent() {
   );
   // Campo vazio no meio da digitação: mostra 0, não "NaN" (revisão do #387).
   const shownMeters = Number.isFinite(meterAmount) ? meterAmount : 0;
-  const selectedMeterPrice = selectedMeterProduct
-    ? getEffectiveUnitPrice(selectedMeterProduct)
+  const selectedMeterBlock = selectedMeterProduct
+    ? getPurchaseBlock(selectedMeterProduct)
     : null;
+  const selectedMeterPrice =
+    selectedMeterProduct && !selectedMeterBlock
+      ? getEffectiveUnitPrice(selectedMeterProduct)
+      : null;
+  // Fita bloqueada (ex: esgotada vinda por `?fita=`) fica sem total, e o
+  // "Adicionar" trava.
   const meterTotalPrice =
     selectedMeterPrice != null ? selectedMeterPrice * shownMeters : null;
+  // Motivo exibido no painel e na barra do celular quando a fita escolhida
+  // não pode ser adicionada.
+  const selectedMeterNotice =
+    selectedMeterProduct && selectedMeterBlock === "out_of_stock" ? (
+      <p className="text-sm font-medium text-[#6B0F1A] bg-[#FDECEC] rounded-lg px-3 py-2">
+        Essa fita está esgotada no momento.
+      </p>
+    ) : selectedMeterProduct && selectedMeterBlock === "variant_required" ? (
+      <p className="text-sm font-medium text-[#6B0F1A] bg-[#FDECEC] rounded-lg px-3 py-2">
+        {selectedMeterProduct.name} tem opções.{" "}
+        <Link
+          href={`/produto/${selectedMeterProduct.id}`}
+          className="font-semibold underline"
+        >
+          Escolher opção
+        </Link>
+      </p>
+    ) : null;
 
   return (
     <main
@@ -478,7 +529,13 @@ function FitasContent() {
                             ribbon.type
                           );
                           const ribbonPrice = getEffectiveUnitPrice(ribbon);
-                          const unavailable = ribbonPrice == null;
+                          // Esgotada ou sem preço: amostra travada. Com
+                          // variação obrigatória: pode ser escolhida, mas o
+                          // "Adicionar" trava e aponta a página do produto.
+                          const ribbonBlock = getPurchaseBlock(ribbon);
+                          const ribbonSoldOut = ribbonBlock === "out_of_stock";
+                          const unavailable =
+                            ribbonSoldOut || ribbonBlock === "price_unavailable";
                           return (
                             <div
                               key={ribbon.id}
@@ -521,8 +578,12 @@ function FitasContent() {
                                 {ribbon.name}
                               </span>
                               <span className="text-[10px] font-bold text-slate-600 mt-auto">
-                                {unavailable
+                                {ribbonSoldOut
+                                  ? "Esgotada"
+                                  : unavailable
                                   ? "Indisponível"
+                                  : ribbonPrice == null
+                                  ? "Com opções"
                                   : `R$ ${ribbonPrice.toFixed(2)}/m`}
                               </span>
                               {selectedRibbonId === ribbon.id && (
@@ -684,6 +745,9 @@ function FitasContent() {
                               : "—"}
                           </span>
                         </div>
+                        {selectedMeterNotice && (
+                          <div className="mb-3">{selectedMeterNotice}</div>
+                        )}
                         <Button
                           onClick={handleAddMeter}
                           disabled={!selectedRibbonId || meterTotalPrice == null}
@@ -703,7 +767,10 @@ function FitasContent() {
                 </div>
 
                 {/* BARRA FIXA MOBILE (Para aba "Por Metro") */}
-                <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] z-50 lg:hidden flex items-center justify-between gap-4 safe-area-pb">
+                <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] z-50 lg:hidden flex flex-wrap items-center justify-between gap-x-4 gap-y-2 safe-area-pb">
+                  {selectedMeterNotice && (
+                    <div className="w-full">{selectedMeterNotice}</div>
+                  )}
                   <div className="flex flex-col">
                     <span className="text-xs text-slate-500 font-medium">
                       Total ({shownMeters}m)
@@ -726,6 +793,10 @@ function FitasContent() {
                   >
                     {!selectedRibbonId ? (
                       "Selecione..."
+                    ) : selectedMeterBlock === "out_of_stock" ? (
+                      "Esgotada"
+                    ) : selectedMeterBlock === "variant_required" ? (
+                      "Escolha a opção"
                     ) : meterTotalPrice == null ? (
                       "Indisponível"
                     ) : (

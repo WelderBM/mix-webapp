@@ -174,7 +174,7 @@ export function ProductImageGallery({
                   className={cn(
                     "relative w-20 h-20 shrink-0 rounded-lg overflow-hidden border-2 transition-all",
                     selectedImageUrl === img.url
-                      ? "border-purple-600 ring-2 ring-purple-100 scale-105 z-10"
+                      ? "border-brand ring-2 ring-brand-soft scale-105 z-10"
                       : "border-slate-100 opacity-70 hover:opacity-100",
                     isCover && "grayscale-[0.3]"
                   )}

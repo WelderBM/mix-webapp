@@ -1,5 +1,5 @@
 // Etapa de decisão da cadeia de revisão (sem IA): decide se um PR revisado
-// pode entrar sozinho em `dev` ou precisa do dono do repositório.
+// pode entrar sozinho em `dev` e se precisa do dono do repositório.
 //
 // Merge automático só quando TUDO vale:
 //   - revisor 2 publicou veredito com zero bloqueantes e zero importantes
@@ -19,9 +19,19 @@ import { readFileSync } from "node:fs";
 export const MAX_CHANGED_LINES = 150;
 export const MAX_SENSITIVE_SCREEN_LINES = 10;
 
-// Mexer nestes caminhos sempre exige o dono: dinheiro, acesso, dados,
-// infraestrutura e as próprias regras da revisão.
+// Caminhos que exigem intervenção do dono e bloqueiam o merge.
+const OWNER_RISK = [
+  /^\.github\/workflows\//,
+  /(^|\/)\.env($|\.)/i,
+  /(^|[\/._-])(secrets?|credentials?|permissions?|service[-_]?account)([\/._-]|$)/i,
+  /^(firestore|storage)\.rules$/,
+  /^src\/lib\/env\.ts$/,
+  /^src\/components\/admin\/(AdminAuthGate|AdminLogin|SystemPasswordGate|SuperAdminZone)\.tsx$/,
+];
+
+// Todo alto risco bloqueia o merge automático.
 export const HIGH_RISK = [
+  ...OWNER_RISK,
   /^firestore\.rules$/,
   /^storage\.rules$/,
   /^firebase\.json$/,
@@ -78,11 +88,22 @@ export function parseVerdict(body) {
  *   base: string,
  *   ciConclusion: string | null,   // conclusão do check "Run Tests & Build"
  *   files: {path:string, additions:number, deletions:number}[],
+ *   mergeFailed?: boolean,
  * }} input
- * @returns {{ autoMerge: boolean, review: "approve"|"request-changes"|"comment", reasons: string[] }}
+ * @returns {{ autoMerge: boolean, review: "approve"|"request-changes"|"comment", reasons: string[], needsOwner: boolean, ownerReasons: string[] }}
  */
-export function evaluateGate({ verdict, base, ciConclusion, files }) {
+export function evaluateGate({ verdict, base, ciConclusion, files, mergeFailed = false }) {
   const reasons = [];
+  const ownerReasons = [];
+  if (base !== "dev") ownerReasons.push(`destino fora de dev: ${base}`);
+  for (const { path } of files) {
+    if (OWNER_RISK.some((re) => re.test(path))) ownerReasons.push(`arquivo restrito: ${path}`);
+  }
+  if (mergeFailed === true) {
+    const reason = "o merge automático falhou (conflito ou permissão)";
+    ownerReasons.push(reason);
+    reasons.push(reason);
+  }
 
   if (!verdict) {
     reasons.push("o revisor não publicou um veredito legível");
@@ -137,7 +158,13 @@ export function evaluateGate({ verdict, base, ciConclusion, files }) {
         ? "comment"
         : "approve";
 
-  return { autoMerge: reasons.length === 0, review, reasons };
+  return {
+    autoMerge: reasons.length === 0,
+    review,
+    reasons,
+    needsOwner: ownerReasons.length > 0,
+    ownerReasons,
+  };
 }
 
 if (process.argv[1] && process.argv[1].endsWith("pr-gate.mjs") && process.argv[2]) {
