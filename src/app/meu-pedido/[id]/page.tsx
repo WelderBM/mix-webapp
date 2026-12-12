@@ -46,7 +46,11 @@ export default function OrderTrackingPage() {
     return (
       <div className="h-screen flex flex-col items-center justify-center bg-slate-50 gap-4">
         <h1 className="font-bold text-xl">Pedido não encontrado 😕</h1>
-        <Button asChild variant="outline">
+        <Button
+          asChild
+          variant="outline"
+          className="border-brand text-brand-secondary hover:bg-brand-soft hover:text-brand-secondary"
+        >
           <Link href="/">Ir para Loja</Link>
         </Button>
       </div>
@@ -168,7 +172,7 @@ export default function OrderTrackingPage() {
             ))}
             <div className="flex justify-between items-center pt-4 border-t mt-4">
               <span className="font-bold text-slate-800">Total</span>
-              <span className="font-bold text-xl text-green-600">
+              <span className="font-bold text-xl text-brand-secondary">
                 R$ {order.total.toFixed(2)}
               </span>
             </div>
