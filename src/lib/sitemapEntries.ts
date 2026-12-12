@@ -11,6 +11,7 @@ export const STATIC_PAGES: Omit<Entry, "lastModified">[] = [
   { url: `${SITE_URL}/baloes`, changeFrequency: "weekly", priority: 0.9 },
   { url: `${SITE_URL}/natura`, changeFrequency: "weekly", priority: 0.8 },
   { url: `${SITE_URL}/baloes-boa-vista`, changeFrequency: "weekly", priority: 0.8 },
+  { url: `${SITE_URL}/sobre`, changeFrequency: "monthly", priority: 0.6 },
 ];
 
 // Produto desativado não aparece na loja, então não vai para o sitemap.

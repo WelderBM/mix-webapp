@@ -13,11 +13,14 @@ import {
   PartyPopper,
   Gift,
   Lock,
+  Info,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSettingsStore } from "@/store/settingsStore";
 import { STORE_HOURS_DISPLAY } from "@/lib/storeHours";
+import { ThirdPartyBrandNotice } from "@/components/layout/ThirdPartyBrandNotice";
+import { STORE_CNPJ, STORE_LEGAL_NAME } from "@/lib/storeIdentity";
 
 export function Footer() {
   const pathname = usePathname() ?? "/";
@@ -107,6 +110,16 @@ export function Footer() {
               />{" "}
               Rastrear Pedido
             </Link>
+            <Link
+              href="/sobre"
+              className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
+            >
+              <Info
+                size={14}
+                className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
+              />{" "}
+              Sobre a Mix Novidades
+            </Link>
           </div>
         </div>
 
@@ -127,7 +140,7 @@ export function Footer() {
               <br />
               {STORE_ADDRESS.neighborhood}
               <br />
-              {STORE_CITY_LINE}
+              {STORE_CITY_LINE} — CEP {STORE_ADDRESS.postalCode}
             </p>
           </a>
           <a
@@ -194,9 +207,16 @@ export function Footer() {
           </div>
         </div>
       </div>
-      <div className="border-t border-[#6B0F1A]/15 mt-12 pt-8 text-center">
+      <div className="max-w-6xl mx-auto px-4 mt-12">
+        <ThirdPartyBrandNotice className="text-[#6B0F1A]/85" />
+      </div>
+      <div className="border-t border-[#6B0F1A]/15 mt-8 pt-8 text-center">
         <p className="text-xs text-[#6B0F1A] flex justify-center items-center gap-2">
           © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+          <span>
+            {" "}
+            {STORE_LEGAL_NAME} — CNPJ: {STORE_CNPJ}.
+          </span>
           <Link
             href="/admin"
             className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center text-[#6B0F1A]/75 hover:text-[#B30F1F] transition-colors"

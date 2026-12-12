@@ -33,6 +33,18 @@ describe("NaturaPage", () => {
     ).toBeTruthy();
   });
 
+  it("não promete linha completa/entrega rápida e exibe o aviso de marcas de terceiros", async () => {
+    const jsx = await NaturaPage();
+    const { container } = render(jsx);
+    const text = container.textContent ?? "";
+    expect(text).toMatch(/sem afiliação, patrocínio ou endosso oficial/i);
+    expect(text).toMatch(/consulte a disponibilidade/i);
+    expect(text).not.toMatch(/linha completa/i);
+    expect(text).not.toMatch(/entrega rápida/i);
+    expect(text).not.toMatch(/100% originais/i);
+    expect(text).not.toMatch(/consultoria especializada/i);
+  });
+
   it("renders the hero image via next/image with fill, priority and real sizes instead of a CSS background", async () => {
     const jsx = await NaturaPage();
     const { container } = render(jsx);
