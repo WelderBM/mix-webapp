@@ -12,6 +12,14 @@ export function formatCurrency(value: number) {
   }).format(value);
 }
 
+// Centavos do valor como a TELA mostra: formata com o mesmo `formatCurrency`
+// da UI e lê os dígitos ("R$ 1.234,56" → 123456). `Math.round(v*100)` pode
+// divergir do texto exibido em ponto flutuante; comparar o exibido garante
+// que "subiu 1 centavo na tela" é sempre detectado (item 5). Só valores ≥ 0.
+export function displayedCents(value: number): number {
+  return Number(formatCurrency(value).replace(/\D/g, ""));
+}
+
 // Funções de cor (necessárias para o tema)
 export function hexToRgb(hex: string): string {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);

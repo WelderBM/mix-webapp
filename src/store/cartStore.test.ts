@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useCartStore } from "./cartStore";
+// Import estático: é a MESMA instância do mock que o store de cima usa (os
+// testes de reidratação chamam vi.resetModules, e um import dinâmico depois
+// disso pegaria outra instância).
+import { toast } from "sonner";
 
 // Mock localStorage for persist middleware - using a simple in-memory implementation
 const mockStorage: Record<string, string> = {};
@@ -23,12 +27,12 @@ vi.stubGlobal(
 
 describe("useCartStore", () => {
   beforeEach(() => {
-    useCartStore.setState({ items: [], isCartOpen: false });
+    useCartStore.setState({ items: [], isCartOpen: false, knownLive: {} });
     vi.clearAllMocks();
   });
 
   afterEach(() => {
-    useCartStore.setState({ items: [], isCartOpen: false });
+    useCartStore.setState({ items: [], isCartOpen: false, knownLive: {} });
   });
 
   describe("Initial State", () => {
@@ -834,7 +838,7 @@ describe("useCartStore", () => {
   });
 
   describe("reidratação do localStorage", () => {
-    it("descarta item salvo por versão antiga sem preço efetivo, sem lançar", async () => {
+    it("mantém item salvo por versão antiga sem preço, marcado indisponível e fora do total, sem lançar (item 5)", async () => {
       mockStorage["cart-storage"] = JSON.stringify({
         state: {
           items: [
@@ -862,9 +866,175 @@ describe("useCartStore", () => {
       await freshStore.persist.rehydrate();
 
       const { items, getCartTotal } = freshStore.getState();
-      expect(items.map((i) => i.cartId)).toEqual(["ok"]);
+      // Não apaga em silêncio: a linha fica até o cliente remover.
+      expect(items.map((i) => i.cartId)).toEqual(["legacy", "ok"]);
       expect(getCartTotal()).toBe(20);
       delete mockStorage["cart-storage"];
+    });
+
+    it("B3/M4: descarta linhas malformadas (sem product, variants [null]/'abc') e preserva a válida", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const valid = {
+        cartId: "ok",
+        type: "SIMPLE",
+        quantity: 3,
+        product: { id: "p1", name: "Com preço", price: 10, type: "STANDARD_ITEM", category: "x", unit: "un", inStock: true },
+      };
+      mockStorage["cart-storage"] = JSON.stringify({
+        state: {
+          items: [
+            { type: "SIMPLE", cartId: "x", quantity: 1 },
+            { ...valid, cartId: "v-null", product: { ...valid.product, variants: [null] } },
+            { ...valid, cartId: "v-abc", product: { ...valid.product, variants: "abc" } },
+            { ...valid, cartId: "v-num", product: { ...valid.product, variants: 7 } },
+            { ...valid, cartId: "sel-str", selectedVariant: "Azul" },
+            valid,
+          ],
+        },
+        version: 0,
+      });
+
+      vi.resetModules();
+      const { useCartStore: freshStore } = await import("./cartStore");
+      await freshStore.persist.rehydrate();
+
+      const { items, getCartTotal } = freshStore.getState();
+      expect(items.map((i) => i.cartId)).toEqual(["ok"]);
+      expect(() => getCartTotal()).not.toThrow();
+      expect(getCartTotal()).toBe(30);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("5 linha(s)"));
+      warn.mockRestore();
+      delete mockStorage["cart-storage"];
+    });
+  });
+
+  describe("item 5 — indisponível não segue comprável", () => {
+    const product = (overrides: Record<string, unknown> = {}) => ({
+      id: "p1",
+      name: "Caneca",
+      price: 50,
+      type: "STANDARD_ITEM" as const,
+      category: "Test",
+      unit: "un" as const,
+      inStock: true,
+      disabled: false,
+      ...overrides,
+    });
+    const line = (overrides: Record<string, unknown> = {}) =>
+      ({ cartId: "c1", type: "SIMPLE", quantity: 1, product: product(), ...overrides }) as any;
+
+    it("recusa produto esgotado, com aviso, e devolve false", () => {
+      const ok = useCartStore.getState().addItem(line({ product: product({ inStock: false }) }));
+      expect(ok).toBe(false);
+      expect(useCartStore.getState().items).toHaveLength(0);
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("esgotado"));
+    });
+
+    it("recusa variação esgotada e produto pai esgotado com variação em estoque", () => {
+      const v = { id: "v1", type: "Cor", name: "Azul", inStock: true };
+      const { addItem } = useCartStore.getState();
+      expect(
+        addItem(line({ product: product({ variants: [v] }), selectedVariant: { ...v, inStock: false } }))
+      ).toBe(false);
+      expect(
+        addItem(line({ product: product({ inStock: false, variants: [v] }), selectedVariant: v }))
+      ).toBe(false);
+      expect(useCartStore.getState().items).toHaveLength(0);
+    });
+
+    it("B2: recusa produto com variações sem variação escolhida (todas esgotadas ou alguma à venda)", () => {
+      const { addItem } = useCartStore.getState();
+      const out = { id: "v1", type: "Cor", name: "Azul", inStock: false };
+      expect(addItem(line({ product: product({ variants: [out] }) }))).toBe(false);
+      expect(
+        addItem(line({ product: product({ variants: [out, { ...out, id: "v2", inStock: true }] }) }))
+      ).toBe(false);
+      expect(useCartStore.getState().items).toHaveLength(0);
+    });
+
+    it("regressão comprável: produto sem inStock e preço 0 entram", () => {
+      const legacy = product();
+      delete (legacy as any).inStock;
+      expect(useCartStore.getState().addItem(line({ product: legacy }))).toBe(true);
+      expect(
+        useCartStore.getState().addItem(line({ cartId: "c2", product: product({ id: "p0", price: 0 }) }))
+      ).toBe(true);
+      expect(useCartStore.getState().items).toHaveLength(2);
+    });
+
+    it("não soma em linha já indisponível (gravada esgotada), pede para remover", () => {
+      useCartStore.setState({ items: [line({ product: product({ inStock: false }) })] });
+      expect(useCartStore.getState().addItem(line({ cartId: "c2" }))).toBe(false);
+      expect(useCartStore.getState().items[0].quantity).toBe(1);
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Remova"));
+    });
+
+    it("M1: esgotado só no catálogo → não aumenta, não faz merge, fica fora do total", () => {
+      useCartStore.setState({ items: [line({ quantity: 2 })] });
+      expect(useCartStore.getState().getCartTotal()).toBe(100);
+      useCartStore.getState().recordLiveProducts(["p1"], [product({ inStock: false }) as any]);
+
+      useCartStore.getState().updateQuantity("c1", 3);
+      expect(useCartStore.getState().items[0].quantity).toBe(2);
+      expect(useCartStore.getState().addItem(line({ cartId: "c2" }))).toBe(false);
+      expect(useCartStore.getState().items[0].quantity).toBe(2);
+      expect(useCartStore.getState().getCartTotal()).toBe(0);
+
+      // diminuir continua permitido
+      useCartStore.getState().updateQuantity("c1", 1);
+      expect(useCartStore.getState().items[0].quantity).toBe(1);
+    });
+
+    it("M1: leitura que confirma reposição destrava; id nunca conferido não bloqueia", () => {
+      useCartStore.setState({ items: [line()] });
+      useCartStore.getState().recordLiveProducts(["p1"], []);
+      useCartStore.getState().updateQuantity("c1", 2);
+      expect(useCartStore.getState().items[0].quantity).toBe(1);
+
+      useCartStore.getState().recordLiveProducts(["p1"], [product() as any]);
+      useCartStore.getState().updateQuantity("c1", 2);
+      expect(useCartStore.getState().items[0].quantity).toBe(2);
+
+      useCartStore.getState().recordLiveProducts(["outro"], []);
+      expect(useCartStore.getState().getCartTotal()).toBe(100);
+    });
+
+    it("M2 token: leitura iniciada antes de uma confirmação mais nova é descartada, por id", () => {
+      const older = useCartStore.getState().beginLiveRead();
+      const newer = useCartStore.getState().beginLiveRead();
+      useCartStore.getState().recordLiveProducts(["p1"], [product({ inStock: false }) as any], newer);
+      // resposta antiga (em estoque) chega depois: não apaga o esgotado
+      useCartStore.getState().recordLiveProducts(["p1", "p2"], [product() as any, product({ id: "p2" }) as any], older);
+      expect(useCartStore.getState().knownLive["p1"]?.inStock).toBe(false);
+      // id que a leitura nova não cobriu ainda aceita a antiga
+      expect(useCartStore.getState().knownLive["p2"]?.inStock).toBe(true);
+      // leitura iniciada depois volta a valer
+      const latest = useCartStore.getState().beginLiveRead();
+      useCartStore.getState().recordLiveProducts(["p1"], [product() as any], latest);
+      expect(useCartStore.getState().knownLive["p1"]?.inStock).toBe(true);
+    });
+
+    it("M1: esgotado confirmado → removeItem → addItem com dados antigos do card é recusado", () => {
+      useCartStore.setState({ items: [line()] });
+      useCartStore.getState().recordLiveProducts(["p1"], [product({ inStock: false }) as any]);
+      useCartStore.getState().removeItem("c1");
+      vi.mocked(toast.success).mockClear();
+
+      expect(useCartStore.getState().addItem(line({ cartId: "c9" }))).toBe(false);
+      expect(useCartStore.getState().items).toHaveLength(0);
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("esgotado"));
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it("removeItems remove só as linhas pedidas, com um aviso só", () => {
+      useCartStore.setState({
+        items: [line(), line({ cartId: "c2", product: product({ id: "p2" }) }), line({ cartId: "c3", product: product({ id: "p3" }) })],
+      });
+      vi.mocked(toast.info).mockClear();
+      useCartStore.getState().removeItems(["c1", "c3"]);
+      expect(useCartStore.getState().items.map((i) => i.cartId)).toEqual(["c2"]);
+      expect(toast.info).toHaveBeenCalledTimes(1);
+      expect(toast.info).toHaveBeenCalledWith("2 itens removidos do carrinho.");
     });
   });
 });

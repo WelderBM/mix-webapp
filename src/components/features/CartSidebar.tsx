@@ -29,11 +29,11 @@ import {
   Loader2,
   AlertTriangle,
 } from "lucide-react";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, displayedCents } from "@/lib/utils";
 import { balloonItemLabel } from "@/lib/balloonFoil";
 import { collection, addDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { DeliveryMethod, PaymentMethod, PaymentTiming, Product } from "@/types";
+import { DeliveryMethod, PaymentMethod, PaymentTiming } from "@/types";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { rememberOrder } from "@/lib/orderTracking";
@@ -43,7 +43,7 @@ import { maskPhone } from "@/lib/phoneMask";
 import { getProductImage } from "@/lib/image-utils";
 import {
   getCartItemTotal,
-  getCartItemUnavailableReason,
+  getUnavailableCartItems,
   sumCartItemTotals,
   countCartItems,
   isPerMeterCartItem,
@@ -54,6 +54,7 @@ import { formatMeters, stepMeters } from "@/lib/meters";
 
 // Corrida do motoboy terceirizado: varia com a distância (#346).
 const DELIVERY_FEE_TEXT = "R$ 10 a R$ 15";
+
 
 // Componente CartIcon EXPORTADO para uso no Navbar
 export function CartIcon() {
@@ -93,36 +94,59 @@ export function CartSidebar() {
     isCartOpen,
     closeCart,
     removeItem,
+    removeItems,
     updateQuantity,
-    getCartTotal,
     clearCart,
+    knownLive,
+    recordLiveProducts,
+    beginLiveRead,
   } = useCartStore();
   // Só os produtos dos itens do carrinho, lidos por id quando ele abre ou
   // muda (#399), em vez do catálogo inteiro. Lidos na hora, então produto
   // publicado depois de a loja abrir não aparece como "indisponível".
   const productIds = useMemo(() => cartProductIds(items), [items]);
   const idsKey = productIds.join(",");
-  // `products: null` = a leitura falhou (rede, cota do Firestore): sem ela
-  // não dá para dizer que um item saiu de venda, então nada é marcado
-  // indisponível e o pedido segue — a atendente confere no WhatsApp (#419).
-  const [live, setLive] = useState<{ key: string; products: Product[] | null } | null>(null);
+  // Leitura que dá certo vai para o store (`knownLive`), que é a única fonte
+  // do que o catálogo já confirmou. Leitura que falha (rede, cota do
+  // Firestore) não grava nada: não marca item como "saiu de venda" (#419),
+  // mas também não apaga um esgotado já confirmado (item 5).
   useEffect(() => {
     if (!isCartOpen || !idsKey) return;
     let alive = true;
-    fetchLiveCartProducts(idsKey.split(","))
-      .then((products) => alive && setLive({ key: idsKey, products }))
+    const ids = idsKey.split(",");
+    // Token de geração tirado ANTES da leitura: se outra leitura (ex.: a do
+    // checkout) começar depois e gravar primeiro, o store descarta esta.
+    const token = beginLiveRead();
+    fetchLiveCartProducts(ids)
+      .then((products) => {
+        // Efeito já limpo (carrinho fechou ou os ids mudaram): descarta. Com o
+        // carrinho aberto, o token cobre a corrida com o checkout.
+        if (alive) recordLiveProducts(ids, products, token);
+      })
       .catch((err) => {
-        console.error("Erro ao conferir os produtos do carrinho:", err);
-        if (alive) setLive({ key: idsKey, products: null });
+        if (alive) console.error("Erro ao conferir os produtos do carrinho:", err);
       });
     return () => {
       alive = false;
     };
-  }, [isCartOpen, idsKey]);
-  const liveCurrent = live?.key === idsKey ? live : null;
-  const isLoadingProducts = idsKey !== "" && liveCurrent == null;
-  const catalogFailed = liveCurrent != null && liveCurrent.products == null;
-  const liveProductsNow = liveCurrent?.products ?? [];
+  }, [isCartOpen, idsKey, recordLiveProducts, beginLiveRead]);
+
+  // Linhas indisponíveis: dados gravados no item + o que o catálogo já
+  // confirmou. Ficam fora do total e travam a finalização (item 5).
+  const unavailableLines = useMemo(
+    () => getUnavailableCartItems(items, knownLive),
+    [items, knownLive]
+  );
+  const unavailableById = useMemo(
+    () =>
+      new Map<string, string>(
+        unavailableLines.map(({ item, reason }): [string, string] => [item.cartId, reason])
+      ),
+    [unavailableLines]
+  );
+  const hasUnavailable = unavailableLines.length > 0;
+  const displayTotal = sumCartItemTotals(items, knownLive);
+  const unavailableSummaryRef = useRef<HTMLDivElement>(null);
 
   const [isMounted, setIsMounted] = useState(false);
 
@@ -243,8 +267,40 @@ export function CartSidebar() {
     }
   };
 
+  function showUnavailableSummary() {
+    const box = unavailableSummaryRef.current;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.scrollIntoView?.({ block: "nearest" });
+  }
+
+  // Trava síncrona contra clique duplo: o estado `isCheckingOut` só vale na
+  // próxima renderização, então dois toques rápidos passariam os dois.
+  const checkoutLockRef = useRef(false);
+
   const handleCheckout = async () => {
-    if (items.length === 0) return;
+    // Ativa antes do primeiro `await` (releitura do estoque) e só libera
+    // quando o fluxo inteiro termina — saída antecipada, erro ou sucesso.
+    if (checkoutLockRef.current) return;
+    checkoutLockRef.current = true;
+    try {
+      await runCheckout();
+    } finally {
+      checkoutLockRef.current = false;
+    }
+  };
+
+  const runCheckout = async () => {
+    // O que o cliente estava vendo no clique: linhas fora do total e o total.
+    // Lido do store (não da renderização) pra comparar com o estado depois
+    // da espera.
+    const atClick = useCartStore.getState();
+    if (atClick.items.length === 0) return;
+    const shownUnavailable = new Set(
+      getUnavailableCartItems(atClick.items, atClick.knownLive).map(({ item }) => item.cartId)
+    );
+    const shownTotal = sumCartItemTotals(atClick.items, atClick.knownLive);
+    const shownCartIds = new Set(atClick.items.map((item) => item.cartId));
 
     // Carrinho pode ter sobrevivido de uma sessão anterior (persiste em
     // localStorage) com um item que ficou indisponível nesse meio tempo —
@@ -252,21 +308,66 @@ export function CartSidebar() {
     // do addDoc (pedido já criado, mensagem de WhatsApp que quebra no meio).
     // No checkout sempre relê por id (#399): dado fresco e custo baixo (só os
     // itens do carrinho). Se falhar, tenta mais uma vez antes de desistir.
-    const read = () => fetchLiveCartProducts(productIds).catch(() => null);
-    let liveProducts = await read();
-    if (liveProducts == null) liveProducts = await read();
-    // Sem a leitura não dá para conferir: o pedido segue com o preço do
-    // carrinho e a atendente confirma no WhatsApp (#419). O aviso só sai
-    // depois de o formulário passar, logo antes de gravar.
-    const stockUnchecked = liveProducts == null;
-    if (liveProducts != null) {
-      const reason = items
-        .map((item) => getCartItemUnavailableReason(item, liveProducts!))
-        .find((r) => r != null);
-      if (reason) {
-        toast.error(`${reason} Remova esse item para continuar.`);
-        return;
-      }
+    const ids = cartProductIds(atClick.items);
+    const read = async () => {
+      const token = useCartStore.getState().beginLiveRead();
+      const products = await fetchLiveCartProducts(ids).catch(() => null);
+      return products == null ? null : { products, token };
+    };
+    let freshRead = await read();
+    if (freshRead == null) freshRead = await read();
+    const fresh = freshRead?.products ?? null;
+    if (freshRead != null) {
+      useCartStore.getState().recordLiveProducts(ids, freshRead.products, freshRead.token);
+    }
+
+    // Daqui até o addDoc não há outro `await`: validação, itens gravados e
+    // total saem desta MESMA leitura do store, feita depois da espera. Assim
+    // uma confirmação de esgotado que chegou durante a espera (leitura da
+    // abertura) vale, e item adicionado/removido/aumentado no meio entra na
+    // conta. Sem leitura nova, vale o que já foi confirmado antes (#419 +
+    // item 5): esgotado confirmado continua barrando; nada confirmado, vende.
+    const state = useCartStore.getState();
+    const orderItems = state.items;
+    if (orderItems.length === 0) return;
+    const stockUnchecked = fresh == null;
+
+    const blocked = getUnavailableCartItems(orderItems, state.knownLive);
+    if (blocked.length > 0) {
+      toast.error(`${blocked[0].reason} Remova esse item para continuar.`);
+      showUnavailableSummary();
+      return;
+    }
+
+    const orderTotal = sumCartItemTotals(orderItems, state.knownLive);
+    // Linha que o cliente via fora do total voltou ao estoque na releitura:
+    // não grava neste clique — a tela já mostra a linha e o total novo, e o
+    // cliente confirma com um novo toque.
+    const recovered = orderItems.some((item) => shownUnavailable.has(item.cartId));
+    if (recovered) {
+      toast.warning(
+        `Um item voltou a ficar disponível e o total foi atualizado para ${formatCurrency(orderTotal)}. Confira e toque em "Finalizar Pedido" de novo.`
+      );
+      return;
+    }
+    // Total subiu durante a espera (item adicionado ou quantidade aumentada):
+    // mesmo tratamento — nunca grava por valor maior que o mostrado no clique.
+    // Compara os centavos EXIBIDOS: qualquer aumento de 1 centavo na tela já
+    // exige novo clique.
+    if (displayedCents(orderTotal) > displayedCents(shownTotal)) {
+      toast.warning(
+        `O total do pedido mudou para ${formatCurrency(orderTotal)}. Confira o carrinho e toque em "Finalizar Pedido" de novo.`
+      );
+      return;
+    }
+    // Linha que entrou durante a espera não foi revalidada (a leitura só
+    // cobriu os ids do clique) nem vista pelo cliente — mesmo que uma remoção
+    // compense o total. Pede nova confirmação; o próximo clique relê tudo.
+    if (orderItems.some((item) => !shownCartIds.has(item.cartId))) {
+      toast.warning(
+        `O carrinho mudou e o total agora é ${formatCurrency(orderTotal)}. Confira e toque em "Finalizar Pedido" de novo.`
+      );
+      return;
     }
 
     if (!customerName.trim()) {
@@ -316,9 +417,9 @@ export function CartSidebar() {
       const fullAddress = `${street}, ${number}, ${neighborhood} - ${city}`;
       const orderData = {
         createdAt: new Date().toISOString(),
-        total: getCartTotal(),
+        total: orderTotal,
         status: "pending",
-        items: items,
+        items: orderItems,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         deliveryMethod,
@@ -402,6 +503,40 @@ export function CartSidebar() {
             <>
               <div ref={cartScrollRef} className="flex-1 overflow-y-auto overscroll-contain bg-slate-50">
                 <div className="p-6 space-y-4 pb-28">
+                  {/* Resumo dos indisponíveis (item 5): contagem, lista com o
+                      motivo e remoção coletiva explícita — nada sai do
+                      carrinho sem o cliente pedir. */}
+                  {hasUnavailable && (
+                    <div
+                      ref={unavailableSummaryRef}
+                      id="cart-unavailable-summary"
+                      tabIndex={-1}
+                      role="status"
+                      className="space-y-2 rounded-xl border border-[#E3141E]/30 bg-[#FDECEC] p-3 text-sm text-[#6B0F1A] outline-none focus-visible:ring-2 focus-visible:ring-[#6B0F1A]"
+                    >
+                      <p className="flex items-center gap-1.5 font-semibold">
+                        <AlertTriangle size={15} className="shrink-0" aria-hidden="true" />
+                        {unavailableLines.length === 1
+                          ? "1 item indisponível no carrinho"
+                          : `${unavailableLines.length} itens indisponíveis no carrinho`}
+                      </p>
+                      <ul className="list-disc space-y-0.5 pl-5 text-xs">
+                        {unavailableLines.map(({ item, reason }) => (
+                          <li key={item.cartId}>{reason}</li>
+                        ))}
+                      </ul>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() =>
+                          removeItems(unavailableLines.map(({ item }) => item.cartId))
+                        }
+                        className="h-11 w-full border-[#6B0F1A]/40 bg-white font-semibold text-[#6B0F1A] hover:bg-white/80"
+                      >
+                        Remover itens indisponíveis
+                      </Button>
+                    </div>
+                  )}
                   {items.map((item) => {
                     const imageUrl = getProductImage(
                       item.selectedVariant?.imageUrl ||
@@ -410,9 +545,7 @@ export function CartSidebar() {
                       item.product?.type || "DEFAULT"
                     );
                     const unavailableReason =
-                      isLoadingProducts || catalogFailed
-                        ? null
-                        : getCartItemUnavailableReason(item, liveProductsNow);
+                      unavailableById.get(item.cartId) ?? null;
                     const itemPrice = unavailableReason
                       ? 0
                       : getCartItemTotal(item);
@@ -511,8 +644,8 @@ export function CartSidebar() {
                               </p>
                             )}
                           {unavailableReason && (
-                            <p className="flex items-center gap-1 text-xs font-medium text-red-600 mt-2">
-                              <AlertTriangle size={13} className="shrink-0" />
+                            <p className="flex items-start gap-1 rounded-md bg-[#FDECEC] px-2 py-1 text-xs font-medium text-[#6B0F1A] mt-2">
+                              <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden="true" />
                               {unavailableReason} Remova pra continuar.
                             </p>
                           )}
@@ -555,7 +688,9 @@ export function CartSidebar() {
                                       )
                                     }
                                     aria-label={perMeter ? "Mais meio metro" : "Aumentar quantidade"}
-                                    className="flex h-9 w-9 items-center justify-center hover:bg-slate-100"
+                                    // Linha indisponível só diminui ou sai (item 5).
+                                    disabled={!!unavailableReason}
+                                    className="flex h-9 w-9 items-center justify-center hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                   >
                                     +
                                   </button>
@@ -891,9 +1026,17 @@ export function CartSidebar() {
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-slate-500">Total</span>
                   <span className="text-2xl font-bold text-slate-900">
-                    {formatCurrency(sumCartItemTotals(items))}
+                    {formatCurrency(displayTotal)}
                   </span>
                 </div>
+                {hasUnavailable && (
+                  <p
+                    id="cart-checkout-blocked"
+                    className="-mt-1 mb-2 rounded-md bg-[#FDECEC] px-2 py-1 text-xs font-medium text-[#6B0F1A]"
+                  >
+                    Remova os itens indisponíveis para finalizar.
+                  </p>
+                )}
                 {deliveryMethod === "delivery" && (
                   <p className="-mt-2 mb-2 text-right text-xs text-slate-500">
                     + corrida do motoboy ({DELIVERY_FEE_TEXT}, a confirmar)
@@ -902,7 +1045,16 @@ export function CartSidebar() {
                 <Button
                   onClick={handleCheckout}
                   disabled={isCheckingOut}
-                  className="w-full h-12 text-lg font-bold bg-green-700 hover:bg-green-800"
+                  // Com indisponível conhecido o botão aparece desabilitado,
+                  // mas o clique ainda revalida: se o item voltou, o total é
+                  // atualizado e o cliente confirma com novo clique; se
+                  // continua indisponível, avisa e leva ao resumo.
+                  aria-disabled={hasUnavailable || undefined}
+                  aria-describedby={hasUnavailable ? "cart-checkout-blocked" : undefined}
+                  className={cn(
+                    "w-full h-12 text-lg font-bold bg-green-700 hover:bg-green-800",
+                    hasUnavailable && "opacity-50 hover:bg-green-700"
+                  )}
                 >
                   {isCheckingOut ? (
                     <Loader2 className="animate-spin" />

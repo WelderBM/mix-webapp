@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   cn,
   formatCurrency,
+  displayedCents,
   hexToRgb,
   getContrastColor,
   adjustColor,
@@ -60,6 +61,30 @@ describe("Utils: formatCurrency", () => {
     const result = formatCurrency(-50.25);
     expect(result).toContain("R$");
     expect(result).toContain("50,25");
+  });
+});
+
+describe("Utils: displayedCents (item 5)", () => {
+  it("é sempre o centavo do texto exibido por formatCurrency", () => {
+    for (const v of [0.25 * 1.13, 0.25 * 1.14, 0.25 * 1.49, 0.25 * 1.5, 1.005, 0.285, 1234.56, 0]) {
+      const digits = formatCurrency(v).replace(/\D/g, "");
+      expect(displayedCents(v)).toBe(Number(digits));
+    }
+  });
+
+  it("separador de milhar não atrapalha", () => {
+    expect(displayedCents(1234.5)).toBe(123450);
+  });
+
+  it("fita 1,13→1,14 m a R$0,25/m: aumento exibido é detectado", () => {
+    const before = displayedCents(0.25 * 1.13);
+    const after = displayedCents(0.25 * 1.14);
+    expect(formatCurrency(0.25 * 1.13)).toContain("0,28");
+    expect(formatCurrency(0.25 * 1.14)).toContain("0,29");
+    // o cálculo antigo não via o aumento
+    expect(Math.round(0.25 * 1.14 * 100)).toBe(28);
+    expect(before).toBe(28);
+    expect(after).toBe(29);
   });
 });
 
