@@ -5,8 +5,9 @@ name: Vistoria semanal de UX
 # alvo de toque, estouro de layout, acessibilidade (axe) e erros de console,
 # e mantém o backlog sozinha: cria issue para problema novo (agrupado),
 # atualiza as existentes, fecha após 2 vistorias sem o problema e reabre se
-# voltar. Resumo na issue fixa "🔎 Vistoria de UX"; o dono só é mencionado
-# quando aparece problema novo. A IA olha os prints e comenta no resumo.
+# voltar. No resumo fixo "🔎 Vistoria de UX", só menciona o dono por
+# problema novo da loja em produção com chave ausente em dev medido.
+# A IA olha os prints e comenta no resumo.
 
 on:
   schedule:

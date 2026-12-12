@@ -1,7 +1,7 @@
 // Executor da vistoria semanal (workflow vistoria-ux.yml): aplica no GitHub
 // o plano de `planSync` — cria, atualiza, fecha e reabre issues — e mantém a
-// issue de resumo "🔎 Vistoria de UX". Só menciona o dono quando aparece
-// problema NOVO.
+// issue de resumo "🔎 Vistoria de UX". Só menciona o dono por criação
+// da loja em produção sem chave correspondente em dev medido.
 //
 // Uso: node scripts/ux/vistoria-run.mjs <prod-report.json> [dev-report.json]
 // Env: GH_REPO, OWNER (gh já autenticado via GH_TOKEN). VISTORIA_DRY_RUN=1
@@ -40,10 +40,15 @@ const reports = [
   { env: "dev/staging", report: { pages: devPages.filter(isAdmin) } },
 ];
 const groups = groupProblems(reports);
-const prodKeys = new Set(groups.map((g) => g.key));
-const devOnly = groupProblems([{ env: "dev", report: { pages: devPages.filter((p) => !isAdmin(p)) } }]).filter(
-  (g) => !prodKeys.has(g.key)
-);
+const trackedKeys = new Set(groups.map((g) => g.key));
+const storeDev = devPages.filter((p) => !isAdmin(p));
+const devGroups = groupProblems([{ env: "dev", report: { pages: storeDev } }]);
+const devOnly = devGroups.filter((g) => !trackedKeys.has(g.key));
+const devKeys = new Set([...devGroups, ...groupProblems([reports[1]])].map((g) => g.key));
+const prodKeys = new Set(groupProblems([{
+  env: "produção",
+  report: { pages: (prod?.pages ?? []).filter((p) => !isAdmin(p)) },
+}]).map((g) => g.key));
 
 // Uma issue por linha (JSON compacto): funciona com qualquer número de páginas.
 const existing = dry
@@ -89,9 +94,12 @@ if (!summaryIssue) {
   gh(["issue", "edit", String(summaryIssue), "--repo", repo, "--body-file", bodyFile(summary)]);
 }
 
-if (created.length > 0) {
-  const lines = created.map((c) => `- ${c.url} — ${c.title}`).join("\n");
-  gh(["issue", "comment", String(summaryIssue), "--repo", repo, "--body-file", bodyFile(`@${owner} a vistoria de ${today} achou ${created.length} problema(s) novo(s) de UX:\n\n${lines}\n\nEstão no backlog com a label \`vistoria\`.`)]);
+const notify = created.filter(({ key }) =>
+  storeDev.length > 0 && prodKeys.has(key) && !devKeys.has(key)
+);
+if (notify.length > 0) {
+  const lines = notify.map((c) => `- ${c.url} — ${c.title}`).join("\n");
+  gh(["issue", "comment", String(summaryIssue), "--repo", repo, "--body-file", bodyFile(`@${owner} a vistoria de ${today} achou ${notify.length} problema(s) novo(s) de UX em produção:\n\n${lines}\n\nEstão no backlog com a label \`vistoria\`.`)]);
 }
 
 writeFileSync(process.env.GITHUB_OUTPUT ?? join(tmpdir(), "gh-output"), `summary_issue=${summaryIssue}\n`, { flag: "a" });
