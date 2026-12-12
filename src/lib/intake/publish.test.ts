@@ -172,6 +172,11 @@ describe("buildProductFromIntake", () => {
     },
   );
 
+  it("faixa colada no C vira faixa, não só o último número (#455)", () => {
+    const p = buildProductFromIntake(item({ family: "BALAO", name: "BALAO METAL C70-75 CM N.0 PRATA" }), input());
+    expect(p.balloonSizeLabel).toBe("70–75 cm");
+  });
+
   it("pacote grava a quantidade; unidade não", () => {
     const pack = buildProductFromIntake(item(), input({ unit: "pct", packQty: 100, price: 18 }));
     expect(pack).toMatchObject({ unit: "pct", packQty: 100, price: 18 });

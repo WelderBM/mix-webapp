@@ -118,11 +118,13 @@ export function brandForProduct(
 
 // A arte pode inferir polegadas de um número solto. Na ficha, esse mesmo
 // número pode indicar o pacote ("BRANCO 50 UN") e não é uma medida.
-function balloonSizeForSpec(name: string): string | null {
+// Também serve à prévia dos balões já publicados (balloonSizePlan).
+export function balloonSizeForSpec(name: string): string | null {
   const parsed = parseBalloon(name);
   if (parsed?.sizeLabel == null) return null;
   const text = name.trim().toUpperCase();
-  const range = /\b(\d{2,3})\s*[-–]\s*(\d{2,3})\s*CM\b/.exec(text);
+  // "C70-75 CM": o "C" colado tira o \b antes do número (revisão do #504).
+  const range = /\bC?(\d{2,3})\s*[-–]\s*(\d{2,3})\s*CM\b/.exec(text);
   if (range) return `${range[1]}–${range[2]} cm`;
   if (parsed.sizeLabel.endsWith(" cm")) return parsed.sizeLabel;
 

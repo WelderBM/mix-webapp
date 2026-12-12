@@ -482,6 +482,7 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
               <BalloonsTab
                 balloonConfig={balloonConfig}
                 setBalloonConfig={setBalloonConfig}
+                allProducts={allProducts}
               />
             </TabsContent>
 

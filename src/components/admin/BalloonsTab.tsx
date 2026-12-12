@@ -11,6 +11,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ImageUploadModal } from "@/components/admin/ImageUploadModal";
 import { BalloonCatalogFromNoturno } from "@/components/admin/BalloonCatalogFromNoturno";
 import { BalloonPackagePhotos } from "@/components/admin/BalloonPackagePhotos";
+import { BalloonSizeMigration } from "@/components/admin/BalloonSizeMigration";
+import type { Product } from "@/types";
 import {
   Plus,
   Trash2,
@@ -31,11 +33,16 @@ import { toast } from "sonner";
 interface BalloonsTabProps {
   balloonConfig: BalloonConfig;
   setBalloonConfig: Dispatch<SetStateAction<BalloonConfig>>;
+  // Produtos publicados, para completar o tamanho dos balões (#455).
+  allProducts?: Product[];
 }
+
+const NO_PRODUCTS: Product[] = [];
 
 export function BalloonsTab({
   balloonConfig,
   setBalloonConfig,
+  allProducts = NO_PRODUCTS,
 }: BalloonsTabProps) {
   const [balloonTab, setBalloonTab] = useState<"edition" | "visual">(
     "visual"
@@ -150,6 +157,7 @@ export function BalloonsTab({
             config={balloonConfig}
             onApply={(next) => setBalloonConfig(next)}
           />
+          <BalloonSizeMigration products={allProducts} />
 
           <div className="flex bg-slate-100 p-1 rounded-xl w-full md:w-auto">
             <button
