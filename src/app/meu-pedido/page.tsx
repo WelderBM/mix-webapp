@@ -149,7 +149,7 @@ function OrderCode({ id }: { id: string }) {
         <p className="text-[10px] font-bold uppercase text-slate-500">Código do pedido</p>
         <p className="select-all break-all font-mono text-sm font-bold text-slate-800">{id}</p>
       </div>
-      <Button type="button" variant="ghost" onClick={copy} className="h-11 shrink-0 gap-1 text-purple-700">
+      <Button type="button" variant="ghost" onClick={copy} className="h-11 shrink-0 gap-1 border border-brand text-brand-secondary hover:bg-brand-soft hover:text-brand-secondary">
         <Copy size={16} aria-hidden="true" /> Copiar
       </Button>
     </div>
@@ -299,7 +299,7 @@ export function TrackOrderContent() {
                 type="submit"
                 disabled={loading}
                 aria-label="Buscar pedido"
-                className="bg-purple-600 hover:bg-purple-700 h-11 w-12 shrink-0 p-0"
+                className="bg-brand hover:bg-brand-secondary text-white h-11 w-12 shrink-0 p-0"
               >
                 {loading ? (
                   <Loader2 className="animate-spin" />
@@ -400,7 +400,7 @@ export function TrackOrderContent() {
                   <p className="text-xs text-slate-400 font-bold uppercase">
                     Total
                   </p>
-                  <p className="text-lg font-black text-green-600">
+                  <p className="text-lg font-black text-brand-secondary">
                     {formatCurrency(order.total)}
                   </p>
                 </div>
@@ -410,7 +410,7 @@ export function TrackOrderContent() {
             {/* Itens List */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
               <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                <Package size={18} className="text-purple-600" /> Itens do
+                <Package size={18} className="text-brand" /> Itens do
                 Pedido
               </h3>
               <div className="space-y-4">
@@ -466,9 +466,9 @@ export function TrackOrderContent() {
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
               <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
                 {order.deliveryMethod === "delivery" ? (
-                  <Bike size={18} className="text-purple-600" />
+                  <Bike size={18} className="text-brand" />
                 ) : (
-                  <Store size={18} className="text-purple-600" />
+                  <Store size={18} className="text-brand" />
                 )}
                 {order.deliveryMethod === "delivery" ? "Entrega" : "Retirada"}
               </h3>
@@ -500,7 +500,7 @@ export function TrackOrderContent() {
             <Button
               variant="outline"
               onClick={clearTracking}
-              className="w-full text-slate-400 hover:text-red-500"
+              className="w-full border-brand text-brand-secondary hover:bg-brand-soft hover:text-brand-secondary"
             >
               Não é seu pedido? Rastrear outro
             </Button>

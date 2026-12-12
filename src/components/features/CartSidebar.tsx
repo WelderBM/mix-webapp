@@ -78,7 +78,7 @@ export function CartIcon() {
     >
       <ShoppingCart className="h-5 w-5 text-slate-700" aria-hidden="true" />
       {count > 0 && (
-        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
+        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
           {count}
         </span>
       )}
@@ -380,7 +380,7 @@ export function CartSidebar() {
         <SheetContent className="flex flex-col w-full sm:max-w-md bg-slate-50 p-0 h-full">
           <SheetHeader className="p-6 bg-white border-b shrink-0">
             <SheetTitle className="flex items-center gap-2 text-xl">
-              <ShoppingCart className="text-purple-600" /> Seu Carrinho
+              <ShoppingCart className="text-brand" /> Seu Carrinho
             </SheetTitle>
             {/* Só para leitor de tela: sem descrição o Radix avisa no console. */}
             <SheetDescription className="sr-only">
@@ -394,7 +394,11 @@ export function CartSidebar() {
               <h3 className="text-lg font-semibold text-slate-700">
                 Carrinho vazio
               </h3>
-              <Button variant="outline" onClick={closeCart}>
+              <Button
+                variant="outline"
+                onClick={closeCart}
+                className="border-brand text-brand-secondary hover:bg-brand-soft hover:text-brand-secondary"
+              >
                 Voltar a Comprar
               </Button>
             </div>
@@ -517,7 +521,7 @@ export function CartSidebar() {
                             </p>
                           )}
                           <div className="flex items-center justify-between mt-2">
-                            <p className="font-bold text-sm text-primary">
+                            <p className="font-bold text-sm text-brand-secondary">
                               {unavailableReason
                                 ? "—"
                                 : formatCurrency(itemPrice)}
@@ -629,9 +633,9 @@ export function CartSidebar() {
                         aria-checked={deliveryMethod === "pickup"}
                         onClick={() => setDeliveryMethod("pickup")}
                         className={cn(
-                          "h-11 rounded-md text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-1",
+                          "h-11 rounded-md text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
                           deliveryMethod === "pickup"
-                            ? "bg-white text-purple-700 shadow-sm"
+                            ? "bg-white text-brand-secondary shadow-sm"
                             : "text-slate-500 hover:text-slate-700"
                         )}
                       >
@@ -643,9 +647,9 @@ export function CartSidebar() {
                         aria-checked={deliveryMethod === "delivery"}
                         onClick={() => setDeliveryMethod("delivery")}
                         className={cn(
-                          "h-11 rounded-md text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-1",
+                          "h-11 rounded-md text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
                           deliveryMethod === "delivery"
-                            ? "bg-white text-purple-700 shadow-sm"
+                            ? "bg-white text-brand-secondary shadow-sm"
                             : "text-slate-500 hover:text-slate-700"
                         )}
                       >
@@ -902,7 +906,7 @@ export function CartSidebar() {
                 <Button
                   onClick={handleCheckout}
                   disabled={isCheckingOut}
-                  className="w-full h-12 text-lg font-bold bg-green-700 hover:bg-green-800"
+                  className="w-full h-12 text-lg font-bold bg-brand hover:bg-brand-secondary text-white"
                 >
                   {isCheckingOut ? (
                     <Loader2 className="animate-spin" />
