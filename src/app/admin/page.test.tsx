@@ -59,7 +59,13 @@ vi.mock("firebase/auth", async () => {
 
 vi.mock("firebase/firestore", async () => {
   const actual = await vi.importActual("firebase/firestore");
-  const emptySnapshot = { docs: [] };
+  // Snapshot já confirmado pelo servidor (products usa metadata/docChanges
+  // para a prontidão da migração dos balões, #603).
+  const emptySnapshot = {
+    docs: [],
+    docChanges: () => [],
+    metadata: { fromCache: false, hasPendingWrites: false },
+  };
   return {
     ...actual,
     collection: vi.fn(),
@@ -67,7 +73,10 @@ vi.mock("firebase/firestore", async () => {
     orderBy: vi.fn(),
     doc: vi.fn(),
     setDoc: vi.fn(),
-    onSnapshot: (_ref: unknown, cb: (s: unknown) => void) => {
+    // Aceita as duas assinaturas: (ref, next[, error]) e
+    // (ref, options, next[, error]).
+    onSnapshot: (_ref: unknown, ...args: unknown[]) => {
+      const cb = (typeof args[0] === "function" ? args[0] : args[1]) as (s: unknown) => void;
       // Cobre tanto os onSnapshot de coleção (products/categories, veem
       // {docs:[]}) quanto o de documento único (settings/balloons, vê
       // exists()/data()) — o admin não distingue no mock, cada callback só

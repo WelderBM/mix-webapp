@@ -62,6 +62,7 @@ import { NaturaTab } from "@/components/admin/NaturaTab";
 import { ProductsTab } from "@/components/admin/ProductsTab";
 import { SectionsTab } from "@/components/admin/SectionsTab";
 import { BalloonsTab } from "@/components/admin/BalloonsTab";
+import type { ProductsLoadStatus } from "@/components/admin/BalloonSizeMigration";
 import { RibbonsTab } from "@/components/admin/RibbonsTab";
 import { ConfigTab } from "@/components/admin/ConfigTab";
 import { NoturnoImportBanner } from "@/components/admin/NoturnoImportBanner";
@@ -152,6 +153,10 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
   };
 
   const [allProducts, setAllProducts] = useState<Product[]>([]);
+  // Prontidão da lista para a migração dos balões (#603): "ready" só com
+  // confirmação do servidor; cache (parcial) fica "loading"; erro do listener
+  // bloqueia a gravação até recarregar.
+  const [allProductsStatus, setAllProductsStatus] = useState<ProductsLoadStatus>("loading");
 
   const [settings, setSettings] = useState<StoreSettings>({
     id: "general",
@@ -217,10 +222,25 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
     // Buscar Produtos
     const unsubProd = onSnapshot(
       query(collection(db, "products"), orderBy("name")),
-      (s) =>
-        setAllProducts(
-          s.docs.map((d) => ({ id: d.id, ...d.data() } as Product))
-        )
+      // Metadados ligados para saber quando a lista veio do servidor: o
+      // primeiro snapshot pode sair do cache com só parte dos produtos e a
+      // confirmação do servidor pode chegar sem nenhuma mudança de documento.
+      { includeMetadataChanges: true },
+      (s) => {
+        // Mudança só de metadados não troca a lista (mesmo comportamento de antes).
+        if (s.docChanges().length > 0) {
+          setAllProducts(
+            s.docs.map((d) => ({ id: d.id, ...d.data() } as Product))
+          );
+        }
+        setAllProductsStatus((prev) =>
+          prev === "error" ? prev : s.metadata.fromCache ? "loading" : "ready"
+        );
+      },
+      (err) => {
+        console.error(err);
+        setAllProductsStatus("error");
+      }
     );
 
     // settings/general é lido pelo ThemeProvider (aplica o tema em toda a
@@ -483,6 +503,7 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
                 balloonConfig={balloonConfig}
                 setBalloonConfig={setBalloonConfig}
                 allProducts={allProducts}
+                allProductsStatus={allProductsStatus}
               />
             </TabsContent>
 
