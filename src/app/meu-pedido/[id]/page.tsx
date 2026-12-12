@@ -12,11 +12,18 @@ import Link from "next/link";
 import { BackButton } from "@/components/ui/BackButton";
 import { cn } from "@/lib/utils";
 import { getCartItemTotalOrNull } from "@/lib/cart-pricing";
+import { SITE_URL } from "@/lib/siteUrl";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
+import { trackingUrl } from "@/lib/orderMessage";
+import { useSettingsStore } from "@/store/settingsStore";
 
 export default function OrderTrackingPage() {
   const { id } = useParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  // Número das Configurações (mesmo padrão do FloatingWhatsApp/StoreHeader);
+  // vazio, storeWhatsAppUrl cai no número oficial da loja.
+  const whatsappNumber = useSettingsStore((s) => s.settings.whatsappNumber);
 
   useEffect(() => {
     const fetchOrder = async () => {
@@ -39,9 +46,9 @@ export default function OrderTrackingPage() {
     return (
       <div className="h-screen flex flex-col items-center justify-center bg-slate-50 gap-4">
         <h1 className="font-bold text-xl">Pedido não encontrado 😕</h1>
-        <Link href="/">
-          <Button variant="outline">Ir para Loja</Button>
-        </Link>
+        <Button asChild variant="outline">
+          <Link href="/">Ir para Loja</Link>
+        </Button>
       </div>
     );
 
@@ -170,14 +177,24 @@ export default function OrderTrackingPage() {
 
         {/* AJUDA */}
         <div className="text-center">
-          <Link href="https://wa.me/5595991111111" target="_blank">
-            <Button
-              variant="outline"
-              className="gap-2 text-slate-500 hover:text-green-600"
+          <Button
+            asChild
+            variant="outline"
+            className="gap-2 text-slate-500 hover:text-green-600"
+          >
+            <a
+              href={storeWhatsAppUrl(
+                whatsappNumber,
+                pageHelloText(
+                  trackingUrl(SITE_URL, encodeURIComponent(order.id)),
+                ),
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
             >
               <MessageCircle size={16} /> Precisa de ajuda? Fale conosco
-            </Button>
-          </Link>
+            </a>
+          </Button>
         </div>
       </div>
     </div>
