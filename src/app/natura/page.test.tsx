@@ -5,7 +5,7 @@ import NaturaPage from "./page";
 
 // Página é um Server Component async que busca produtos/settings no Firestore.
 // Mockamos firebase/firestore pra resolver com dados vazios e testar só a
-// renderização (hero via next/image + ISR config), sem tocar em rede real.
+// renderização (hero sem banco de imagem + aviso/copy), sem tocar em rede real.
 vi.mock("firebase/firestore", async () => {
   const actual = await vi.importActual<typeof import("firebase/firestore")>(
     "firebase/firestore"
@@ -45,15 +45,19 @@ describe("NaturaPage", () => {
     expect(text).not.toMatch(/consultoria especializada/i);
   });
 
-  it("renders the hero image via next/image with fill, priority and real sizes instead of a CSS background", async () => {
+  it("não usa banco de imagem no hero nem bg-cover e mantém apenas foto real da loja", async () => {
     const jsx = await NaturaPage();
     const { container } = render(jsx);
 
     expect(container.innerHTML).not.toContain("bg-cover");
+    expect(container.innerHTML).not.toContain("images.unsplash.com");
+    expect(container.querySelector("section")?.querySelector("img")).toBeNull();
 
-    const heroImg = container.querySelector("img");
-    expect(heroImg).not.toBeNull();
-    expect(heroImg?.getAttribute("sizes")).toBe("100vw");
-    expect(heroImg?.src).toContain("images.unsplash.com");
+    const imgs = Array.from(container.querySelectorAll("img"));
+    expect(imgs.length).toBeGreaterThan(0);
+    expect(imgs.every((img) => !img.src.includes("images.unsplash.com"))).toBe(
+      true
+    );
+    expect(imgs[0]?.src).toContain("loja-fachada.webp");
   });
 });
