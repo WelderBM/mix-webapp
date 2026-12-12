@@ -62,8 +62,39 @@ export function RibbonUsageCarousel({
     list.scrollBy({ left: direction * step });
   };
 
+  const alignment =
+    visible.length <= 2
+      ? " justify-center"
+      : visible.length === 3
+        ? " sm:justify-center"
+        : visible.length === 4
+          ? " lg:justify-center"
+          : "";
+
+  const itemClassName =
+    visible.length === 1
+      ? "w-full max-w-[18rem] shrink-0 snap-start"
+      : visible.length === 2
+        ? "w-[44%] shrink-0 snap-start sm:w-[calc((100%-0.75rem)/2)] sm:max-w-[16rem]"
+        : visible.length === 3
+          ? "w-[44%] shrink-0 snap-start sm:w-[calc((100%-1.5rem)/3)] sm:max-w-[15rem]"
+          : visible.length === 4
+            ? "w-[44%] shrink-0 snap-start sm:w-[calc((100%-1.5rem)/3)] lg:w-[calc((100%-2.25rem)/4)] lg:max-w-[15rem]"
+            : "w-[44%] shrink-0 snap-start sm:w-[calc((100%-1.5rem)/3)] lg:w-[calc((100%-2.25rem)/4)] xl:w-[calc((100%-3rem)/5)]";
+
+  const sizes =
+    visible.length === 1
+      ? "(max-width: 319px) calc(100vw - 32px), 288px"
+      : visible.length === 2
+        ? "(max-width: 639px) calc(44vw - 14px), 256px"
+        : visible.length === 3
+          ? "(max-width: 639px) calc(44vw - 14px), (max-width: 775px) calc(33.34vw - 18.67px), 240px"
+          : visible.length === 4
+            ? "(max-width: 639px) calc(44vw - 14px), (max-width: 1023px) calc(33.34vw - 18.67px), 240px"
+            : "(max-width: 639px) calc(44vw - 14px), (max-width: 1023px) calc(33.34vw - 18.67px), (max-width: 1151px) calc(25vw - 17px), (max-width: 1279px) 271px, 216px";
+
   return (
-    <section className="my-6 min-w-0 px-4" aria-labelledby={titleId}>
+    <section className="my-4 min-w-0 px-4" aria-labelledby={titleId}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id={titleId} className="text-lg font-bold text-slate-800">Ideias com fitas</h2>
         {visible.length > 1 && (
@@ -81,13 +112,7 @@ export function RibbonUsageCarousel({
         ref={track}
         aria-labelledby={titleId}
         tabIndex={0}
-        className={`flex snap-x snap-mandatory gap-3 overflow-x-auto${
-          visible.length === 1
-            ? " justify-center"
-            : visible.length === 2
-              ? " sm:justify-center"
-              : ""
-        }`}
+        className={`flex snap-x snap-mandatory gap-3 overflow-x-auto${alignment}`}
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
@@ -95,28 +120,15 @@ export function RibbonUsageCarousel({
         }}
       >
         {visible.map((photo) => (
-          <li
-            key={photo.id}
-            className={
-              visible.length === 1
-                ? "w-full max-w-md shrink-0 snap-start"
-                : visible.length === 2
-                  ? "w-[83%] shrink-0 snap-start sm:w-[calc((100%-0.75rem)/2)] lg:max-w-md"
-                  : "w-[83%] shrink-0 snap-start sm:w-[calc((100%-0.75rem)/2)] lg:w-[calc((100%-1.5rem)/3)]"
-            }
-          >
-            <div className="relative aspect-square overflow-hidden rounded-xl bg-slate-100">
+          <li key={photo.id} className={itemClassName}>
+            <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-slate-100 ring-1 ring-inset ring-slate-200/70">
               <SafeImage
                 src={photo.url}
                 alt={photo.description}
                 name="RIBBON"
                 fill
-                sizes={
-                  visible.length < 3
-                    ? "(max-width: 639px) 83vw, 50vw"
-                    : "(max-width: 639px) 83vw, (max-width: 1023px) 50vw, 33vw"
-                }
-                className="object-cover"
+                sizes={sizes}
+                className="object-contain"
               />
             </div>
           </li>
