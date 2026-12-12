@@ -67,7 +67,7 @@ Um padrão comum neste admin: `useState` inicializado com um objeto default (`{ 
 ### Dado salvo no navegador por uma versão antiga não pode derrubar a renderização
 Logo depois da promoção para produção (21/10/2026), a home quebrava inteira ("Algo deu errado") para quem tinha no `localStorage` um item de carrinho salvo pela versão anterior: o snapshot do produto não tinha preço efetivo, e `getCartItemTotal` lança de propósito (para nunca cobrar R$ 0) — mas era chamado durante a renderização do `CartSidebar`. Em navegador limpo nada aparecia; só reproduziu injetando o carrinho legado.
 
-**Padrão**: todo estado persistido (`zustand/persist`, `localStorage`) é dado não confiável vindo do passado. Valide e descarte o que não serve **na reidratação** (`merge` do `persist`, ver `dropUnpricedCartItems`), e use variantes que não lançam (`getCartItemTotalOrNull`) em telas que exibem dado já gravado. Para reproduzir bug "só na minha máquina", suspeite primeiro de storage antigo.
+**Padrão**: todo estado persistido (`zustand/persist`, `localStorage`) é dado não confiável vindo do passado. Valide e descarte o que não serve **na reidratação** (`merge` do `persist`, ver `restorePersistedCartItems`/`isRenderableCartItem`, que conferem também a forma dos campos aninhados, ex. `variants: [null]`; linha válida mas indisponível fica marcada, não é apagada em silêncio), e use variantes que não lançam (`getCartItemTotalOrNull`) em telas que exibem dado já gravado. Para reproduzir bug "só na minha máquina", suspeite primeiro de storage antigo.
 
 ### Favicon ICO com quadros PNG RGB pode compilar no navegador, mas falhar no Turbopack
 
@@ -228,3 +228,6 @@ Uma resposta de erro com status 200 vira a versão em cache até a próxima reva
 
 ### Zustand no servidor devolve SEMPRE o estado inicial da store
 No HTML do servidor, `useStore()` usa o `getInitialState()` da store (snapshot do servidor do `useSyncExternalStore`), e nenhum `setState` feito num `useEffect` roda ali. Um teste do tipo `store.x.id ? store.x : propDoServidor` sempre escolhe a store se o estado inicial já tiver `id`. A home caiu nisso: `DEFAULT_SETTINGS` nasce com `id: "general"` e `homeSections: []`, e o HTML que o Google lê saía "Sua vitrine está vazia", mesmo com seções ativas no Firestore. **Padrão:** só preferir a store quando ela estiver carregada de fato (`isLoading === false`). Até lá, usar a prop que veio do Server Component. Teste com `renderToString`, que reproduz o servidor. Achado real: `HomeClient.tsx` (27/11).
+
+### Handler assíncrono que grava pedido: reler o store DEPOIS do `await`
+No item 5 o `handleCheckout` capturava itens/estoque conhecido antes de reler o catálogo. Durante a espera, a leitura da abertura podia confirmar um esgotado (ou o cliente aumentar uma quantidade), e o pedido saía com o estado velho, ou com total maior que o mostrado. **Padrão:** guardar o que o cliente viu no clique (linhas indisponíveis e total), reler o store com `getState()` depois de todo `await`, tirar validação, itens e total dessa mesma leitura sem outro `await` até gravar, e exigir novo clique se o total subiu ou se uma linha antes indisponível voltou.

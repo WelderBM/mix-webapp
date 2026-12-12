@@ -60,22 +60,54 @@ const cartItem = {
 };
 
 const removeItemMock = vi.fn();
+const removeItemsMock = vi.fn();
 const updateQuantityMock = vi.fn();
 const closeCartMock = vi.fn();
 const clearCartMock = vi.fn();
-const getCartTotalMock = vi.fn(() => 15);
+// Itens do carrinho, trocáveis por teste (resetados no beforeEach global).
+const cartState: { items: any[] } = { items: [cartItem] };
 
-vi.mock("@/store/cartStore", () => ({
-  useCartStore: () => ({
-    items: [cartItem],
+// Ações do store são mocks, mas o `knownLive` (o que as leituras do catálogo
+// já confirmaram, item 5) usa um zustand de verdade: o CartSidebar grava nele
+// e relê com getState() depois das esperas do checkout.
+vi.mock("@/store/cartStore", async () => {
+  const { create } = await import("zustand");
+  const { buildKnownLiveProducts } = await import("@/lib/cart-pricing");
+  const live = create<{ knownLive: Record<string, any> }>()(() => ({ knownLive: {} }));
+  const recordLiveProducts = (ids: string[], products: any[]) =>
+    live.setState((s) => ({
+      knownLive: { ...s.knownLive, ...buildKnownLiveProducts(ids, products) },
+    }));
+  // Token de geração: aqui não importa a ordem (o store real é testado no
+  // CartSidebar.race.test e no cartStore.test).
+  let gen = 0;
+  const beginLiveRead = () => ++gen;
+  const snapshot = () => ({
+    items: cartState.items,
     isCartOpen: true,
     closeCart: closeCartMock,
     removeItem: removeItemMock,
+    removeItems: removeItemsMock,
     updateQuantity: updateQuantityMock,
-    getCartTotal: getCartTotalMock,
     clearCart: clearCartMock,
-  }),
-}));
+    knownLive: live.getState().knownLive,
+    recordLiveProducts,
+    beginLiveRead,
+  });
+  const useCartStore: any = () => {
+    live((s) => s.knownLive);
+    return snapshot();
+  };
+  useCartStore.getState = snapshot;
+  useCartStore.__resetKnownLive = () => live.setState({ knownLive: {} });
+  return { useCartStore };
+});
+
+beforeEach(async () => {
+  cartState.items = [cartItem];
+  const { useCartStore } = await import("@/store/cartStore");
+  (useCartStore as any).__resetKnownLive();
+});
 
 // Produtos do carrinho lidos por id (#399), trocáveis por teste:
 // `products: null` simula a leitura falhando (#419).
@@ -526,7 +558,10 @@ describe("CartSidebar — produtos do carrinho lidos por id (#399)", () => {
   it("item que saiu de venda aparece como indisponível depois da leitura", async () => {
     liveState.products = [];
     render(<CartSidebar />);
-    expect(await screen.findByText(/não está mais disponível/)).toBeTruthy();
+    // O motivo aparece no resumo do topo e na própria linha (item 5).
+    expect(
+      await screen.findByText(/não está mais disponível.*Remova pra continuar/)
+    ).toBeTruthy();
   });
 
   it("no checkout relê por id e barra item que saiu de venda", async () => {
@@ -618,6 +653,100 @@ describe("CartSidebar — leitura dos produtos falhou (#419)", () => {
         expect.stringContaining("não está mais disponível")
       )
     );
+    expect(addDocMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("CartSidebar — item 5: indisponíveis no carrinho", () => {
+  const outItem = {
+    cartId: "cart-2",
+    type: "SIMPLE" as const,
+    quantity: 1,
+    product: { id: "prod-2", name: "Vela Dourada", price: 20, type: "DEFAULT", disabled: false, inStock: false },
+  };
+  const goneItem = {
+    cartId: "cart-3",
+    type: "SIMPLE" as const,
+    quantity: 2,
+    product: { id: "prod-3", name: "Caneca Azul", price: 30, type: "DEFAULT", disabled: false },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    (window as any).open = vi.fn();
+    liveState.products = [cartItem.product, outItem.product];
+  });
+
+  it("M3: resumo no topo com contagem, lista dos bloqueados e remoção coletiva explícita", async () => {
+    cartState.items = [cartItem, outItem, goneItem];
+    render(<CartSidebar />);
+    // prod-3 não volta na leitura → confirmado fora de venda
+    expect(await screen.findByText("2 itens indisponíveis no carrinho")).toBeTruthy();
+    const summary = document.getElementById("cart-unavailable-summary")!;
+    expect(summary.textContent).toContain("Vela Dourada está esgotado no momento.");
+    expect(summary.textContent).toContain("Caneca Azul não está mais disponível para venda.");
+    expect(summary.textContent).not.toContain("Balão Metalizado");
+
+    fireEvent.click(screen.getByText("Remover itens indisponíveis"));
+    expect(removeItemsMock).toHaveBeenCalledWith(["cart-2", "cart-3"]);
+    expect(removeItemMock).not.toHaveBeenCalled();
+  });
+
+  it("M3: finalizar aparece desabilitado e sinalizado com indisponível conhecido; '+' da linha trava", () => {
+    cartState.items = [cartItem, outItem];
+    render(<CartSidebar />);
+    const finish = screen.getByText("Finalizar Pedido").closest("button")!;
+    expect(finish.getAttribute("aria-disabled")).toBe("true");
+    expect(finish.getAttribute("aria-describedby")).toBe("cart-checkout-blocked");
+    expect(screen.getByText("Remova os itens indisponíveis para finalizar.")).toBeTruthy();
+
+    const plus = screen.getAllByLabelText("Aumentar quantidade");
+    expect((plus[0] as HTMLButtonElement).disabled).toBe(false);
+    expect((plus[1] as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("sem indisponíveis: sem resumo e botão sem sinalização", async () => {
+    render(<CartSidebar />);
+    await waitFor(() => expect(fetchLiveMock).toHaveBeenCalledTimes(1));
+    expect(document.getElementById("cart-unavailable-summary")).toBeNull();
+    const finish = screen.getByText("Finalizar Pedido").closest("button")!;
+    expect(finish.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("aviso usa o tratamento visual da identidade (#FDECEC + vermelho escuro), sem roxo/rosa", () => {
+    cartState.items = [cartItem, outItem];
+    render(<CartSidebar />);
+    const summary = document.getElementById("cart-unavailable-summary")!;
+    expect(summary.className).toContain("bg-[#FDECEC]");
+    expect(summary.className).toContain("text-[#6B0F1A]");
+    expect(summary.className).not.toMatch(/purple|pink|violet|fuchsia/);
+    const lineNotice = screen.getByText(/Remova pra continuar/);
+    expect(lineNotice.className).toContain("bg-[#FDECEC]");
+    expect(lineNotice.className).toContain("text-[#6B0F1A]");
+  });
+
+  it("linha indisponível fica fora do total exibido", () => {
+    cartState.items = [cartItem, outItem];
+    render(<CartSidebar />);
+    const totalLabel = screen.getByText("Total");
+    expect(totalLabel.nextElementSibling?.textContent).toMatch(/15,00/);
+  });
+
+  it("B1: catálogo confirma esgotado na abertura → releituras do checkout falham → addDoc NÃO ocorre", async () => {
+    const sonner = await import("sonner");
+    liveState.products = [{ ...cartItem.product, inStock: false }];
+    render(<CartSidebar />);
+    expect(await screen.findByText(/esgotado no momento.*Remova pra continuar/)).toBeTruthy();
+
+    liveState.products = null; // as duas leituras do checkout falham
+    fillContact();
+    fireEvent.click(screen.getByText("Finalizar Pedido"));
+
+    await waitFor(() =>
+      expect(sonner.toast.error).toHaveBeenCalledWith(expect.stringContaining("esgotado"))
+    );
+    expect(fetchLiveMock).toHaveBeenCalledTimes(3);
     expect(addDocMock).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/store/cartStore";
 import { cn, formatCurrency } from "@/lib/utils";
 import { getEffectiveUnitPrice, getEffectiveUnitLabel } from "@/lib/ribbon-pricing";
+import { getPurchaseBlock } from "@/lib/purchasable";
 import { useKitBuilderStore } from "@/store/kitBuilderStore";
 // NOVO IMPORT:
 import { SafeImage } from "@/components/ui/SafeImage";
@@ -31,10 +32,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const openKitBuilder = useKitBuilderStore((state) => state.openKitBuilder);
 
   const finalPrice = getEffectiveUnitPrice(product);
-  // `null` = não dá pra vender agora (fita sem preço configurado pro
-  // estado atual) — nunca tratado como grátis. Kits não dependem disso:
-  // o preço deles é calculado ao vivo no KitBuilderModal, não em product.price.
-  const priceUnavailable = finalPrice == null && product.type !== "ASSEMBLED_KIT";
+  // Regra única de comprável (item 5). Preço `null` = não dá pra vender agora
+  // (fita sem preço configurado pro estado atual) — nunca tratado como
+  // grátis. Kit pronto devolve null: o preço dele é calculado ao vivo no
+  // KitBuilderModal, não em product.price.
+  const purchaseBlock = getPurchaseBlock(product);
+  const soldOut = purchaseBlock === "out_of_stock";
+  // Produto com variações nunca entra direto pelo card (sem variação
+  // escolhida a compra contornaria variação esgotada): vai para a página do
+  // produto, que tem o seletor — inclusive fita, já que /fitas não escolhe
+  // variação.
+  const variantRequired = purchaseBlock === "variant_required";
+  // Selo "Oferta" não aparece em produto esgotado.
+  const showOffer =
+    !soldOut &&
+    product.originalPrice != null &&
+    finalPrice != null &&
+    product.originalPrice > finalPrice;
 
   // Fitas não têm PDP standalone como destino "natural" a partir da vitrine:
   // levam pra Central de Fitas (/fitas) já com a fita em questão selecionada,
@@ -57,10 +71,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     e.preventDefault();
     if (product.type === "ASSEMBLED_KIT" && product.id) {
       openKitBuilder();
-    } else if (onSelect) {
+      return;
+    }
+    // Esgotado, sem preço ou exigindo variação: nem onSelect nem addItem.
+    if (purchaseBlock) return;
+    if (onSelect) {
       onSelect(product);
     } else {
-      if (priceUnavailable) return;
       addItem({
         cartId: crypto.randomUUID(),
         type: "SIMPLE",
@@ -86,13 +103,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           />
 
-          {product.originalPrice != null &&
-            finalPrice != null &&
-            product.originalPrice > finalPrice && (
-              <div className="absolute left-2 top-2 rounded-full bg-[#E3141E] px-3 py-1 text-xs font-bold text-white shadow-md z-10">
-                Oferta
-              </div>
-            )}
+          {showOffer && (
+            <div className="absolute left-2 top-2 rounded-full bg-[#E3141E] px-3 py-1 text-xs font-bold text-white shadow-md z-10">
+              Oferta
+            </div>
+          )}
         </div>
       ) : (
         <Link
@@ -108,13 +123,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           />
 
-          {product.originalPrice != null &&
-            finalPrice != null &&
-            product.originalPrice > finalPrice && (
-              <div className="absolute left-2 top-2 rounded-full bg-[#E3141E] px-3 py-1 text-xs font-bold text-white shadow-md z-10">
-                Oferta
-              </div>
-            )}
+          {showOffer && (
+            <div className="absolute left-2 top-2 rounded-full bg-[#E3141E] px-3 py-1 text-xs font-bold text-white shadow-md z-10">
+              Oferta
+            </div>
+          )}
         </Link>
       )}
 
@@ -144,13 +157,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {/* PRICE */}
           <div className="flex items-center justify-between">
             <div className="flex flex-col">
-              {product.originalPrice != null &&
-                finalPrice != null &&
-                product.originalPrice > finalPrice && (
-                  <span className="text-xs text-slate-600 line-through">
-                    R$ {product.originalPrice.toFixed(2)}
-                  </span>
-                )}
+              {showOffer && (
+                <span className="text-xs text-slate-600 line-through">
+                  R$ {product.originalPrice!.toFixed(2)}
+                </span>
+              )}
               {finalPrice != null ? (
                 <div className="flex items-baseline gap-1">
                   <span className="text-lg font-extrabold text-[#6B0F1A] whitespace-nowrap">
@@ -182,9 +193,30 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             </Button>
           ) : (
             <div className="w-full">
-              {/* Lógica de Botão: Se tiver variações (imagens extras com label), obriga a ver detalhes.
-                  Sem redirect (fita dentro da própria Central), o clique sempre fica no onSelect. */}
-              {!isRibbonRedirectDisabled &&
+              {/* Lógica de Botão (item 5): esgotado ou sem preço trava o botão,
+                  com ou sem várias imagens. Produto com variações vai para a
+                  página do produto escolher a opção. Se tiver variações antigas
+                  (imagens extras com label), obriga a ver detalhes. Sem redirect
+                  (fita dentro da própria Central), o clique fica no onSelect. */}
+              {soldOut || purchaseBlock === "price_unavailable" ? (
+                <Button
+                  className="w-full bg-slate-100 text-slate-500 gap-2 font-bold h-11 shadow-none cursor-not-allowed"
+                  disabled
+                >
+                  <ShoppingCart size={18} />
+                  {soldOut ? "Esgotado" : "Indisponível"}
+                </Button>
+              ) : variantRequired ? (
+                <Link href={`/produto/${product.id}`} className="w-full block">
+                  <Button
+                    className="w-full bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-200 gap-2 font-bold h-11 shadow-sm hover:shadow-md transition-all"
+                    variant="ghost"
+                  >
+                    <ShoppingCart size={16} className="text-slate-500" />
+                    Ver Opções
+                  </Button>
+                </Link>
+              ) : !isRibbonRedirectDisabled &&
               product.images &&
               product.images.length > 1 ? (
                 <Link href={productHref} className="w-full block">
@@ -200,10 +232,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 <Button
                   className="w-full bg-[#E3141E] hover:bg-[#B30F1F] text-white gap-2 font-bold shadow-[#FDECEC] shadow-md h-11 transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
                   onClick={handleAction}
-                  disabled={priceUnavailable}
                 >
                   <ShoppingCart size={18} />
-                  {priceUnavailable ? "Indisponível" : "Adicionar"}
+                  Adicionar
                 </Button>
               )}
             </div>

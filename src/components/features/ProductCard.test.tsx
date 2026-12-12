@@ -5,10 +5,14 @@ import { ProductCard } from "./ProductCard";
 import { Product } from "@/types";
 
 // Mock stores
+const { addItemMock, openCartMock } = vi.hoisted(() => ({
+  addItemMock: vi.fn(),
+  openCartMock: vi.fn(),
+}));
 vi.mock("@/store/cartStore", () => ({
   useCartStore: () => ({
-    addItem: vi.fn(),
-    openCart: vi.fn(),
+    addItem: addItemMock,
+    openCart: openCartMock,
   }),
 }));
 
@@ -167,6 +171,105 @@ describe("ProductCard", () => {
       );
       screen.getByText("Adicionar").click();
       expect(onSelect).toHaveBeenCalledWith(product);
+    });
+
+    it("item 5: rolo esgotado trava o botão e não chama onSelect", () => {
+      const product = makeRibbon({ inStock: false });
+      const onSelect = vi.fn();
+      render(<ProductCard product={product} onSelect={onSelect} disableRibbonRedirect />);
+      const button = screen.getByText("Esgotado").closest("button")!;
+      expect(button.disabled).toBe(true);
+      button.click();
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("M5: rolo com variação, sem redirect → 'Ver Opções' para /produto/[id], sem onSelect nem addItem", () => {
+      const product = makeRibbon({
+        variants: [{ id: "v1", type: "Cor", name: "Azul", inStock: true }],
+      });
+      const onSelect = vi.fn();
+      render(<ProductCard product={product} onSelect={onSelect} disableRibbonRedirect />);
+      expect(screen.queryByText("Adicionar")).toBeNull();
+      const link = screen.getByText("Ver Opções").closest("a")!;
+      expect(link.getAttribute("href")).toBe("/produto/ribbon-1");
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(addItemMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("item 5 — indisponível não segue comprável pelo card", () => {
+    it("produto esgotado: botão 'Esgotado' travado, sem addItem", () => {
+      render(<ProductCard product={makeProduct({ inStock: false })} />);
+      const button = screen.getByText("Esgotado").closest("button")!;
+      expect(button.disabled).toBe(true);
+      button.click();
+      expect(addItemMock).not.toHaveBeenCalled();
+      expect(screen.queryByText("Adicionar")).toBeNull();
+    });
+
+    it("regressão: inStock ausente continua com 'Adicionar' e adiciona", () => {
+      const product = makeProduct();
+      delete (product as Partial<Product>).inStock;
+      render(<ProductCard product={product} />);
+      screen.getByText("Adicionar").click();
+      expect(addItemMock).toHaveBeenCalledTimes(1);
+      expect(openCartMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("B2: imagem única com todas as variações esgotadas → travado, não adiciona direto", () => {
+      const product = makeProduct({
+        images: [{ id: "img-1", url: "url-1", isCover: true }],
+        variants: [
+          { id: "v1", type: "Cor", name: "Azul", inStock: false },
+          { id: "v2", type: "Cor", name: "Rosa", inStock: false },
+        ],
+      });
+      render(<ProductCard product={product} />);
+      const button = screen.getByText("Esgotado").closest("button")!;
+      expect(button.disabled).toBe(true);
+      button.click();
+      expect(addItemMock).not.toHaveBeenCalled();
+    });
+
+    it("B2: imagem única com alguma variação à venda → 'Ver Opções' para a página do produto", () => {
+      const product = makeProduct({
+        id: "prod-var",
+        variants: [
+          { id: "v1", type: "Cor", name: "Azul", inStock: false },
+          { id: "v2", type: "Cor", name: "Verde", inStock: true },
+        ],
+      });
+      render(<ProductCard product={product} />);
+      expect(screen.queryByText("Adicionar")).toBeNull();
+      expect(screen.getByText("Ver Opções").closest("a")!.getAttribute("href")).toBe(
+        "/produto/prod-var"
+      );
+      expect(addItemMock).not.toHaveBeenCalled();
+    });
+
+    it("várias imagens + esgotado: comunica 'Esgotado' em vez de 'Ver Opções'", () => {
+      const product = makeProduct({
+        inStock: false,
+        images: [
+          { id: "img-1", url: "url-1", isCover: true },
+          { id: "img-2", url: "url-2", isCover: false },
+        ],
+      });
+      render(<ProductCard product={product} />);
+      expect(screen.getByText("Esgotado")).toBeInTheDocument();
+      expect(screen.queryByText("Ver Opções")).toBeNull();
+    });
+
+    it("selo 'Oferta' não aparece em esgotado (e aparece no comprável)", () => {
+      const { unmount } = render(
+        <ProductCard product={makeProduct({ price: 100, originalPrice: 150 })} />
+      );
+      expect(screen.getByText("Oferta")).toBeInTheDocument();
+      unmount();
+      render(
+        <ProductCard product={makeProduct({ price: 100, originalPrice: 150, inStock: false })} />
+      );
+      expect(screen.queryByText("Oferta")).toBeNull();
     });
   });
 });
