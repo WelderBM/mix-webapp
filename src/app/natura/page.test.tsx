@@ -55,9 +55,10 @@ describe("NaturaPage", () => {
 
     const imgs = Array.from(container.querySelectorAll("img"));
     expect(imgs.length).toBeGreaterThan(0);
-    expect(imgs.every((img) => !img.src.includes("images.unsplash.com"))).toBe(
-      true
-    );
+    // Hostname exato (não substring) p/ não disparar o CodeQL de sanitização.
+    expect(
+      imgs.every((img) => new URL(img.src).hostname !== "images.unsplash.com")
+    ).toBe(true);
     expect(imgs[0]?.src).toContain("loja-fachada.webp");
   });
 });
