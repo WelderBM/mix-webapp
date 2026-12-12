@@ -37,4 +37,32 @@ describe("RibbonUsageCarousel", () => {
     expect(getDocMock).toHaveBeenCalledTimes(1);
     expect(docMock).toHaveBeenCalledWith({}, "settings", "ribbonUsagePhotos");
   });
+
+  it("com 3+ fotos, usa densidade compacta e proporção 4/3", async () => {
+    getDocMock.mockResolvedValue({
+      data: () => ({
+        photos: [
+          photo("a", "Laço cetim", "Lisa"),
+          photo("b", "Laço estampado", "Decorada"),
+          photo("c", "Laço duplo", "Lisa"),
+        ],
+      }),
+    });
+    render(<RibbonUsageCarousel page="home" />);
+
+    const first = await screen.findByText("Laço cetim");
+    const labels = [first, screen.getByText("Laço estampado"), screen.getByText("Laço duplo")];
+
+    for (const label of labels) {
+      const item = label.closest("li");
+      expect(item).toHaveClass(
+        "w-[44%]",
+        "sm:w-[calc((100%-1.5rem)/3)]",
+        "lg:w-[calc((100%-2.25rem)/4)]",
+        "xl:w-[calc((100%-3rem)/5)]",
+      );
+      expect(label.parentElement).toHaveClass("aspect-[4/3]");
+      expect(label.parentElement).not.toHaveClass("aspect-square");
+    }
+  });
 });

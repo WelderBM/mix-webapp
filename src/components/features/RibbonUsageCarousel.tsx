@@ -63,7 +63,7 @@ export function RibbonUsageCarousel({
   };
 
   return (
-    <section className="my-6 min-w-0 px-4" aria-labelledby={titleId}>
+    <section className="my-4 min-w-0 px-4" aria-labelledby={titleId}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id={titleId} className="text-lg font-bold text-slate-800">Ideias com fitas</h2>
         {visible.length > 1 && (
@@ -82,11 +82,7 @@ export function RibbonUsageCarousel({
         aria-labelledby={titleId}
         tabIndex={0}
         className={`flex snap-x snap-mandatory gap-3 overflow-x-auto${
-          visible.length === 1
-            ? " justify-center"
-            : visible.length === 2
-              ? " sm:justify-center"
-              : ""
+          visible.length <= 2 ? " justify-center" : ""
         }`}
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -99,22 +95,24 @@ export function RibbonUsageCarousel({
             key={photo.id}
             className={
               visible.length === 1
-                ? "w-full max-w-md shrink-0 snap-start"
+                ? "w-full max-w-[18rem] shrink-0 snap-start"
                 : visible.length === 2
-                  ? "w-[83%] shrink-0 snap-start sm:w-[calc((100%-0.75rem)/2)] lg:max-w-md"
-                  : "w-[83%] shrink-0 snap-start sm:w-[calc((100%-0.75rem)/2)] lg:w-[calc((100%-1.5rem)/3)]"
+                  ? "w-[44%] shrink-0 snap-start sm:w-[calc((100%-0.75rem)/2)] lg:max-w-sm"
+                  : "w-[44%] shrink-0 snap-start sm:w-[calc((100%-1.5rem)/3)] lg:w-[calc((100%-2.25rem)/4)] xl:w-[calc((100%-3rem)/5)]"
             }
           >
-            <div className="relative aspect-square overflow-hidden rounded-xl bg-slate-100">
+            <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-slate-100">
               <SafeImage
                 src={photo.url}
                 alt={photo.description}
                 name="RIBBON"
                 fill
                 sizes={
-                  visible.length < 3
-                    ? "(max-width: 639px) 83vw, 50vw"
-                    : "(max-width: 639px) 83vw, (max-width: 1023px) 50vw, 33vw"
+                  visible.length === 1
+                    ? "(max-width: 320px) 100vw, 288px"
+                    : visible.length === 2
+                      ? "(max-width: 639px) 44vw, 50vw"
+                      : "(max-width: 639px) 44vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 20vw"
                 }
                 className="object-cover"
               />
