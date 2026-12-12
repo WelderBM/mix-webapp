@@ -7,12 +7,27 @@ const { getDocMock, docMock } = vi.hoisted(() => ({ getDocMock: vi.fn(), docMock
 vi.mock("@/lib/firebase", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => ({ doc: docMock, getDoc: getDocMock }));
 vi.mock("@/components/ui/SafeImage", () => ({
-  SafeImage: ({ alt }: { alt: string }) => <span>{alt}</span>,
+  SafeImage: ({ alt, sizes, className }: { alt: string; sizes?: string; className?: string }) => (
+    <span data-sizes={sizes} data-class={className}>{alt}</span>
+  ),
 }));
 
 const photo = (id: string, description: string, finish: string) => ({
   id, description, finish, colors: [], url: `https://firebasestorage.googleapis.com/v0/b/dummy/o/${id}`,
 });
+
+async function renderPhotos(count: number) {
+  const photos = Array.from({ length: count }, (_, index) =>
+    photo(String(index), `Laço ${index + 1}`, "Lisa"),
+  );
+  getDocMock.mockResolvedValue({ data: () => ({ photos }) });
+  render(<RibbonUsageCarousel page="home" />);
+
+  const labels = await Promise.all(
+    photos.map(({ description }) => screen.findByText(description)),
+  );
+  return { labels, list: screen.getByRole("list", { name: "Ideias com fitas" }) };
+}
 
 describe("RibbonUsageCarousel", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -38,31 +53,83 @@ describe("RibbonUsageCarousel", () => {
     expect(docMock).toHaveBeenCalledWith({}, "settings", "ribbonUsagePhotos");
   });
 
-  it("com 3+ fotos, usa densidade compacta e proporção 4/3", async () => {
-    getDocMock.mockResolvedValue({
-      data: () => ({
-        photos: [
-          photo("a", "Laço cetim", "Lisa"),
-          photo("b", "Laço estampado", "Decorada"),
-          photo("c", "Laço duplo", "Lisa"),
-        ],
-      }),
-    });
-    render(<RibbonUsageCarousel page="home" />);
-
-    const first = await screen.findByText("Laço cetim");
-    const labels = [first, screen.getByText("Laço estampado"), screen.getByText("Laço duplo")];
-
-    for (const label of labels) {
-      const item = label.closest("li");
-      expect(item).toHaveClass(
+  it.each([
+    {
+      count: 1,
+      alignment: "justify-center",
+      absentAlignments: ["sm:justify-center", "lg:justify-center"],
+      itemClasses: ["w-full", "max-w-[18rem]"],
+      sizes: "(max-width: 319px) calc(100vw - 32px), 288px",
+    },
+    {
+      count: 2,
+      alignment: "justify-center",
+      absentAlignments: ["sm:justify-center", "lg:justify-center"],
+      itemClasses: ["w-[44%]", "sm:w-[calc((100%-0.75rem)/2)]", "sm:max-w-[16rem]"],
+      sizes: "(max-width: 639px) calc(44vw - 14px), 256px",
+    },
+    {
+      count: 3,
+      alignment: "sm:justify-center",
+      absentAlignments: ["justify-center", "lg:justify-center"],
+      itemClasses: ["w-[44%]", "sm:w-[calc((100%-1.5rem)/3)]", "sm:max-w-[15rem]"],
+      sizes: "(max-width: 639px) calc(44vw - 14px), (max-width: 775px) calc(33.34vw - 18.67px), 240px",
+    },
+    {
+      count: 4,
+      alignment: "lg:justify-center",
+      absentAlignments: ["justify-center", "sm:justify-center"],
+      itemClasses: [
+        "w-[44%]",
+        "sm:w-[calc((100%-1.5rem)/3)]",
+        "lg:w-[calc((100%-2.25rem)/4)]",
+        "lg:max-w-[15rem]",
+      ],
+      sizes: "(max-width: 639px) calc(44vw - 14px), (max-width: 1023px) calc(33.34vw - 18.67px), 240px",
+    },
+    {
+      count: 5,
+      alignment: null,
+      absentAlignments: ["justify-center", "sm:justify-center", "lg:justify-center"],
+      itemClasses: [
         "w-[44%]",
         "sm:w-[calc((100%-1.5rem)/3)]",
         "lg:w-[calc((100%-2.25rem)/4)]",
         "xl:w-[calc((100%-3rem)/5)]",
+      ],
+      sizes: "(max-width: 639px) calc(44vw - 14px), (max-width: 1023px) calc(33.34vw - 18.67px), (max-width: 1151px) calc(25vw - 17px), (max-width: 1279px) 271px, 216px",
+    },
+  ])("com $count foto(s), aplica o layout e sizes correspondentes", async ({
+    count,
+    alignment,
+    absentAlignments,
+    itemClasses,
+    sizes,
+  }) => {
+    const { labels, list } = await renderPhotos(count);
+
+    expect(list).toHaveClass("flex", "snap-x", "snap-mandatory", "gap-3", "overflow-x-auto");
+    if (alignment) expect(list).toHaveClass(alignment);
+    for (const absentAlignment of absentAlignments) {
+      expect(list).not.toHaveClass(absentAlignment);
+    }
+
+    for (const label of labels) {
+      const item = label.closest("li");
+      const frame = label.parentElement;
+
+      expect(item).toHaveClass(...itemClasses, "shrink-0", "snap-start");
+      expect(frame).toHaveClass(
+        "aspect-[4/3]",
+        "bg-slate-100",
+        "ring-1",
+        "ring-inset",
+        "ring-slate-200/70",
       );
-      expect(label.parentElement).toHaveClass("aspect-[4/3]");
-      expect(label.parentElement).not.toHaveClass("aspect-square");
+      expect(frame).not.toHaveClass("aspect-square");
+      expect(label).toHaveAttribute("data-sizes", sizes);
+      expect(label).toHaveAttribute("data-class", "object-contain");
+      expect(label.getAttribute("data-class")).not.toContain("object-cover");
     }
   });
 });
