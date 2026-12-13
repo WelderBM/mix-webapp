@@ -2,9 +2,11 @@
 // Estados: liberado | pendente (neutro) | bloqueado (vermelho).
 // Pendente: CI ainda rodando ou veredito ainda não postado — não é falha,
 // é espera; o workflow reexecuta em issue_comment/workflow_run/check_run.
-// Bloqueado: bloqueantes>0, veredito de outro SHA, CI falhou, arquivo restrito.
-// Saída sempre "estado: detalhe" — o workflow extrai o estado antes dos
-// dois-pontos; "liberado dev" sem dois-pontos virava failure no check (#633).
+// Bloqueado: bloqueantes>0, veredito de outro SHA, CI falhou, arquivo restrito
+// sem autorização do dono vinculada ao head SHA exato.
+// Autorização: comentário do dono "Dono: autorizo arquivo restrito <head sha>"
+// extraído pelo workflow para autorizacao:{sha}; só libera restrito naquele SHA,
+// nunca dispensa CI verde nem veredito 0 bloqueantes.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 export function avaliar(d) {
@@ -22,7 +24,13 @@ export function avaliar(d) {
     if (typeof v.sha !== "string" || !/^[0-9a-f]{40}$/i.test(v.sha)) bloqueios.push("veredito sem sha obrigatório");
     else if (shaOk && v.sha.toLowerCase() !== d.sha.toLowerCase()) bloqueios.push("veredito de outro SHA");
   }
-  if (d?.restrito) bloqueios.push("arquivo restrito: Welder");
+  if (d?.restrito) {
+    const a = d?.autorizacao;
+    const autorizada = shaOk && a && typeof a === "object"
+      && typeof a.sha === "string" && /^[0-9a-f]{40}$/i.test(a.sha)
+      && a.sha.toLowerCase() === d.sha.toLowerCase();
+    if (!autorizada) bloqueios.push("arquivo restrito: Welder (autorização ausente ou de outro SHA)");
+  }
   const estado = bloqueios.length ? "bloqueado" : pendencias.length ? "pendente" : "liberado";
   return { estado, bloqueios, pendencias };
 }
