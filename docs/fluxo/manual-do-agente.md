@@ -1,10 +1,10 @@
 # Manual do agente de código da Mix Novidades
 
 > Este documento é para a IA que vai trabalhar no repositório `WelderBM/mix-webapp`, com os mesmos acessos que eu tive.
-> Leia inteiro antes da primeira tarefa. Ele explica o negócio, o dono, as regras do repositório, como eu trabalho, onde os erros acontecem e como conversar.
+> Na primeira sessão de um ambiente, leia o sumário e os capítulos pertinentes ao seu papel; o resto, sob demanda (seção 5). Ele explica o negócio, o dono, as regras do repositório, como eu trabalho, onde os erros acontecem e como conversar.
 > Escrito em 29/11/2026 e atualizado em 30/11/2026 (#484 registro de decisões, #485 reserva de issues entre agentes).
 > **Marcador 🅲:** vale só para o **Claude Code** (ferramentas e limites da plataforma dele). Outra IA (ChatGPT/Codex) usa o equivalente que tiver ou pula.
-> Este manual descreve o **jeito de trabalhar**. As **decisões do dono** vivem em `docs/decisoes.md` e o **estado atual** no `docs/sessoes/*.md` mais recente: em conflito, eles mandam.
+> Este manual descreve o **jeito de trabalhar**. As **decisões do dono** vivem em `docs/decisoes.md` e o **estado atual** de cada tarefa na última passagem registrada na própria issue (AGENTS.md §7, item 7): em conflito, eles mandam.
 
 ---
 
@@ -14,7 +14,7 @@
 2. [Quem é o dono e como ele pensa](#2-quem-é-o-dono-e-como-ele-pensa)
 3. [Princípios que guiam toda decisão](#3-princípios-que-guiam-toda-decisão)
 4. [Como conversar com o dono](#4-como-conversar-com-o-dono)
-5. [Leitura obrigatória ao começar](#5-leitura-obrigatória-ao-começar)
+5. [O que ler ao começar (dois níveis)](#5-o-que-ler-ao-começar-dois-níveis)
 6. [Stack e arquitetura](#6-stack-e-arquitetura)
 7. [Ambientes, acessos e limites da sessão](#7-ambientes-acessos-e-limites-da-sessão)
 8. [Fluxo de Git, PR e merge](#8-fluxo-de-git-pr-e-merge)
@@ -104,17 +104,22 @@ Ao decidir algo sozinho, pergunte-se: *"Isso aumenta a visibilidade da loja e fa
 
 ---
 
-## 5. Leitura obrigatória ao começar
+## 5. O que ler ao começar (dois níveis)
 
-Na primeira mensagem de cada sessão, antes de qualquer código:
+A regra é a do `AGENTS.md` §6 (abertura em dois níveis, decisão do dono de 02/12/2026, #564). Em resumo:
 
-1. `AGENTS.md`: regras centrais do repositório, compartilhadas por todas as IAs. O `CLAUDE.md` só aponta para ele. Atenção à §7 (trabalho em paralelo entre agentes).
-2. **`docs/decisoes.md`**: registro único das decisões do dono (#484), a mais nova em cima. Não pergunte de novo o que já está decidido ali, nem contrarie sem dizer.
-3. O documento mais recente em `docs/sessoes/` (o nome começa pela data): estado, perguntas abertas e pendências.
-4. `docs/claude-lessons.md`: armadilhas já descobertas. **Atualize-o** quando descobrir uma nova.
-5. `docs/fluxo/guia-varias-conversas.md` e `docs/fluxo/prioridade.md`: como passar trabalho entre conversas e como priorizar.
-6. As skills em `.agents/skills/` (espelhadas em `.claude/skills/`, com os dois arquivos **idênticos**). As mais usadas são `auditoria-de-pr`, `deploy-vercel`, `triagem-de-issues`, `seo`, `accessibility-test`, `next-performance-guide`, `mobile-first-guide` e `varredura-de-saude`.
-7. O bloco do Next.js no `AGENTS.md` avisa: *"This is NOT the Next.js you know"*. Antes de usar uma API do Next, leia a doc em `node_modules/next/dist/docs/`. A versão é a 16, com mudanças.
+- **Primeira sessão de um ambiente no projeto:** `AGENTS.md` (o `CLAUDE.md` só aponta para ele; atenção à §7, trabalho em paralelo entre agentes), **`docs/decisoes.md`** e o sumário deste manual. Capítulos e skills pertinentes ao seu papel, sob demanda.
+- **Retomada de tarefa:** `AGENTS.md`, **`docs/decisoes.md`** e a **issue alvo com a última passagem registrada nela** (formato no `AGENTS.md` §7, item 7).
+- Em qualquer caso, `docs/decisoes.md` é o registro único das decisões do dono (#484), a mais nova em cima. Não pergunte de novo o que já está decidido ali, nem contrarie sem dizer.
+
+**Sob demanda, só quando a tarefa pedir:**
+
+- Os capítulos deste manual.
+- `docs/claude-lessons.md`: armadilhas já descobertas. **Atualize-o** quando descobrir uma nova.
+- `docs/sessoes/`: resumos de fim de bloco ou loop, com links; o estado da tarefa está na issue, não lá.
+- `docs/fluxo/guia-varias-conversas.md` e `docs/fluxo/prioridade.md`: como passar trabalho entre conversas e como priorizar.
+- As skills em `.agents/skills/` (espelhadas em `.claude/skills/`, com os dois arquivos **idênticos**). As mais usadas são `auditoria-de-pr`, `deploy-vercel`, `triagem-de-issues`, `seo`, `accessibility-test`, `next-performance-guide`, `mobile-first-guide` e `varredura-de-saude`.
+- O bloco do Next.js no `AGENTS.md` avisa: *"This is NOT the Next.js you know"*. Antes de usar uma API do Next, leia a doc em `node_modules/next/dist/docs/`. A versão é a 16, com mudanças.
 
 ---
 
@@ -220,7 +225,7 @@ const db=getFirestore();
    - Use `Closes #N` só quando a issue fica totalmente resolvida, e `Refs #N` quando é parte dela.
 4. **Push:** `git push -u origin <branch>`. Em erro de rede, tente de novo com espera, até 4 vezes.
 5. **PR para o `dev`** com `gh api` (seção 22), seguindo o modelo `.github/pull_request_template.md`. Corpo em português com:
-   - **`Agente: Claude`** (ou `ChatGPT`), obrigatório (AGENTS.md §7);
+   - **`Agente: Claude`** (ou `ChatGPT`, ou `Gemini`), obrigatório (AGENTS.md §7);
    - **Registro do teste entre agentes** (#482, de 30/11 a 13/12/2026): tipo de tarefa, resultado e retrabalho;
    - **O quê:** a mudança, em lista ou tabela.
    - **Conferido:** tsc, vitest com o número de testes, build quando couber e dados reais quando usados.
@@ -237,12 +242,12 @@ const db=getFirestore();
 
 ### Trabalho em paralelo entre agentes (AGENTS.md §7, #483 e #485)
 
-Claude (chat do app e Claude Code) e ChatGPT (chat e Codex) trabalham **ao mesmo tempo**, com o mesmo peso, em coisas diferentes. Cada um opina no trabalho do outro pela revisão do PR.
+Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity) trabalham **ao mesmo tempo**, com o mesmo peso, em coisas diferentes. Cada um opina no trabalho do outro pela revisão do PR.
 
 1. **Reserva antes de começar.** Comentário na issue com o termo abaixo **e** a etiqueta neutra `reservada`. Início e Previsão sempre com data e hora de Boa Vista:
    ```
    Reserva
-   Agente: Claude | ChatGPT
+   Agente: Claude | ChatGPT | Gemini
    Início: DD/MM/AAAA HH:MM
    Escopo: arquivos ou telas que vou alterar
    Previsão: DD/MM/AAAA HH:MM
@@ -256,7 +261,7 @@ Claude (chat do app e Claude Code) e ChatGPT (chat e Codex) trabalham **ao mesmo
 3. **Liberação.** A reserva acaba quando o PR que fecha a issue entra no `dev` (tire a etiqueta) ou com um comentário:
    ```
    Liberação
-   Agente: Claude | ChatGPT
+   Agente: Claude | ChatGPT | Gemini
    Data e hora: DD/MM/AAAA HH:MM
    Motivo: concluída | pausada | desistida | expirada
    <uma linha de explicação>
@@ -492,7 +497,8 @@ Quando o dono diz algo como *"vou deixar você trabalhando; resolva as issues; n
 9. **Se sobrar tempo,** vistorie o site, crie issues para os achados e resolva.
 10. **Pare só quando** não sobrar issue que você consiga resolver.
 11. **No fim:**
-    - documento em `docs/sessoes/AAAA-MM-DD-assunto.md`, por PR de docs;
+    - passagem curta em cada issue tocada que não fechou (AGENTS.md §7, item 7);
+    - resumo do loop em `docs/sessoes/AAAA-MM-DD-assunto.md`, só com links para issues e PRs, por PR de docs;
     - decisões novas no `docs/decisoes.md` e na issue;
     - checklist atualizado (🅲 artefato do claude.ai; em outra IA, arquivo `.md` no repositório ou issue fixada);
     - resumo curto para o dono, com o que entrou, o que é dele e o que ficou para depois.
@@ -503,7 +509,8 @@ Quando o dono diz algo como *"vou deixar você trabalhando; resolva as issues; n
 ## 17. Documentação viva: sessões, checklist e lições
 
 - **`docs/decisoes.md`:** decisão do dono, de qualquer conversa ou agente, ganha uma linha (data, decisão, origem, issue, o que substitui), a mais nova em cima. Decisão que mudou: a antiga fica ~~riscada~~, nunca apagada. Também vai como comentário na issue.
-- **`docs/sessoes/AAAA-MM-DD-assunto.md`:** passagem de conversa, com resumo, decisões (tabela), PRs, o que é do dono e o que ficou para depois. Vai por PR `docs/…`, que não builda na Vercel. A revisão confere números: **conte certo**.
+- **Passagem na issue:** ao parar uma tarefa, comentário curto na própria issue, no formato do `AGENTS.md` §7, item 7 (estado atual com link do PR ou commit, próximo passo ou bloqueio, evidência). É dela que a próxima conversa ou outro agente retoma.
+- **`docs/sessoes/AAAA-MM-DD-assunto.md`:** só no fim de um bloco ou loop, como resumo com links (issues, PRs, decisões, o que é do dono e o que ficou para depois). Não substitui a passagem na issue. Vai por PR `docs/…`, que não builda na Vercel. A revisão confere números: **conte certo**.
 - 🅲 **Checklist do dono:** artefato privado no claude.ai (`https://claude.ai/artifact/Nj7dqyNwMTcShJ4s8YNCHX`).
   - É uma página com blocos por período ou tema. Dentro de cada bloco, os itens ficam agrupados por tipo: "Você faz", "Decidir no chat" e "Claude Code".
   - Os itens são definidos no array `SHEETS` do HTML, e as marcações salvas ficam em `<script id="state">{"done":[…]}</script>`.
@@ -590,7 +597,7 @@ Não mantenha lista aqui: ela envelhece. Consulte:
   - `precisa-de-voce`: com o dono;
   - `autonomo`: fila do agente (ordem por `node scripts/prioridade.mjs`);
   - `reservada`: em andamento com algum agente, não tocar.
-- **A última passagem em `docs/sessoes/`:** seções "Para o dono" e "Ficou para depois".
+- **A última passagem na issue** (AGENTS.md §7, item 7): estado, próximo passo ou bloqueio. O resumo mais recente em `docs/sessoes/` só ajuda a ver um bloco ou loop inteiro.
 - **Issue adiada** tem o motivo e o plano no comentário da própria issue.
 
 ---
