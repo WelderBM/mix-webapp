@@ -55,7 +55,9 @@ export function validarEvento(env) {
     erros.push('conclusao de check invalida');
   }
   const nomeCheck = texto(env.MAMI_NOME_CHECK, 100);
-  if (evento === 'check_run' && (!nomeCheck || !/^[A-Za-z0-9 ._\/-]+$/.test(nomeCheck) || nomeCheck.startsWith('mami/eventos'))) {
+  // Nome real do check_run e o nome do job (registrar), nao o do workflow.
+  // Nomes reais incluem &, parenteses e barra: Run Tests & Build, Analyze (actions).
+  if (evento === 'check_run' && (!nomeCheck || !/^[\x20-\x7E]+$/.test(nomeCheck) || nomeCheck === 'registrar' || nomeCheck.startsWith('mami/eventos'))) {
     erros.push('check invalido ou recursivo');
   }
 

@@ -26,6 +26,8 @@ describe('mami/eventos validarEvento', () => {
   it('aceita check_run concluido e bloqueia recursao', () => {
     const check = { ...base, MAMI_EVENTO: 'check_run', MAMI_ACAO: 'completed', MAMI_NUMERO: '', MAMI_SHA: 'b'.repeat(40), MAMI_CONCLUSAO: 'success', MAMI_NOME_CHECK: 'Run Tests & Build' };
     expect(validarEvento(check).ok).toBe(true);
-    expect(validarEvento({ ...check, MAMI_NOME_CHECK: 'mami/eventos / registrar' }).ok).toBe(false);
+    expect(validarEvento({ ...check, MAMI_NOME_CHECK: 'registrar' }).ok).toBe(false);
+    expect(validarEvento({ ...check, MAMI_NOME_CHECK: 'Analyze (javascript-typescript)' }).ok).toBe(true);
+    expect(validarEvento({ ...check, MAMI_NOME_CHECK: 'mami/gate / gate' }).ok).toBe(true);
   });
 });
