@@ -1,27 +1,55 @@
 name: mami/gate
+# Reexecuta quando o estado muda: PR, veredito em comentário, CI concluindo.
+# Pendente publica check neutro; vermelho só bloqueante real/SHA/restrito/CI falho.
 on:
   pull_request:
     branches: [dev]
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: ["CI - Quality Check"]
+    types: [completed]
+  check_run:
+    types: [completed]
 permissions:
   contents: read
   pull-requests: read
+  issues: read
+  checks: write
+concurrency:
+  group: mami-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+  cancel-in-progress: true
 jobs:
-  gate:
+  avaliar:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       github.event.comment.user.login == 'WelderBM' &&
+       contains(github.event.comment.body, 'mami-veredito:')) ||
+      github.event_name == 'workflow_run' ||
+      (github.event_name == 'check_run' && github.event.check_run.name == 'Run Tests & Build')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Gate deterministico fail-closed
+        with:
+          ref: dev
+      - name: Resolver PR e avaliar
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          EVENTO: ${{ github.event_name }}
+          PR_EVENTO: ${{ github.event.pull_request.number || github.event.issue.number }}
+          SHA_EVENTO: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
         run: |
           set -euo pipefail
+          PR="$PR_EVENTO"
+          if [ -z "$PR" ] && [ -n "$SHA_EVENTO" ]; then
+            PR=$(gh api "repos/${{ github.repository }}/commits/$SHA_EVENTO/pulls" --jq '[.[] | select(.base.ref=="dev" and .state=="open")][0].number // empty')
+          fi
+          if [ -z "$PR" ]; then echo "sem PR aberto p/ evento; nada a fazer"; exit 0; fi
+          SHA=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
           files=$(gh pr view "$PR" --json files --jq '.files[].path')
           restrito=false
           if echo "$files" | grep -Eq '^\.github/workflows/|(^|/)\.env|secret|credential'; then restrito=true; fi
-          # Veredito SO de autor confiavel (dono; Russell comenta como WelderBM).
-          # Extracao via jq com validacao de tipos: nada do corpo entra interpolado no JSON.
           veredito=$(gh pr view "$PR" --json comments --jq '
             [.comments[]
              | select(.author.login == "WelderBM")
@@ -33,9 +61,19 @@ jobs:
                       and (.sha | type == "string" and test("^[0-9a-fA-F]{40}$")))
              | {bloqueantes, sha}]
             | last // null')
-          ci=$(gh pr view "$PR" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name=="Run Tests & Build") | .conclusion] | last // "PENDING"' | tr '[:upper:]' '[:lower:]')
-          [ "$ci" = "success" ] || ci="pending"
+          ci=$(gh pr view "$PR" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name=="Run Tests & Build")] | last | if . == null then "pending" elif .conclusion != null and .conclusion != "" then (.conclusion | ascii_downcase) else "pending" end')
           jq -n --arg sha "$SHA" --arg ci "$ci" --argjson veredito "$veredito" --argjson restrito "$restrito" \
             '{sha:$sha, checks:{ci:$ci}, veredito:$veredito, restrito:$restrito}' > /tmp/gate.json
           cat /tmp/gate.json
-          node scripts/mami/gate.mjs /tmp/gate.json
+          set +e; saida=$(node scripts/mami/gate.mjs /tmp/gate.json); codigo=$?; set -e
+          echo "$saida"
+          estado=$(echo "$saida" | cut -d: -f1 | tr -d ' ')
+          case "$estado" in
+            liberado) conclusao=success ;;
+            pendente) conclusao=neutral ;;
+            *) conclusao=failure ;;
+          esac
+          gh api -X POST "repos/${{ github.repository }}/check-runs" \
+            -f name='mami/gate' -f head_sha="$SHA" -f status=completed -f conclusion="$conclusao" \
+            -f "output[title]=$saida" -f "output[summary]=Evento $EVENTO, PR #$PR. Pendente é neutro e reexecuta em comentário de veredito ou fim do CI."
+          exit $codigo
