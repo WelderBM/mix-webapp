@@ -20,7 +20,7 @@ export const EmptyStoreState = () => {
           <Link
             key={l.href}
             href={l.href}
-            className="inline-flex min-h-11 items-center rounded-full bg-purple-700 px-5 font-semibold text-white hover:bg-purple-800"
+            className="inline-flex min-h-11 items-center rounded-full bg-brand px-5 font-semibold text-white hover:bg-brand-secondary"
           >
             {l.label}
           </Link>

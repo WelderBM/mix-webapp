@@ -17,7 +17,7 @@ import { AdminLogin } from "@/components/admin/AdminLogin";
 
 const Spinner = () => (
   <div className="h-screen flex items-center justify-center bg-slate-100">
-    <Loader2 className="animate-spin text-purple-600 w-8 h-8" />
+    <Loader2 className="animate-spin text-brand w-8 h-8" />
   </div>
 );
 
