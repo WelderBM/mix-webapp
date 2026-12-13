@@ -34,10 +34,13 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
         <div
           className={`order-1 md:order-2 relative w-full overflow-hidden bg-[#FDECEC] ${
             compact
-              ? "aspect-[2/1] sm:aspect-[12/5] md:aspect-auto md:min-h-[160px] md:h-full"
-              : "aspect-[3/2] md:aspect-auto md:min-h-[240px] md:h-full"
+              ? "aspect-[12/5] md:aspect-auto md:h-[160px] md:self-center"
+              : "aspect-[3/2] md:aspect-auto md:min-h-[240px] lg:min-h-[220px] xl:min-h-[240px] md:h-full"
           }`}
         >
+          {/* Enquadramento: o corte fica abaixo do letreiro da fachada
+              (topo da foto) para o nome na foto não competir com o titulo
+              do bloco; a janela mostra toldos, entrada e vitrine. */}
           <SafeImage
             src="/loja-fachada.webp"
             alt="Fachada da loja de presentes Mix Novidades"
@@ -45,7 +48,11 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
             width={1200}
             height={800}
             sizes="(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
-            className="h-full w-full md:absolute md:inset-0 object-cover object-[50%_30%] transition-transform duration-700 hover:scale-105"
+            className={`h-full w-full md:absolute md:inset-0 object-cover transition-transform duration-700 hover:scale-105 ${
+              compact
+                ? "object-[50%_90%] md:object-bottom lg:object-[50%_72%]"
+                : "object-[50%_30%] md:object-bottom"
+            }`}
             priority
           />
         </div>
