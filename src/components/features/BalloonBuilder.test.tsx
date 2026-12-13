@@ -200,11 +200,17 @@ describe("BalloonBuilder", () => {
     expect(screen.getByAltText("Pacote Riberball")).toBeTruthy(); // foto do pacote do tipo
     // Foto que não carrega cai na arte desenhada (#282).
     const foto = screen.getByAltText("Pacote Riberball") as HTMLImageElement;
-    // #651: enquanto a foto não chega, esqueleto no lugar do quadrado branco
-    // vazio (a arte desenhada, em data URL, já vem pronta); a foto da marca
-    // é o conteúdo principal, sem lazy.
-    expect(screen.getAllByTestId("foto-marca-placeholder")).toHaveLength(1);
+    // #651/#666: enquanto a foto não chega, o espaço reservado tem cara de
+    // foto — a arte desenhada (data URL, instantânea) pulsando, sem texto
+    // "Carregando imagem…" com cara de erro; a foto da marca é o conteúdo
+    // principal, sem lazy e com prioridade alta de download.
+    const placeholders = screen.getAllByTestId("foto-marca-placeholder");
+    expect(placeholders).toHaveLength(1);
+    expect(placeholders[0].tagName).toBe("IMG");
+    expect((placeholders[0] as HTMLImageElement).src).toContain("data:image/svg+xml");
+    expect(screen.queryByText(/Carregando imagem/)).toBeNull();
     expect(foto.getAttribute("loading")).toBe("eager");
+    expect(foto.getAttribute("fetchpriority")).toBe("high");
     fireEvent.load(foto);
     expect(screen.queryAllByTestId("foto-marca-placeholder")).toHaveLength(0);
     fireEvent.error(foto);

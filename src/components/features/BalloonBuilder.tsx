@@ -147,12 +147,15 @@ function groupPhoto(g: BrandGroup): string | undefined {
   return (withPhoto.find((t) => baseTypeId(t.id) === "simples") ?? withPhoto[0])?.imageUrl;
 }
 
-// Imagem do cartão da marca (#651): a foto do pacote demorava (lazy) e o
-// cartão ficava um quadrado branco vazio acima do nome. Área menor (4/3),
-// fundo rosa Mix (#FDECEC) para pacote branco não sumir no branco, esqueleto
-// com a inicial da marca enquanto a foto real não chega e carregamento
-// imediato: é o conteúdo principal da tela. Sem foto cadastrada, cai na
-// arte do tipo que já existia — nenhuma foto inventada.
+// Imagem do cartão da marca (#651, #666): a foto do pacote só começa a
+// baixar depois que a config chega do Firestore, então em rede lenta (ou
+// print cedo no celular) o cartão ficava com o texto "Carregando imagem…",
+// com cara de erro. Área 4/3 com fundo rosa Mix (#FDECEC) reservada desde o
+// início e, enquanto a foto real não chega, a arte do tipo (SVG em data
+// URL, instantânea) ocupa o espaço com cara de foto — sem texto de
+// carregamento; a foto entra por cima com fade e prioridade alta de
+// download: é o conteúdo principal da tela. Sem foto cadastrada, a arte é
+// a imagem final — nenhuma foto inventada.
 function BrandCardImage({
   photo,
   label,
@@ -164,25 +167,34 @@ function BrandCardImage({
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Arte do espaço reservado também falhou: some, fica só o fundo rosa.
+  const [artFailed, setArtFailed] = useState(false);
   // Foto e arte falharam: fica a inicial da marca, sem área vazia.
   const [unavailable, setUnavailable] = useState(false);
   const showPhoto = Boolean(photo) && !failed;
   return (
     <div className="relative aspect-[4/3] bg-[#FDECEC] rounded-xl mb-3 flex items-center justify-center overflow-hidden">
-      {(!loaded || unavailable) && (
+      {showPhoto && !loaded && !artFailed && (
+        <img
+          data-testid="foto-marca-placeholder"
+          src={fallback}
+          alt=""
+          aria-hidden="true"
+          onError={() => setArtFailed(true)}
+          className="absolute inset-0 h-full w-full object-contain p-3 animate-pulse"
+        />
+      )}
+      {unavailable && (
         <div
           data-testid="foto-marca-placeholder"
           aria-hidden="true"
-          className={cn(
-            "absolute inset-0 flex flex-col items-center justify-center gap-2",
-            !unavailable && "animate-pulse"
-          )}
+          className="absolute inset-0 flex flex-col items-center justify-center gap-2"
         >
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-lg font-bold text-[#B30F1F]">
             {label.trim().charAt(0) || "M"}
           </span>
           <span className="text-[11px] font-semibold text-[#B30F1F]">
-            {unavailable ? label : "Carregando imagem…"}
+            {label}
           </span>
         </div>
       )}
@@ -190,6 +202,7 @@ function BrandCardImage({
         src={showPhoto ? photo : fallback}
         alt={showPhoto ? `Pacote ${label}` : ""}
         loading="eager"
+        fetchPriority={showPhoto ? "high" : "auto"}
         decoding="async"
         ref={(img) => {
           // Foto já em cache: o onLoad pode ter passado antes da hidratação.
