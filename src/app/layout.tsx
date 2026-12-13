@@ -15,8 +15,7 @@ import { CartSidebar } from "@/components/features/CartSidebar";
 import { KitBuilderModalLoader } from "@/components/features/KitBuilderModalLoader";
 import OrganizationJsonLd from "@/components/seo/OrganizationJsonLd";
 import { SITE_URL } from "@/lib/siteUrl";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { PrivacyTelemetry } from "@/components/layout/PrivacyTelemetry";
 
 const inter = Inter({ subsets: ["latin"] });
 const poppins = Poppins({
@@ -114,8 +113,8 @@ export default function RootLayout({
           />
           <OrganizationJsonLd />
         </ThemeProvider>
-        <Analytics />
-        <SpeedInsights />
+        {/* Analytics + SpeedInsights com scrub do ID do pedido (#636) */}
+        <PrivacyTelemetry />
       </body>
     </html>
   );

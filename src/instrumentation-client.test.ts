@@ -51,6 +51,30 @@ describe("instrumentation-client (side-effect no import)", () => {
     );
   });
 
+
+  it("sendDefaultPii false e hooks redigem o ID do pedido (#636)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://example.ingest.sentry.io/456");
+
+    await import("./instrumentation-client");
+
+    const options = sentryInit.mock.calls[0][0];
+    expect(options.sendDefaultPii).toBe(false);
+    const orderId = "p5txGy0a2KViaz7iPq76";
+    for (const hook of [
+      options.beforeSend,
+      options.beforeSendTransaction,
+      options.beforeBreadcrumb,
+      options.beforeSendSpan,
+    ]) {
+      expect(hook).toBeTypeOf("function");
+      const scrubbed = hook({
+        request: { url: `/meu-pedido?id=${orderId}` },
+        data: { to: `/meu-pedido/${orderId}` },
+      });
+      expect(JSON.stringify(scrubbed)).not.toContain(orderId);
+    }
+  });
+
   it("exporta onRouterTransitionStart apontando pra Sentry.captureRouterTransitionStart", async () => {
     const mod = await import("./instrumentation-client");
     expect(mod.onRouterTransitionStart).toBe(captureRouterTransitionStart);

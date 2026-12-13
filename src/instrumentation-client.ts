@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { env } from "@/lib/env";
+import { scrubSentryEvent } from "@/lib/privacyScrub";
 
 /**
  * Inicialização do Sentry no cliente (browser). O Next.js carrega este
@@ -14,6 +15,14 @@ if (env.NEXT_PUBLIC_SENTRY_DSN) {
   Sentry.init({
     dsn: env.NEXT_PUBLIC_SENTRY_DSN,
     tracesSampleRate: 0.1,
+    // #636: ID do pedido é chave do rastreio sem login — nunca vai pra
+    // telemetria. sendDefaultPii desligado e scrub em todos os hooks
+    // (erro, transação, breadcrumb e span) via src/lib/privacyScrub.ts.
+    sendDefaultPii: false,
+    beforeSend: (event) => scrubSentryEvent(event),
+    beforeSendTransaction: (event) => scrubSentryEvent(event),
+    beforeBreadcrumb: (breadcrumb) => scrubSentryEvent(breadcrumb),
+    beforeSendSpan: (span) => scrubSentryEvent(span),
     // Substitui e capturas de replay não são necessárias pro objetivo da
     // #82 (visibilidade de erro com stack trace); manter desligado evita
     // custo de banda/armazenamento sem uso real ainda.
