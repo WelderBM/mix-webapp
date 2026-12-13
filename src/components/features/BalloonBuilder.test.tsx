@@ -200,6 +200,12 @@ describe("BalloonBuilder", () => {
     expect(screen.getByAltText("Pacote Riberball")).toBeTruthy(); // foto do pacote do tipo
     // Foto que não carrega cai na arte desenhada (#282).
     const foto = screen.getByAltText("Pacote Riberball") as HTMLImageElement;
+    // #651: enquanto a foto não chega, esqueleto no lugar do quadrado branco
+    // vazio; a foto da marca é o conteúdo principal, sem lazy.
+    expect(screen.getAllByTestId("foto-marca-placeholder")).toHaveLength(3);
+    expect(foto.getAttribute("loading")).toBe("eager");
+    fireEvent.load(foto);
+    expect(screen.getAllByTestId("foto-marca-placeholder")).toHaveLength(2);
     fireEvent.error(foto);
     expect(foto.src).not.toContain("exemplo/riberball.png");
     expect(screen.queryByText("Gate")).toBeNull(); // foil não é dividido por marca
