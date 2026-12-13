@@ -211,6 +211,11 @@ describe("BalloonBuilder", () => {
     expect(screen.queryByText(/Carregando imagem/)).toBeNull();
     expect(foto.getAttribute("loading")).toBe("eager");
     expect(foto.getAttribute("fetchpriority")).toBe("high");
+    // Arte provisória que falha some sem quebrar o cartão: fica o fundo
+    // rosa e a foto continua a caminho (revisão cruzada do PR #668).
+    fireEvent.error(placeholders[0]);
+    expect(screen.queryAllByTestId("foto-marca-placeholder")).toHaveLength(0);
+    expect(screen.getByAltText("Pacote Riberball")).toBe(foto);
     fireEvent.load(foto);
     expect(screen.queryAllByTestId("foto-marca-placeholder")).toHaveLength(0);
     fireEvent.error(foto);
