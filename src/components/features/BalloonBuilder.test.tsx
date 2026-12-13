@@ -216,7 +216,8 @@ describe("BalloonBuilder", () => {
     expect(screen.queryByText("Gate")).toBeNull(); // foil não é dividido por marca
     expect(screen.getByText("★ Mais pedida")).toBeTruthy();
 
-    fireEvent.click(screen.getByAltText("Pacote Riberball"));
+    // Depois da falha dupla a arte é decorativa (alt vazio): clica no cartão.
+    fireEvent.click(screen.getByRole("button", { name: /Riberball/ }));
     // Um tamanho só: a etapa do tamanho aparece mesmo assim (relatório
     // 27/10); depois, a cor com a marca no título.
     fireEvent.click(await screen.findByRole("button", { name: /7"/ }));
