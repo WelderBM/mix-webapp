@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { avaliar } from "./gate.mjs";
+import { avaliar, formatarSaida } from "./gate.mjs";
 const sha = "a".repeat(40);
 describe("mami/gate estados", () => {
   it("liberado: CI verde + veredito 0 no SHA", () =>
@@ -28,5 +28,14 @@ describe("mami/gate estados", () => {
     expect(avaliar({sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("bloqueado");
     expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:1,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("bloqueado");
     expect(avaliar({sha, checks:{ci:"success"}, veredito:null, restrito:true, autorizacao:{sha}}).estado).toBe("pendente");
+  });
+  it("saída sempre 'estado: detalhe' para o workflow extrair o estado (#633)", () => {
+    const liberado = avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}});
+    expect(formatarSaida(liberado)).toBe("liberado: dev");
+    expect(formatarSaida(liberado).split(":")[0]).toBe("liberado");
+    const pendente = avaliar({sha, checks:{ci:"success"}, veredito:null});
+    expect(formatarSaida(pendente).split(":")[0]).toBe("pendente");
+    const bloqueado = avaliar({sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}});
+    expect(formatarSaida(bloqueado).split(":")[0]).toBe("bloqueado");
   });
 });

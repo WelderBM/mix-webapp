@@ -34,10 +34,15 @@ export function avaliar(d) {
   const estado = bloqueios.length ? "bloqueado" : pendencias.length ? "pendente" : "liberado";
   return { estado, bloqueios, pendencias };
 }
+export function formatarSaida(r) {
+  const detalhe = r.bloqueios.length ? r.bloqueios.join("; ")
+    : r.pendencias.length ? r.pendencias.join("; ") : "dev";
+  return `${r.estado}: ${detalhe}`;
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const raw = process.argv[2] ? readFileSync(process.argv[2], "utf8") : readFileSync(0, "utf8");
   let d; try { d = JSON.parse(raw); } catch { console.log("bloqueado: JSON inválido"); process.exit(1); }
   const r = avaliar(d);
-  console.log(r.estado + (r.bloqueios.length ? ": " + r.bloqueios.join("; ") : r.pendencias.length ? ": " + r.pendencias.join("; ") : " dev"));
+  console.log(formatarSaida(r));
   process.exit(r.estado === "bloqueado" ? 1 : 0);
 }
