@@ -1,6 +1,8 @@
 name: mami/gate
 # Reexecuta quando o estado muda: PR, veredito/autorização em comentário, CI concluindo.
-# Pendente publica check neutro; vermelho só bloqueante real/SHA/restrito/CI falho.
+# Pendente publica check in_progress (segura o merge como required sem
+# vermelho; completed/neutral satisfaria o required e não seguraria).
+# Vermelho só bloqueante real/SHA/restrito/CI falho.
 # Arquivo restrito libera só com comentário do dono no PR, linha exata:
 #   Dono: autorizo arquivo restrito <head sha de 40 hex>
 # A autorização vale apenas para aquele head; novo push exige nova autorização.
@@ -80,11 +82,12 @@ jobs:
           echo "$saida"
           estado=$(echo "$saida" | cut -d: -f1 | tr -d ' ')
           case "$estado" in
-            liberado) conclusao=success ;;
-            pendente) conclusao=neutral ;;
-            *) conclusao=failure ;;
+            liberado) status=completed; conclusao=success ;;
+            pendente) status=in_progress; conclusao="" ;;
+            *) status=completed; conclusao=failure ;;
           esac
-          gh api -X POST "repos/${{ github.repository }}/check-runs" \
-            -f name='mami/gate' -f head_sha="$SHA" -f status=completed -f conclusion="$conclusao" \
-            -f "output[title]=$saida" -f "output[summary]=Evento $EVENTO, PR #$PR. Pendente é neutro e reexecuta em comentário de veredito/autorização do dono ou fim do CI. Restrito libera com linha Dono: autorizo arquivo restrito <head sha>."
+          args=(-f name='mami/gate' -f head_sha="$SHA" -f status="$status")
+          if [ -n "$conclusao" ]; then args+=(-f conclusion="$conclusao"); fi
+          gh api -X POST "repos/${{ github.repository }}/check-runs" "${args[@]}" \
+            -f "output[title]=$saida" -f "output[summary]=Evento $EVENTO, PR #$PR. Pendente fica in_progress (segura o merge sem vermelho) e reexecuta em comentário de veredito/autorização do dono ou fim do CI. Restrito libera com linha Dono: autorizo arquivo restrito <head sha>."
           exit $codigo
