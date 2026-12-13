@@ -35,12 +35,14 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
           className={`order-1 md:order-2 relative w-full overflow-hidden bg-[#FDECEC] ${
             compact
               ? "aspect-[12/5] md:aspect-auto md:h-[160px] md:self-center"
-              : "aspect-[3/2] md:aspect-auto md:min-h-[240px] lg:min-h-[220px] xl:min-h-[240px] md:h-full"
+              : "aspect-[3/2] md:aspect-auto md:min-h-[320px] lg:min-h-[340px] xl:min-h-[360px] md:h-full"
           }`}
         >
-          {/* Enquadramento: o corte fica abaixo do letreiro da fachada
-              (topo da foto) para o nome na foto não competir com o titulo
-              do bloco; a janela mostra toldos, entrada e vitrine. */}
+          {/* Enquadramento desktop (#631): janela mais alta e foco em
+              42%/35% para letreiro e toldos caberem inteiros, a Mix
+              dominar a foto e a calçada não ocupar 1/3 do hero. O
+              object-bottom anterior cortava os toldos e empurrava a
+              janela para a calçada em telas >850px. Mobile inalterado. */}
           <SafeImage
             src="/loja-fachada.webp"
             alt="Fachada da loja de presentes Mix Novidades"
@@ -51,7 +53,7 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
             className={`h-full w-full md:absolute md:inset-0 object-cover transition-transform duration-700 hover:scale-105 ${
               compact
                 ? "object-[50%_90%] md:object-bottom lg:object-[50%_72%]"
-                : "object-[50%_30%] md:object-bottom"
+                : "object-[50%_30%] md:object-[42%_35%]"
             }`}
             priority
           />
