@@ -23,18 +23,43 @@ export interface BalloonSizeRow {
 
 export type BalloonSizeWriteDecision = "write" | "skip";
 
+// Prontidão da lista de produtos vinda do admin: "ready" só com confirmação do
+// servidor (cache pode ser parcial); "error" quando o listener falhou.
+export type ProductsLoadStatus = "loading" | "ready" | "error";
+
+// Próximo estado a partir dos metadados de um snapshot de `products`. Escrita
+// local ainda não confirmada (hasPendingWrites) é lista que o servidor não
+// viu: segue "loading" até o snapshot de confirmação (revisão cruzada do #603).
+// Erro do listener é definitivo nesta montagem.
+export function nextProductsLoadStatus(
+  prev: ProductsLoadStatus,
+  metadata: { fromCache: boolean; hasPendingWrites: boolean }
+): ProductsLoadStatus {
+  if (prev === "error") return prev;
+  return metadata.fromCache || metadata.hasPendingWrites ? "loading" : "ready";
+}
+
 // Padrão de composto polegada+cm colado/pareado no Noturno ("1640 CM",
 // "16 40CM", "32 75CM", "40 100CM") — alinhado ao parser de balões.
-const COMPOUND_CM_RE = /\b(?:(?:16|32|40)\s?(?:40|75|100)|\d{4,})\s*CM\b/;
+const COMPOUND_CM_RE = /\b(?:(?:16|32|40)\s?(?:40|75|100)|\d{4,})\s*CMS?\b/;
 
 // Medida com unidade, sozinha ou em grupo com unidade compartilhada:
-// "40 CM", "C70 CM", "9 POL", '9"', "C70-75 CM", "40 X 70 CM", "40/70 CM",
-// "40 A 70 CM", "40, 70 CM". O número não pode começar colado a outro dígito
-// nem logo depois de um separador decimal ("6,5" é um número só), mas pode vir
-// depois de vírgula de lista ("40 CM,70 CM" são duas medidas).
-const NUM = String.raw`\d+(?:[.,]\d+)?`;
-const GROUP_SEP = String.raw`\s*(?:[-–—/X]|A|E|,(?=\s))\s*`;
-const UNIT = String.raw`(CM(?![A-ZÀ-Ý])|["”″]|''|POL(?:EGADAS?)?\.?(?![A-ZÀ-Ý]))`;
+// "40 CM", "40 CMS", "C70 CM", "9 POL", '9"', "C70-75 CM", "40 X 70 CM",
+// "40×70 CM", "40*70 CM", "40+70 CM", "40/70 CM", "40 A 70 CM", "40 POR 70 CM",
+// "40, 70 CM", "40,70 CM", "40±70 CM", "40 Ø 70 CM", "40=70 CM". O número não
+// pode começar colado a outro dígito nem logo depois de um separador decimal
+// ("6,5" é um número só), mas pode vir depois de vírgula de lista ("40 CM,70 CM"
+// são duas medidas).
+// Vírgula decimal tem uma casa ("6,5"): "40,70" são duas medidas, não 40,7.
+// Ponto é sempre decimal, com qualquer número de casas ("6.5", "40.50"), para a
+// medida não sumir da leitura (revisão cruzada do #603, rodada 4).
+const NUM = String.raw`\d+(?:\.\d+|,\d(?!\d))?`;
+// Separador de grupo: palavra conhecida ou qualquer símbolo isolado que não
+// seja letra, dígito, aspa (unidade), ponto ou vírgula (decimais). Lista
+// fechada deixava escapar ±, Ø, = etc. (rodada 4). X, × e Ø caem nas faixas de
+// letras (A-Z, À-Ý) e entram explícitos.
+const GROUP_SEP = String.raw`\s*(?:[^\sA-ZÀ-Ý\d"”″'.,]|[X×Ø]|A|E|POR|AT[EÉ]|,(?=\s|\d{2}))\s*`;
+const UNIT = String.raw`(CMS?(?![A-ZÀ-Ý])|["”″]|''|POL(?:EGADAS?|S)?\.?(?![A-ZÀ-Ý]))`;
 const MEASURE_RE = new RegExp(
   String.raw`(?:(?<![A-Z\d])C)?(?<!\d)(?<!\d[.,])(${NUM}(?:${GROUP_SEP}${NUM})*)\s*${UNIT}`,
   "g"
@@ -59,7 +84,7 @@ function scanMeasures(text: string): ScannedMeasure[] {
   const upper = text.toUpperCase().replace(/\s+/g, " ");
   const found: ScannedMeasure[] = [];
   for (const m of upper.matchAll(MEASURE_RE)) {
-    const nums = m[1].match(/\d+(?:[.,]\d+)?/g) ?? [];
+    const nums = m[1].match(new RegExp(NUM, "g")) ?? [];
     const isCm = m[2].startsWith("CM");
     const isRange = /[-–—]/.test(m[1]);
     const joined = nums.map(formatMeasureNumber).join(isRange ? "–" : " x ");

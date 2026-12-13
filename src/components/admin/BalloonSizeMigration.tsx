@@ -34,6 +34,7 @@ import {
   needsBalloonSize,
   type BalloonSizeApprovals,
   type IntakeBalloonSource,
+  type ProductsLoadStatus,
 } from "@/lib/balloonSizePlan";
 
 // Tamanho dos balões já publicados sem medida (#455): prévia antes → depois,
@@ -42,9 +43,7 @@ import {
 
 const IN_LIMIT = 30;
 
-// Prontidão da lista de produtos vinda do admin: "ready" só com confirmação do
-// servidor (cache pode ser parcial); "error" quando o listener falhou.
-export type ProductsLoadStatus = "loading" | "ready" | "error";
+export type { ProductsLoadStatus };
 
 interface BalloonSizeMigrationProps {
   products: Product[];
@@ -255,6 +254,16 @@ export function BalloonSizeMigration({
                 intakeData != null && typeof intakeData.name === "string"
                   ? { name: intakeData.name, family: intakeData.family ?? null }
                   : null;
+              // Revalida aqui, depois das leituras e logo antes do update: o
+              // plano/aprovação podem ter mudado enquanto a transação lia (e a
+              // cada nova tentativa dela). A conferência de antes do laço só
+              // evita abrir transação à toa (revisão cruzada do #603).
+              if (!productsReadyRef.current) {
+                return { decision: "interrupted" as const, liveIntake };
+              }
+              if (!balloonSizePendingStillValid(row, livePlanRef.current, approvalsRef.current)) {
+                return { decision: "skip" as const, liveIntake };
+              }
               const decision = balloonSizeWriteDecision(row, liveProduct, liveIntake);
               if (decision === "write") {
                 tx.update(productRef, { balloonSizeLabel: row.sizeLabel });
@@ -264,6 +273,8 @@ export function BalloonSizeMigration({
 
             if (result.decision === "write") {
               applied += 1;
+            } else if (result.decision === "interrupted") {
+              interrupted += 1;
             } else {
               skipped += 1;
               skippedKeys.push([row.id, balloonSizeRowKey(row)]);

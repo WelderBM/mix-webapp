@@ -62,7 +62,7 @@ import { NaturaTab } from "@/components/admin/NaturaTab";
 import { ProductsTab } from "@/components/admin/ProductsTab";
 import { SectionsTab } from "@/components/admin/SectionsTab";
 import { BalloonsTab } from "@/components/admin/BalloonsTab";
-import type { ProductsLoadStatus } from "@/components/admin/BalloonSizeMigration";
+import { nextProductsLoadStatus, type ProductsLoadStatus } from "@/lib/balloonSizePlan";
 import { RibbonsTab } from "@/components/admin/RibbonsTab";
 import { ConfigTab } from "@/components/admin/ConfigTab";
 import { NoturnoImportBanner } from "@/components/admin/NoturnoImportBanner";
@@ -233,9 +233,8 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
             s.docs.map((d) => ({ id: d.id, ...d.data() } as Product))
           );
         }
-        setAllProductsStatus((prev) =>
-          prev === "error" ? prev : s.metadata.fromCache ? "loading" : "ready"
-        );
+        // Cache ou escrita local pendente: ainda não é a lista do servidor.
+        setAllProductsStatus((prev) => nextProductsLoadStatus(prev, s.metadata));
       },
       (err) => {
         console.error(err);

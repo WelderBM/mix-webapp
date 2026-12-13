@@ -10,6 +10,7 @@ import {
   balloonSizeSeedApprovals,
   balloonSizeWriteDecision,
   needsBalloonSize,
+  nextProductsLoadStatus,
   type BalloonSizeApprovals,
   type IntakeBalloonSource,
 } from "./balloonSizePlan";
@@ -397,6 +398,127 @@ describe("balloonSizePlan (#455)", () => {
     it("medida zero nunca é gravada", () => {
       const zero = { ...row, sourceName: "BALAO CORACAO 00 CM VERMELHO", sizeLabel: "0 cm" };
       expect(balloonSizeWriteDecision(zero, product, noturno("BALAO CORACAO 00 CM VERMELHO"))).toBe("skip");
+    });
+  });
+
+  describe("leitor de medidas não perde conflito (revisão cruzada do #603, rodada 3)", () => {
+    // Antes: ×, *, +, ~, POR/ATÉ e CMS não eram lidos, e "40,70" virava 40,7.
+    // O nome trazia duas medidas e a proposta de 70 cm saía como segura.
+    const grouped = [
+      ["40×70 CM", "40 x 70 cm"],
+      ["40 × 70 CM", "40 x 70 cm"],
+      ["40*70 CM", "40 x 70 cm"],
+      ["40+70 CM", "40 x 70 cm"],
+      ["40 ~ 70 CM", "40 x 70 cm"],
+      ["40 POR 70 CM", "40 x 70 cm"],
+      ["40 ATE 70 CM", "40 x 70 cm"],
+      ["40,70 CM", "40 x 70 cm"],
+      ["40,70 CMS", "40 x 70 cm"],
+    ];
+
+    it.each(grouped)("Noturno com %s é ambíguo e mostra as duas medidas", (measure, label) => {
+      const source = `BALAO CORACAO METAL ${measure} VERMELHO`;
+      expect(balloonSizeAmbiguityReason(source, "70 cm")).toContain(label);
+    });
+
+    it.each(grouped)("nome atual com %s é ambíguo e mostra as duas medidas", (measure, label) => {
+      const reason = balloonSizeAmbiguityReason("BALAO CORACAO METAL 70 CM VERMELHO", "70 cm", `Balão ${measure}`);
+      expect(reason).toBe(`nome atual traz mais de uma medida (${label})`);
+    });
+
+    it("CMS conta como unidade: medida diferente no Noturno ou no nome atual não some", () => {
+      expect(balloonSizeAmbiguityReason("BALAO CORACAO METAL 40 CMS VERMELHO 70CM", "70 cm")).toBe(
+        "nome do Noturno traz outra medida (40 cm)"
+      );
+      expect(balloonSizeAmbiguityReason("BALAO CORACAO METAL 70 CM VERMELHO", "70 cm", "Balão 40 cms")).toBe(
+        "nome atual traz outra medida (40 cm)"
+      );
+      // Mesma medida com CMS continua segura.
+      expect(balloonSizeAmbiguityReason("BALAO CORACAO METAL 70 CM VERMELHO", "70 cm", "Balão 70 CMS")).toBeUndefined();
+    });
+
+    it("decimal de uma casa segue sendo um número só (6,5 / 6.5)", () => {
+      expect(balloonSizeAmbiguityReason('BALAO LISO 6,5" VERMELHO', '6,5"')).toBeUndefined();
+      expect(balloonSizeAmbiguityReason("BALAO LISO 6.5 POL VERMELHO", '6,5"')).toBeUndefined();
+      expect(balloonSizeAmbiguityReason("BALAO CORACAO METAL 70 CM VERMELHO", "70 cm", "Balão 6,5 pols")).toBe(
+        'nome atual traz outra medida (6,5")'
+      );
+    });
+
+    it("plano completo: conflito com × no Noturno sai desmarcado", () => {
+      const plan = balloonSizePlan([balao("a", "Balão A", "1")], {
+        "1": noturno("BALAO CORACAO METAL 40×70 CM VERMELHO"),
+      });
+      expect(plan).toHaveLength(1);
+      expect(plan[0].sizeLabel).toBe("70 cm");
+      expect(plan[0].ambiguous).toBe(true);
+    });
+  });
+
+  describe("leitor de medidas: separadores e decimais (revisão cruzada do #603, rodada 4)", () => {
+    // Antes: ±, Ø e = não separavam grupo, e decimal com ponto e duas casas
+    // ("40.50", "6.50") sumia da leitura. Proposta de 70 cm saía segura.
+    const SAFE_SOURCE = "BALAO CORACAO METAL 70 CM VERMELHO";
+    const cases: Array<{ measure: string; source: string; sourceReason: string; nameReason: string }> = [
+      ...["40±70 CM", "40 Ø 70 CM", "40=70 CM"].map((measure) => ({
+        measure,
+        source: `BALAO CORACAO METAL ${measure} VERMELHO`,
+        sourceReason: "mais de uma medida junta no nome do Noturno (40 x 70 cm)",
+        nameReason: "nome atual traz mais de uma medida (40 x 70 cm)",
+      })),
+      {
+        measure: "40.50 CM",
+        source: "BALAO CORACAO METAL 70 CM 40.50 CM VERMELHO",
+        sourceReason: "nome do Noturno traz outra medida (40,5 cm)",
+        nameReason: "nome atual traz outra medida (40,5 cm)",
+      },
+      {
+        measure: "6.50 POL",
+        source: "BALAO CORACAO METAL 70 CM 6.50 POL VERMELHO",
+        sourceReason: 'nome do Noturno traz outra medida (6,5")',
+        nameReason: 'nome atual traz outra medida (6,5")',
+      },
+    ];
+
+    const expectUncheckedRow = (sourceName: string, productName: string, reason: string) => {
+      const plan = balloonSizePlan([balao("a", productName, "1")], { "1": noturno(sourceName) });
+      expect(plan).toHaveLength(1);
+      expect(plan[0]).toMatchObject({ sizeLabel: "70 cm", ambiguous: true, ambiguityReason: reason });
+      expect(balloonSizeRowChecked(plan[0], undefined)).toBe(false);
+      expect(balloonSizeSeedApprovals(plan, {})["a"]?.value).toBe(false);
+    };
+
+    it.each(cases)("Noturno com $measure: ambíguo e desmarcado no plano", ({ source, sourceReason }) => {
+      expect(balloonSizeAmbiguityReason(source, "70 cm")).toBe(sourceReason);
+      expectUncheckedRow(source, "Balão Coração", sourceReason);
+    });
+
+    it.each(cases)("nome atual com $measure: ambíguo e desmarcado no plano", ({ measure, nameReason }) => {
+      const name = `Balão Coração ${measure}`;
+      expect(balloonSizeAmbiguityReason(SAFE_SOURCE, "70 cm", name)).toBe(nameReason);
+      expectUncheckedRow(SAFE_SOURCE, name, nameReason);
+    });
+
+    it("X entre números continua separando grupo", () => {
+      expect(balloonSizeAmbiguityReason("BALAO CORACAO METAL 40 X 70 CM VERMELHO", "70 cm")).toBe(
+        "mais de uma medida junta no nome do Noturno (40 x 70 cm)"
+      );
+    });
+  });
+
+  describe("nextProductsLoadStatus (revisão cruzada do #603, rodada 3)", () => {
+    it("só fica pronto com snapshot do servidor sem escrita local pendente", () => {
+      expect(nextProductsLoadStatus("loading", { fromCache: false, hasPendingWrites: false })).toBe("ready");
+      expect(nextProductsLoadStatus("loading", { fromCache: true, hasPendingWrites: false })).toBe("loading");
+    });
+
+    it("escrita local pendente volta a 'loading' mesmo vindo do servidor, até a confirmação", () => {
+      expect(nextProductsLoadStatus("ready", { fromCache: false, hasPendingWrites: true })).toBe("loading");
+      expect(nextProductsLoadStatus("loading", { fromCache: false, hasPendingWrites: false })).toBe("ready");
+    });
+
+    it("erro do listener é definitivo", () => {
+      expect(nextProductsLoadStatus("error", { fromCache: false, hasPendingWrites: false })).toBe("error");
     });
   });
 });

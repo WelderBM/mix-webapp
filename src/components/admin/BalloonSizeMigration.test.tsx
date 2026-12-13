@@ -192,6 +192,82 @@ describe("BalloonSizeMigration (#455, revisão cruzada do #603)", () => {
     expect((screen.getByRole("checkbox", { name: /Balão B/ }) as HTMLInputElement).checked).toBe(false);
   });
 
+  it("mudança durante as leituras da transação é revalidada lá dentro e não grava (rodada 3)", async () => {
+    const a = balao("a", "Balão A", "10");
+    live([a]);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let readsStarted: () => void = () => {};
+    const reading = new Promise<void>((r) => {
+      readsStarted = r;
+    });
+    // A conferência de fora passa; a duplicidade chega com a transação já lendo.
+    h.runTransaction.mockImplementationOnce(async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        get: async (ref: { col: string; id: string }) => {
+          readsStarted();
+          await gate;
+          const store: Store = ref.col === "products" ? h.productStore : h.intakeStore;
+          const data = store[ref.id];
+          return { id: ref.id, exists: () => data != null, data: () => data };
+        },
+        update: (ref: { id: string }, data: unknown) => {
+          h.updates.push([ref.id, data]);
+        },
+      })
+    );
+
+    const { rerender } = render(<BalloonSizeMigration products={[a]} productsStatus="ready" />);
+    openDialog();
+    await screen.findByRole("checkbox", { name: /Balão A/ });
+    fireEvent.click(screen.getByRole("button", { name: /Aplicar em 1 balão/ }));
+    await reading;
+
+    const c = balao("c", "Balão C", "10");
+    rerender(<BalloonSizeMigration products={[a, c]} productsStatus="ready" />);
+    expect((await screen.findAllByText(/mesmo código do Noturno em mais de um produto/)).length).toBe(2);
+    await act(async () => {
+      release();
+    });
+
+    await waitFor(() => expect(h.toast.warning).toHaveBeenCalled());
+    expect(h.updates).toEqual([]);
+    expect(h.toast.warning.mock.calls[0][0]).toMatch(/Nenhum balão gravado: 1 pulado/);
+  });
+
+  it("lista que perde a confirmação durante a transação interrompe sem gravar (rodada 3)", async () => {
+    const a = balao("a", "Balão A", "10");
+    live([a]);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    h.runTransaction.mockImplementationOnce(async (db: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+      runTx(db, async (tx) => {
+        await gate;
+        return fn(tx);
+      })
+    );
+
+    const { rerender } = render(<BalloonSizeMigration products={[a]} productsStatus="ready" />);
+    openDialog();
+    await screen.findByRole("checkbox", { name: /Balão A/ });
+    fireEvent.click(screen.getByRole("button", { name: /Aplicar em 1 balão/ }));
+    expect(await screen.findByRole("button", { name: /Gravando 0 de 1/ })).toBeTruthy();
+
+    // Escrita local pendente (ou cache) tira a lista do estado confirmado.
+    rerender(<BalloonSizeMigration products={[a]} productsStatus="loading" />);
+    await act(async () => {
+      release();
+    });
+
+    await waitFor(() => expect(h.toast.error).toHaveBeenCalled());
+    expect(h.updates).toEqual([]);
+    expect(h.toast.error.mock.calls[0][0]).toMatch(/lista de produtos não estava confirmada/);
+  });
+
   it("caminho feliz: grava pela transação e fecha", async () => {
     const a = balao("a", "Balão A", "10");
     live([a]);
@@ -201,5 +277,47 @@ describe("BalloonSizeMigration (#455, revisão cruzada do #603)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Aplicar em 1 balão/ }));
     await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith("1 balão com tamanho na ficha."));
     expect(h.updates).toEqual([["a", { balloonSizeLabel: "40 cm" }]]);
+  });
+
+  it("caminho feliz com 2: o listener traz A já gravado entre as transações e B ainda grava (rodada 4)", async () => {
+    const a = balao("a", "Balão A", "10");
+    const b = balao("b", "Balão B", "20");
+    live([a, b]);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    h.runTransaction
+      .mockImplementationOnce(async (db: unknown, fn: (tx: unknown) => Promise<unknown>) => {
+        const result = await runTx(db, fn);
+        h.productStore.a = { ...h.productStore.a, balloonSizeLabel: "40 cm" };
+        return result;
+      })
+      .mockImplementationOnce(async (db: unknown, fn: (tx: unknown) => Promise<unknown>) => {
+        await gate;
+        return runTx(db, fn);
+      });
+
+    const { rerender } = render(<BalloonSizeMigration products={[a, b]} productsStatus="ready" />);
+    openDialog();
+    await screen.findByRole("checkbox", { name: /Balão B/ });
+    fireEvent.click(screen.getByRole("button", { name: /Aplicar em 2 balões/ }));
+    expect(await screen.findByRole("button", { name: /Gravando 1 de 2/ })).toBeTruthy();
+
+    // Snapshot do servidor com a 1ª gravação: A sai do plano, B continua igual.
+    const aSaved = { ...a, balloonSizeLabel: "40 cm" } as Product;
+    rerender(<BalloonSizeMigration products={[aSaved, b]} productsStatus="ready" />);
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Balão A/ })).toBeNull());
+    await act(async () => {
+      release();
+    });
+
+    await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith("2 balões com tamanho na ficha."));
+    expect(h.updates).toEqual([
+      ["a", { balloonSizeLabel: "40 cm" }],
+      ["b", { balloonSizeLabel: "60 cm" }],
+    ]);
+    expect(h.toast.warning).not.toHaveBeenCalled();
+    expect(h.toast.error).not.toHaveBeenCalled();
   });
 });
