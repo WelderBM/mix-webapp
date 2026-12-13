@@ -1,9 +1,21 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import {
+  ORDER_TRACKING_HEADERS,
+  ORDER_TRACKING_HEADER_SOURCES,
+} from "./src/lib/privacyScrub";
 
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
+  // #636: /meu-pedido carrega o ID do pedido na URL (chave do rastreio
+  // sem login) — fora dos buscadores e sem Referer pra fora.
+  async headers() {
+    return ORDER_TRACKING_HEADER_SOURCES.map((source) => ({
+      source,
+      headers: ORDER_TRACKING_HEADERS.map((header) => ({ ...header })),
+    }));
+  },
   // Permite testar o dev server pelo celular na mesma rede (ex: pra
   // validar o gesto nativo de "voltar" em vez de só no navegador do PC).
   allowedDevOrigins: ["192.168.1.28"],

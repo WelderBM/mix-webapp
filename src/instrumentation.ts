@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { env } from "@/lib/env";
+import { scrubSentryEvent } from "@/lib/privacyScrub";
 
 /**
  * Hook de instrumentação do Next.js (App Router). Roda uma vez por
@@ -18,6 +19,12 @@ export async function register() {
     Sentry.init({
       dsn: env.NEXT_PUBLIC_SENTRY_DSN,
       tracesSampleRate: 0.1,
+      // #636: mesmo scrub do cliente — ID do pedido fora da telemetria.
+      sendDefaultPii: false,
+      beforeSend: (event) => scrubSentryEvent(event),
+      beforeSendTransaction: (event) => scrubSentryEvent(event),
+      beforeBreadcrumb: (breadcrumb) => scrubSentryEvent(breadcrumb),
+      beforeSendSpan: (span) => scrubSentryEvent(span),
     });
   }
 
@@ -25,6 +32,12 @@ export async function register() {
     Sentry.init({
       dsn: env.NEXT_PUBLIC_SENTRY_DSN,
       tracesSampleRate: 0.1,
+      // #636: mesmo scrub do cliente — ID do pedido fora da telemetria.
+      sendDefaultPii: false,
+      beforeSend: (event) => scrubSentryEvent(event),
+      beforeSendTransaction: (event) => scrubSentryEvent(event),
+      beforeBreadcrumb: (breadcrumb) => scrubSentryEvent(breadcrumb),
+      beforeSendSpan: (span) => scrubSentryEvent(span),
     });
   }
 }
