@@ -33,13 +33,13 @@ export function Footer() {
     pageHelloText(`${SITE_URL}${pathname}`)
   );
   const publicMapUrl =
-    "https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=15&ie=UTF8&iwloc=&output=embed";
+    "https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=16&ie=UTF8&iwloc=&output=embed";
   const mapsDirectionsUrl =
     "https://maps.google.com/?q=Mix+Novidades+Boa+Vista";
 
   return (
     <footer className="bg-[#FDECEC] text-[#6B0F1A] py-12 border-t border-[#6B0F1A]/15">
-      <div className="max-w-6xl mx-auto px-4 grid md:grid-cols-3 gap-12">
+      <div className="max-w-6xl mx-auto px-4 grid min-w-0 [&>*]:min-w-0 md:grid-cols-3 gap-12">
         {/* Coluna 1: Sobre */}
         <div className="space-y-6">
           <div>
@@ -172,18 +172,16 @@ export function Footer() {
         </div>
 
         {/* Coluna 3: Mapa */}
-        <div className="rounded-2xl overflow-hidden shadow-md border border-[#6B0F1A]/15 bg-white flex flex-col">
-          <div className="h-56 md:flex-1 md:min-h-56 bg-[#FFF5F5] relative">
+        <div className="w-full min-w-0 max-w-full rounded-2xl overflow-hidden shadow-md border border-[#6B0F1A]/15 bg-white flex flex-col">
+          <div className="relative aspect-[4/3] w-full min-w-0 max-w-full overflow-hidden bg-[#FFF5F5] sm:aspect-[16/10] md:aspect-auto md:min-h-64 md:flex-1">
             <iframe
               title="Mapa: localização da Mix Novidades em Boa Vista"
               src={publicMapUrl}
-              width="100%"
-              height="100%"
               style={{ border: 0 }}
               allowFullScreen={true}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
-              className="absolute inset-0 w-full h-full"
+              className="block h-full w-full min-w-0 max-w-full border-0"
             ></iframe>
             <div className="absolute top-3 left-3 bg-white/95 backdrop-blur text-[#6B0F1A] border border-[#6B0F1A]/15 px-3 py-1 rounded-full text-xs font-bold shadow-sm pointer-events-none flex items-center gap-1.5">
               <MapPin size={14} className="text-[#B30F1F] shrink-0" />
@@ -199,7 +197,7 @@ export function Footer() {
               href={mapsDirectionsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#B30F1F] hover:bg-[#E3141E] text-white px-4 py-2 text-sm font-semibold transition-colors shadow-sm"
+              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#B30F1F] hover:bg-[#E3141E] text-white px-4 py-2 text-sm font-semibold transition-colors shadow-sm sm:w-auto md:w-full lg:w-auto"
             >
               <MapPin size={16} className="shrink-0" />
               Como chegar
