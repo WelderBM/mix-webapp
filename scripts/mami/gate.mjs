@@ -1,5 +1,5 @@
 // Gate determinístico mami/gate: fail-closed sem falso vermelho.
-// Estados: liberado | pendente (neutro) | bloqueado (vermelho).
+// Estados: liberado | pendente (in_progress, sem vermelho) | bloqueado (vermelho).
 // Pendente: CI ainda rodando ou veredito ainda não postado — não é falha,
 // é espera; o workflow reexecuta em issue_comment/workflow_run/check_run.
 // Bloqueado: bloqueantes>0, veredito de outro SHA, CI falhou, arquivo restrito

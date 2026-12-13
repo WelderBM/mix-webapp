@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { avaliar, formatarSaida } from "./gate.mjs";
 const sha = "a".repeat(40);
 describe("mami/gate estados", () => {
@@ -37,5 +38,18 @@ describe("mami/gate estados", () => {
     expect(formatarSaida(pendente).split(":")[0]).toBe("pendente");
     const bloqueado = avaliar({sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}});
     expect(formatarSaida(bloqueado).split(":")[0]).toBe("bloqueado");
+  });
+  it("workflow publica pendente como in_progress, nunca completed/neutral (#637)", () => {
+    const workflow = readFileSync(
+      new URL("../../.github/workflows/mami-gate.yml", import.meta.url),
+      "utf8"
+    );
+    // neutral satisfaz required check no GitHub: pendente precisa ficar
+    // in_progress (sem conclusão) pra segurar o merge sem vermelho.
+    expect(workflow).toContain('pendente) status=in_progress; conclusao="" ;;');
+    expect(workflow).toContain("liberado) status=completed; conclusao=success ;;");
+    expect(workflow).toContain("*) status=completed; conclusao=failure ;;");
+    expect(workflow).not.toContain("conclusao=neutral");
+    expect(workflow).toContain("-f status=\"$status\"");
   });
 });
