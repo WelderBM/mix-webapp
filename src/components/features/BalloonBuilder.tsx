@@ -147,6 +147,73 @@ function groupPhoto(g: BrandGroup): string | undefined {
   return (withPhoto.find((t) => baseTypeId(t.id) === "simples") ?? withPhoto[0])?.imageUrl;
 }
 
+// Imagem do cartão da marca (#651): a foto do pacote demorava (lazy) e o
+// cartão ficava um quadrado branco vazio acima do nome. Área menor (4/3),
+// fundo rosa Mix (#FDECEC) para pacote branco não sumir no branco, esqueleto
+// com a inicial da marca enquanto a foto real não chega e carregamento
+// imediato: é o conteúdo principal da tela. Sem foto cadastrada, cai na
+// arte do tipo que já existia — nenhuma foto inventada.
+function BrandCardImage({
+  photo,
+  label,
+  fallback,
+}: {
+  photo?: string;
+  label: string;
+  fallback: string;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Foto e arte falharam: fica a inicial da marca, sem área vazia.
+  const [unavailable, setUnavailable] = useState(false);
+  const showPhoto = Boolean(photo) && !failed;
+  return (
+    <div className="relative aspect-[4/3] bg-[#FDECEC] rounded-xl mb-3 flex items-center justify-center overflow-hidden">
+      {(!loaded || unavailable) && (
+        <div
+          data-testid="foto-marca-placeholder"
+          aria-hidden="true"
+          className={cn(
+            "absolute inset-0 flex flex-col items-center justify-center gap-2",
+            !unavailable && "animate-pulse"
+          )}
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-lg font-bold text-[#B30F1F]">
+            {label.trim().charAt(0) || "M"}
+          </span>
+          <span className="text-[11px] font-semibold text-[#B30F1F]">
+            {unavailable ? label : "Carregando imagem…"}
+          </span>
+        </div>
+      )}
+      <img
+        src={showPhoto ? photo : fallback}
+        alt={showPhoto ? `Pacote ${label}` : ""}
+        loading="eager"
+        decoding="async"
+        ref={(img) => {
+          // Foto já em cache: o onLoad pode ter passado antes da hidratação.
+          if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+        }}
+        onLoad={() => setLoaded(true)}
+        onError={() => {
+          // Foto salva que não carrega mais cai na arte do tipo (#282).
+          if (showPhoto) {
+            setFailed(true);
+            setLoaded(false);
+          } else {
+            setUnavailable(true);
+          }
+        }}
+        className={cn(
+          "relative w-full h-full object-contain p-3 group-hover:scale-105 transition duration-500",
+          loaded && !unavailable ? "opacity-100" : "opacity-0"
+        )}
+      />
+    </div>
+  );
+}
+
 export function BalloonBuilder() {
   const { addItem, openCart } = useCartStore();
 
@@ -431,8 +498,10 @@ export function BalloonBuilder() {
                     if (g.types.length === 1) handleSelectType(g.types[0].id);
                   }}
                   className={cn(
-                    "group relative w-[calc(50%-0.5rem)] md:w-48 bg-white border-2 rounded-2xl p-4 hover:border-[#E3141E] hover:shadow-lg transition-all",
-                    g.preferred ? "border-[#E3141E]" : "border-slate-200"
+                    "group relative w-[calc(50%-0.5rem)] md:w-48 border-2 rounded-2xl p-4 hover:border-[#E3141E] hover:shadow-lg transition-all",
+                    // Mais pedida com fundo rosa Mix: selecionada/destaque
+                    // não fica um cartão quase todo branco (#651).
+                    g.preferred ? "border-[#E3141E] bg-[#FDECEC]/60" : "border-slate-200 bg-white"
                   )}
                 >
                   {g.preferred && (
@@ -440,25 +509,14 @@ export function BalloonBuilder() {
                       ★ Mais pedida
                     </span>
                   )}
-                  <div className="aspect-square bg-white rounded-xl mb-3 flex items-center justify-center overflow-hidden">
-                    {/* Foto do pacote do tipo principal da marca (admin › Balões ›
-                        Fotos dos pacotes); sem foto, a arte do tipo. */}
-                    {groupPhoto(g) ? (
-                      <img
-                        src={groupPhoto(g)}
-                        alt={`Pacote ${g.label}`}
-                        loading="lazy"
-                        onError={fallbackOnError(balloonTypeImage(g.types[0].id))}
-                        className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <img
-                        src={balloonTypeImage(g.types[0].id)}
-                        alt=""
-                        className="w-full h-full object-contain p-2 group-hover:scale-110 transition-transform duration-500"
-                      />
-                    )}
-                  </div>
+                  {/* Foto do pacote do tipo principal da marca (admin › Balões ›
+                      Fotos dos pacotes); sem foto, a arte do tipo. */}
+                  <BrandCardImage
+                    key={`${g.types[0].id}:${groupPhoto(g) ?? ""}`}
+                    photo={groupPhoto(g)}
+                    label={g.label}
+                    fallback={balloonTypeImage(g.types[0].id)}
+                  />
                   <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-[#B30F1F] transition-colors">
                     {g.label}
                   </h4>

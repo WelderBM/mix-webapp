@@ -200,12 +200,24 @@ describe("BalloonBuilder", () => {
     expect(screen.getByAltText("Pacote Riberball")).toBeTruthy(); // foto do pacote do tipo
     // Foto que não carrega cai na arte desenhada (#282).
     const foto = screen.getByAltText("Pacote Riberball") as HTMLImageElement;
+    // #651: enquanto a foto não chega, esqueleto no lugar do quadrado branco
+    // vazio (a arte desenhada, em data URL, já vem pronta); a foto da marca
+    // é o conteúdo principal, sem lazy.
+    expect(screen.getAllByTestId("foto-marca-placeholder")).toHaveLength(1);
+    expect(foto.getAttribute("loading")).toBe("eager");
+    fireEvent.load(foto);
+    expect(screen.queryAllByTestId("foto-marca-placeholder")).toHaveLength(0);
     fireEvent.error(foto);
     expect(foto.src).not.toContain("exemplo/riberball.png");
+    // Falha dupla (foto e arte): volta o placeholder com a inicial, sem
+    // área vazia nem imagem quebrada.
+    fireEvent.error(foto);
+    expect(screen.getAllByTestId("foto-marca-placeholder")).toHaveLength(1);
     expect(screen.queryByText("Gate")).toBeNull(); // foil não é dividido por marca
     expect(screen.getByText("★ Mais pedida")).toBeTruthy();
 
-    fireEvent.click(screen.getByAltText("Pacote Riberball"));
+    // Depois da falha dupla a arte é decorativa (alt vazio): clica no cartão.
+    fireEvent.click(screen.getByRole("button", { name: /Riberball/ }));
     // Um tamanho só: a etapa do tamanho aparece mesmo assim (relatório
     // 27/10); depois, a cor com a marca no título.
     fireEvent.click(await screen.findByRole("button", { name: /7"/ }));
