@@ -2,8 +2,8 @@
 
 > Este documento é para a IA que vai trabalhar no repositório `WelderBM/mix-webapp`, com os mesmos acessos que eu tive.
 > Na primeira sessão de um ambiente, leia o sumário e os capítulos pertinentes ao seu papel; o resto, sob demanda (seção 5). Ele explica o negócio, o dono, as regras do repositório, como eu trabalho, onde os erros acontecem e como conversar.
-> Escrito em 29/11/2026 e atualizado em 30/11/2026 (#484 registro de decisões, #485 reserva de issues entre agentes).
-> **Marcador 🅲:** vale só para o **Claude Code** (ferramentas e limites da plataforma dele). Outra IA (ChatGPT/Codex) usa o equivalente que tiver ou pula.
+> Escrito em 29/11/2026 e atualizado em 30/11/2026 (#484 registro de decisões, #485 reserva de issues entre agentes) e em 13/12/2026 (#564 abertura em dois níveis).
+> **Marcador 🅲:** vale só para o **Claude Code** (ferramentas e limites da plataforma dele). Outra IA (ChatGPT/Codex/Gemini/Antigravity) usa o equivalente que tiver ou pula.
 > Este manual descreve o **jeito de trabalhar**. As **decisões do dono** vivem em `docs/decisoes.md` e o **estado atual** de cada tarefa na última passagem registrada na própria issue (AGENTS.md §7, item 7): em conflito, eles mandam.
 
 ---
@@ -500,7 +500,7 @@ Quando o dono diz algo como *"vou deixar você trabalhando; resolva as issues; n
     - passagem curta em cada issue tocada que não fechou (AGENTS.md §7, item 7);
     - resumo do loop em `docs/sessoes/AAAA-MM-DD-assunto.md`, só com links para issues e PRs, por PR de docs;
     - decisões novas no `docs/decisoes.md` e na issue;
-    - checklist atualizado (🅲 artefato do claude.ai; em outra IA, arquivo `.md` no repositório ou issue fixada);
+    - fila do dono atualizada no GitHub (etiqueta `precisa-de-voce` e índice no canal #514), sem arquivo ou fila paralela (AGENTS.md §6);
     - resumo curto para o dono, com o que entrou, o que é dele e o que ficou para depois.
 12. **Junte commits** quando der, para gastar menos CI. Junte também duas issuezinhas do mesmo tema num PR só.
 
@@ -511,7 +511,8 @@ Quando o dono diz algo como *"vou deixar você trabalhando; resolva as issues; n
 - **`docs/decisoes.md`:** decisão do dono, de qualquer conversa ou agente, ganha uma linha (data, decisão, origem, issue, o que substitui), a mais nova em cima. Decisão que mudou: a antiga fica ~~riscada~~, nunca apagada. Também vai como comentário na issue.
 - **Passagem na issue:** ao parar uma tarefa, comentário curto na própria issue, no formato do `AGENTS.md` §7, item 7 (estado atual com link do PR ou commit, próximo passo ou bloqueio, evidência). É dela que a próxima conversa ou outro agente retoma.
 - **`docs/sessoes/AAAA-MM-DD-assunto.md`:** só no fim de um bloco ou loop, como resumo com links (issues, PRs, decisões, o que é do dono e o que ficou para depois). Não substitui a passagem na issue. Vai por PR `docs/…`, que não builda na Vercel. A revisão confere números: **conte certo**.
-- 🅲 **Checklist do dono:** artefato privado no claude.ai (`https://claude.ai/artifact/Nj7dqyNwMTcShJ4s8YNCHX`).
+- **Fila do dono:** a fonte única é o GitHub (etiqueta `precisa-de-voce` e índice no canal #514; AGENTS.md §6). Nenhuma IA cria arquivo `.md`, checklist ou fila paralela no repositório.
+- 🅲 **Checklist do dono (espelho opcional):** artefato privado no claude.ai (`https://claude.ai/artifact/Nj7dqyNwMTcShJ4s8YNCHX`), só para visualização da fila do GitHub no Claude Code. Em conflito, vale o GitHub.
   - É uma página com blocos por período ou tema. Dentro de cada bloco, os itens ficam agrupados por tipo: "Você faz", "Decidir no chat" e "Claude Code".
   - Os itens são definidos no array `SHEETS` do HTML, e as marcações salvas ficam em `<script id="state">{"done":[…]}</script>`.
   - **Para atualizar:**

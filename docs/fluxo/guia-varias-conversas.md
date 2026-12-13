@@ -89,13 +89,13 @@ Eu faço:
 2. Anoto as decisões novas suas na issue **e** no `docs/decisoes.md`.
 3. Deixo uma **passagem curta na própria issue**, no formato do `AGENTS.md`
    §7, item 7: o estado atual (com o link do PR ou commit), o próximo passo
-   ou o que está travando e o que já foi conferido.
+   ou o que está travando, o que já foi conferido e o que falta verificar.
 4. Te devolvo o **link da issue**.
 
 ### Passo 2 — Abra a conversa nova
 
 - No mesmo terminal: `/clear`
-- Ou em outro terminal: `claude`
+- Ou em outro terminal: `claude` (ou abra uma conversa nova no Codex ou no Antigravity)
 
 ### Passo 3 — Mande o link da issue
 
