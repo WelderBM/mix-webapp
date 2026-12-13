@@ -164,20 +164,25 @@ function BrandCardImage({
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Foto e arte falharam: fica a inicial da marca, sem área vazia.
+  const [unavailable, setUnavailable] = useState(false);
   const showPhoto = Boolean(photo) && !failed;
   return (
     <div className="relative aspect-[4/3] bg-[#FDECEC] rounded-xl mb-3 flex items-center justify-center overflow-hidden">
-      {!loaded && (
+      {(!loaded || unavailable) && (
         <div
           data-testid="foto-marca-placeholder"
           aria-hidden="true"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-2 animate-pulse"
+          className={cn(
+            "absolute inset-0 flex flex-col items-center justify-center gap-2",
+            !unavailable && "animate-pulse"
+          )}
         >
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-lg font-bold text-[#B30F1F]">
             {label.trim().charAt(0) || "M"}
           </span>
           <span className="text-[11px] font-semibold text-[#B30F1F]">
-            Carregando foto…
+            {unavailable ? label : "Carregando imagem…"}
           </span>
         </div>
       )}
@@ -197,12 +202,12 @@ function BrandCardImage({
             setFailed(true);
             setLoaded(false);
           } else {
-            setLoaded(true);
+            setUnavailable(true);
           }
         }}
         className={cn(
           "relative w-full h-full object-contain p-3 group-hover:scale-105 transition duration-500",
-          loaded ? "opacity-100" : "opacity-0"
+          loaded && !unavailable ? "opacity-100" : "opacity-0"
         )}
       />
     </div>
@@ -507,6 +512,7 @@ export function BalloonBuilder() {
                   {/* Foto do pacote do tipo principal da marca (admin › Balões ›
                       Fotos dos pacotes); sem foto, a arte do tipo. */}
                   <BrandCardImage
+                    key={`${g.types[0].id}:${groupPhoto(g) ?? ""}`}
                     photo={groupPhoto(g)}
                     label={g.label}
                     fallback={balloonTypeImage(g.types[0].id)}
