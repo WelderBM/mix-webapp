@@ -55,7 +55,8 @@ jobs:
         if: steps.f4.outputs.code == '2'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh issue create --title "F4: bloqueante em ${{ matrix.ambiente }}" --body "Auditoria F4 somente leitura achou bloqueante. Relatório no artefato da execução ${{ github.run_id }}." --label autonomo
+        run: |
+          gh issue create --title "F4 bloqueante em ${{ matrix.ambiente }}" --body "Auditoria F4 somente leitura achou bloqueante. Relatorio no artefato da execucao ${{ github.run_id }}." --label autonomo
       - name: Falhar se erro de guarda/conexão
         if: steps.f4.outputs.code == '1'
         run: exit 1
