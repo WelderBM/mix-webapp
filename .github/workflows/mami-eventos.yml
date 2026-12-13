@@ -3,6 +3,10 @@ name: mami/eventos
 # Eventos GitHub sem polling nem webhook externo (autorizado pelo Welder, 2026-12-12).
 # So registra metadados allowlisted em summary + artefato: sem secrets novos,
 # sem comentario, sem ping no dono, sem executar codigo de PR/fork.
+# Cobertura: issues/issue_comment/pull_request_review/check_run rodam o workflow
+# da branch padrao (dev) — so registram depois do merge em dev. pull_request roda
+# da branch do PR. Guard de recursao usa o nome real do check_run, que e o nome
+# do job (registrar), nao o nome do workflow (mami/eventos).
 on:
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled, assigned, unassigned]
@@ -29,7 +33,7 @@ jobs:
       github.repository == 'WelderBM/mix-webapp' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       (github.event_name != 'pull_request_review' || github.event.pull_request.head.repo.full_name == github.repository) &&
-      (github.event_name != 'check_run' || !startsWith(github.event.check_run.name, 'mami/eventos'))
+      (github.event_name != 'check_run' || github.event.check_run.name != 'registrar')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
