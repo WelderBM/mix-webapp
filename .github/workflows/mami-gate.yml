@@ -1,0 +1,31 @@
+name: mami/gate
+on:
+  pull_request:
+    branches: [dev]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gate determinístico fail-closed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Arquivos restritos chamam o dono
+          files=$(gh pr view "$PR" --json files --jq '.files[].path')
+          restrito=false
+          echo "$files" | grep -Eq '^\.github/workflows/|(^|/)\.env|secret|credential' && restrito=true || true
+          # Veredito: comentário mais recente no formato mami-veredito: {"bloqueantes":N,"sha":"..."}
+          veredito=$(gh pr view "$PR" --json comments --jq '[.comments[].body | select(test("mami-veredito:"))] | last // ""' | sed -n 's/.*mami-veredito: *//p' | head -1)
+          [ -z "$veredito" ] && veredito='null'
+          # CI: check obrigatório existente
+          ci=$(gh pr view "$PR" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name=="Run Tests & Build") | .conclusion] | last // "PENDING"' | tr '[:upper:]' '[:lower:]')
+          [ "$ci" = "success" ] || ci="pending"
+          printf '{"sha":"%s","checks":{"ci":"%s"},"veredito":%s,"restrito":%s}' "$SHA" "$ci" "$veredito" "$restrito" > /tmp/gate.json
+          cat /tmp/gate.json; echo
+          node scripts/mami/gate.mjs /tmp/gate.json
