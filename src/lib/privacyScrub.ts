@@ -37,31 +37,17 @@ const ID_PARAM = "(?:order_?id|pedido_?id|id)";
  * O resto do texto (outros parâmetros, hash, rota) é preservado.
  */
 export function scrubOrderIdFromText(text: string): string {
-  return text
-    .replace(
-      new RegExp(`(meu-pedido(?:/|%2f))[^\\s/?#"'<>\\]]+`, "gi"),
-      `$1${REDACTED}`
-    )
-    .replace(
-      new RegExp(
-        `(meu-pedido\\?(?:[^&\\s"'<>#]+&)*?)(${ID_PARAM}=)[^&\\s"'<>#]+`,
-        "gi"
-      ),
-      `$1$2${REDACTED}`
-    )
-    .replace(
-      new RegExp(
-        `(meu-pedido%3f(?:[^&\\s"'<>#%]+%26)*?)(${ID_PARAM}%3d)[^&\\s"'<>#%]+`,
-        "gi"
-      ),
-      `$1$2${REDACTED}`
-    )
+  let result = text
+    .replace(new RegExp(`(meu-pedido(?:/|%2f))[^\\s/?#"'<>\\]]+`, "gi"), `$1${REDACTED}`)
     .replace(/(\borders\/)[A-Za-z0-9_-]{4,}/g, `$1${REDACTED}`)
-    .replace(
-      new RegExp(`("(${ID_PARAM})"\\s*:\\s*")[^"]*"`, "gi"),
-      `$1${REDACTED}"`
-    )
+    .replace(new RegExp(`("(${ID_PARAM})"\\s*:\\s*")[^"]*"`, "gi"), `$1${REDACTED}"`)
     .replace(/(\bID\s*[-:]\s*)[A-Za-z0-9_-]{4,}/g, `$1${REDACTED}`);
+  if (/meu-pedido/i.test(result)) {
+    result = result
+      .replace(new RegExp(`([?&](${ID_PARAM})=)[^&\\s"'<>#]+`, "gi"), `$1${REDACTED}`)
+      .replace(new RegExp(`((?:%3f|%26)(${ID_PARAM})%3d)[^&\\s"'<>#%]+`, "gi"), `$1${REDACTED}`);
+  }
+  return result;
 }
 
 /** URL absoluta ou relativa de telemetria, com o ID do pedido redigido. */
@@ -100,7 +86,7 @@ const SENSITIVE_KEYS = new Set([
 
 // Chaves de query solta (sem a rota junto): `request.query_string` do
 // Sentry e `http.query` de span vêm como "id=<id>&novo=1".
-const QUERY_KEYS = new Set(["querystring", "query", "httpquery"]);
+const QUERY_KEYS = new Set(["querystring", "query", "httpquery", "urlquery", "httpquerystring"]);
 
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[-_.]/g, "");

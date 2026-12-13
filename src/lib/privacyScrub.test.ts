@@ -162,3 +162,15 @@ describe("headers de rastreio (#636)", () => {
     });
   });
 });
+
+describe("variantes de URL do rastreio (#636 revisão)", () => {
+  it("redige barra final, id repetido e forma codificada com parâmetros antes", () => {
+    expect(scrubOrderIdFromUrl(`/meu-pedido/?id=${ORDER_ID}`)).not.toContain(ORDER_ID);
+    expect(scrubOrderIdFromUrl(`/meu-pedido?id=${ORDER_ID}&id=outro123`)).not.toContain("outro123");
+    expect(scrubOrderIdFromUrl(`/meu-pedido%3Fnovo%3D1%26id%3D${ORDER_ID}`)).not.toContain(ORDER_ID);
+  });
+  it("redige query solta sob url.query e http.query_string", () => {
+    const e = scrubSentryEvent({ spans: [{ data: { "url.query": `id=${ORDER_ID}&novo=1`, "http.query_string": `id=${ORDER_ID}` } }] });
+    expect(JSON.stringify(e)).not.toContain(ORDER_ID);
+  });
+});
