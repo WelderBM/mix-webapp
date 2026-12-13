@@ -66,8 +66,12 @@ describe("TrackOrderContent", () => {
     (firestore.onSnapshot as any).mockImplementation(() => () => {});
     render(<TrackOrderContent />);
     expect(
-      screen.getByPlaceholderText("Cole o código do pedido aqui...")
+      screen.getByPlaceholderText("Código do pedido")
     ).toBeTruthy();
+    // Botão com texto visível, não só a lupa (#624/#611/#609).
+    expect(
+      screen.getByRole("button", { name: "Buscar pedido" }).textContent
+    ).toContain("Buscar");
   });
 
   it("shows a fictitious WhatsApp example without filling or searching for it", () => {
@@ -125,7 +129,7 @@ describe("TrackOrderContent", () => {
 
     render(<TrackOrderContent />);
 
-    const input = screen.getByPlaceholderText("Cole o código do pedido aqui...");
+    const input = screen.getByPlaceholderText("Código do pedido");
     fireEvent.change(input, { target: { value: "invalid-id" } });
     fireEvent.submit(input.closest("form")!);
 
@@ -159,7 +163,7 @@ describe("TrackOrderContent", () => {
 
     render(<TrackOrderContent />);
 
-    const input = screen.getByPlaceholderText("Cole o código do pedido aqui...");
+    const input = screen.getByPlaceholderText("Código do pedido");
     fireEvent.change(input, { target: { value: "manual123" } });
     fireEvent.submit(input.closest("form")!);
 
@@ -198,7 +202,7 @@ describe("TrackOrderContent", () => {
 
     render(<TrackOrderContent />);
 
-    const input = screen.getByPlaceholderText("Cole o código do pedido aqui...");
+    const input = screen.getByPlaceholderText("Código do pedido");
     fireEvent.change(input, { target: { value: "order-ready" } });
     fireEvent.submit(input.closest("form")!);
 
@@ -234,7 +238,7 @@ describe("TrackOrderContent", () => {
 
     render(<TrackOrderContent />);
 
-    const input = screen.getByPlaceholderText("Cole o código do pedido aqui...");
+    const input = screen.getByPlaceholderText("Código do pedido");
     fireEvent.change(input, { target: { value: "order-pickup" } });
     fireEvent.submit(input.closest("form")!);
 
@@ -272,7 +276,7 @@ describe("TrackOrderContent", () => {
 
     render(<TrackOrderContent />);
 
-    const input = screen.getByPlaceholderText("Cole o código do pedido aqui...");
+    const input = screen.getByPlaceholderText("Código do pedido");
     fireEvent.change(input, { target: { value: mockOrder.id } });
     fireEvent.submit(input.closest("form")!);
 
@@ -304,7 +308,7 @@ describe("TrackOrderContent", () => {
 
     render(<TrackOrderContent />);
 
-    const input = screen.getByPlaceholderText("Cole o código do pedido aqui...");
+    const input = screen.getByPlaceholderText("Código do pedido");
     fireEvent.change(input, { target: { value: mockOrder.id } });
     fireEvent.submit(input.closest("form")!);
 
@@ -337,7 +341,7 @@ describe("TrackOrderContent", () => {
 
     render(<TrackOrderContent />);
 
-    const input = screen.getByPlaceholderText("Cole o código do pedido aqui...");
+    const input = screen.getByPlaceholderText("Código do pedido");
     fireEvent.change(input, { target: { value: mockOrder.id } });
     fireEvent.submit(input.closest("form")!);
 

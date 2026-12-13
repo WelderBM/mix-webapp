@@ -289,23 +289,24 @@ export function TrackOrderContent() {
             </p>
             <form onSubmit={handleSearch} className="flex gap-2">
               <Input
-                placeholder="Cole o código do pedido aqui..."
+                placeholder="Código do pedido"
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
                 aria-label="Código do pedido"
-                className="h-11 bg-slate-50 font-mono text-sm"
+                className="h-11 min-w-0 flex-1 bg-slate-50 font-mono text-sm"
               />
               <Button
                 type="submit"
                 disabled={loading}
                 aria-label="Buscar pedido"
-                className="bg-brand hover:bg-brand-secondary text-white h-11 w-12 shrink-0 p-0"
+                className="bg-brand hover:bg-brand-secondary text-white h-11 shrink-0"
               >
                 {loading ? (
                   <Loader2 className="animate-spin" />
                 ) : (
                   <Search size={18} />
                 )}
+                Buscar
               </Button>
             </form>
             {error && (
