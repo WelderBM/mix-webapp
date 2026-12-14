@@ -15,7 +15,7 @@ export default function BaloesPage() {
         <StoreHeader compact />
 
         {/* Container Principal ajustado igual à página de Fitas */}
-        <div className="max-w-6xl mx-auto px-0 sm:px-4 -mt-4 relative z-10">
+        <div className="max-w-6xl mx-auto px-0 sm:px-4 mt-2 md:-mt-4 relative z-10">
           <div className="bg-white sm:rounded-3xl shadow-sm border-t sm:border border-slate-100 overflow-hidden min-h-[600px]">
             {/* Header da Página igual Fitas */}
             <div className="p-6 sm:p-8 border-b bg-[#FDECEC]">

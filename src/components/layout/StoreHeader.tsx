@@ -9,9 +9,9 @@ import { StoreStatusBadge } from "./StoreStatusBadge";
 import { SafeImage } from "../ui/SafeImage";
 import { useSettingsStore } from "@/store/settingsStore";
 
-// `compact`: telas internas (/fitas, /baloes, /categoria). No celular o
-// banner fica baixo para a ação da página aparecer sem rolar, e o nome da
-// loja deixa de ser <h1> (a página tem o seu) — #307.
+// `compact`: telas internas (/fitas, /baloes, /categoria). No celular (<md)
+// o cartão some para a ação principal aparecer sem rolar (#670); no desktop
+// mantém a faixa reduzida e o nome da loja deixa de ser <h1> (#307).
 export function StoreHeader({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname() ?? "/";
   const storeName = useSettingsStore((state) => state.settings.storeName);
@@ -26,7 +26,7 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
     <div
       className={
         compact
-          ? "max-w-6xl mx-auto px-4 mt-4 mb-6 md:mt-6 md:mb-8"
+          ? "hidden md:block max-w-6xl mx-auto px-4 md:mt-6 md:mb-8"
           : "max-w-6xl mx-auto px-4 mt-6 mb-8"
       }
     >
