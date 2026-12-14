@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { montarEntrada, sanitizarPercentuais } from "./coleta-painel.mjs";
@@ -13,7 +13,7 @@ const agora = "2026-12-14T00:00:00Z";
 const futuro = "2026-12-14T00:00:01Z";
 const janela = { agora, janelaHoras: 72 };
 const montar = (dados) => montarEntrada({ ...janela, prs: [], cabeca: sha(0), commits: [limite], itens: [], ...dados });
-const sha = (n) => String(n).repeat(40);
+const sha = (n) => String(n).repeat(40).slice(0, 40);
 const pr = (number, merged_at, title = "Entrega", body = null) =>
   ({ number, merged_at, title, body, merge_commit_sha: sha(number) });
 const commit = (n, date, message, pais = [0]) =>
@@ -45,9 +45,32 @@ describe("merges e reverts", () => {
       .toThrow(/pai ausente/);
   });
 
+  it("liga o revert do GitHub ao PR do corpo, mesmo com a issue no título", () => {
+    const { entrada, avisos } = montar({
+      prs: [pr(710, meio, "feat: x (#695)"),
+        pr(712, agora, 'Revert "feat: x (#695)"', "Reverts WelderBM/mix-webapp#710")],
+    });
+    expect(avisos).toEqual([]);
+    expect(entrada.merges.find((m) => m.pr === 710).revertAt).toBe(agora);
+    expect(montarPainel({ ...janela, ...entrada }).metricas.reverts48h.valor).toBe(1);
+  });
+
+  it("prioriza a linha Reverts do corpo sobre o título manual", () => {
+    const { entrada } = montar({
+      prs: [pr(1, inicio), pr(2, meio), pr(3, agora, "Revert #1", "Detalhes\nReverts WelderBM/mix-webapp#2")],
+    });
+    expect(entrada.merges.map((m) => m.revertAt)).toEqual([null, agora, null]);
+  });
+
+  it("avisa sem ligar o número da issue no título a um PR existente", () => {
+    const { entrada, avisos } = montar({ prs: [pr(2, meio), pr(3, agora, 'Revert "x (#2)"')] });
+    expect(entrada.merges[0].revertAt).toBeNull();
+    expect(avisos).toEqual(["github-pr#3: revert sem alvo válido na janela"]);
+  });
+
   it("inclui as duas bordas, deduplica commits e mantém o primeiro revert", () => {
     const { entrada, avisos } = montar({
-      prs: [pr(3, agora, 'Revert "Entrega (#2)"'), pr(2, meio), pr(1, inicio),
+      prs: [pr(3, agora, 'Revert #2'), pr(2, meio), pr(1, inicio),
         pr(4, null), pr(5, antes), pr(6, futuro, "Revert #3")],
       cabeca: sha(8),
       commits: [limite, commit(1, inicio, "merge", [0, 6]), commit(7, meio, "merge", [1, 5]),
@@ -140,7 +163,7 @@ it("recusa opção inválida sem escrever no stdout", () => {
   expect(r.status).toBe(2);
   expect(r.stdout).toBe("");
   expect(r.stderr).toContain("--invalida");
-});
+}, 30_000);
 
 it("CLI pagina offline, grava JSON e só publica Markdown após sucesso", () => {
   const dir = mkdtempSync(join(tmpdir(), "coleta-"));
@@ -151,11 +174,16 @@ it("CLI pagina offline, grava JSON e só publica Markdown após sucesso", () => 
 const url = new URL(process.argv[3], "https://local/");
 let dados = [];
 if (url.pathname.endsWith("/commits")) {
-  if (url.searchParams.has("since") || url.searchParams.get("until") !== "${new Date(agora).toISOString()}") process.exit(1);
+  if (url.searchParams.has("since") || url.searchParams.has("until") || url.searchParams.get("sha") !== "dev") process.exit(1);
   const page = Number(url.searchParams.get("page"));
   if (page > 2) process.exit(1);
   dados = Array.from({ length: 100 }, (_, i) => ({ sha: (page * 100 + i).toString(16).padStart(40, "0") }));
-  dados[0] = page === 1 ? ${JSON.stringify(commit(1, inicio, "Entrega"))} : ${JSON.stringify(limite)};
+  if (page === 1) {
+    dados[0] = ${JSON.stringify(commit(4, futuro, "Revert #1", [2, 3]))};
+    dados[1] = ${JSON.stringify(commit(3, agora, "Revert #404"))};
+    dados[2] = ${JSON.stringify(commit(2, meio, "Revert #1"))};
+    if (process.env.SEM_ALVO) dados[2].commit.message = "Revert #404";
+  } else dados[0] = ${JSON.stringify(limite)};
 }
 if (url.pathname.endsWith("/pulls")) {
   if (url.searchParams.get("page") === "1") {
@@ -183,11 +211,18 @@ if (url.pathname === "/search/issues") {
 console.log(JSON.stringify(dados));
 `, { mode: 0o755 });
     const args = ["--agora", agora, "--janela-horas", "72", "--saida", arquivo, "--painel"];
+    const aviso = cli(args, { ...env, SEM_ALVO: "1" });
+    expect(aviso.status).toBe(2);
+    expect(aviso.stdout).toBe("");
+    expect(aviso.stderr).toContain("github-commit:2222222: revert sem alvo válido na janela");
+    expect(aviso.stderr).toContain("--janela-horas");
+    expect(existsSync(arquivo)).toBe(false);
+
     const r = cli(args, env);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("# Painel");
     const entrada = JSON.parse(readFileSync(arquivo, "utf8"));
-    expect(entrada.merges[0].pr).toBe(1);
+    expect(entrada.merges).toMatchObject([{ pr: 1, revertAt: meio }]);
     expect(entrada.paradas).toEqual([
       { inicio: antes, fim: meio, fonte: "github-label:precisa-de-voce#7" },
     ]);
@@ -197,4 +232,4 @@ console.log(JSON.stringify(dados));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 30_000);

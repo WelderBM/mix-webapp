@@ -32,22 +32,34 @@ encontrar uma atualização anterior à janela. Em `github-pr#N`, `pr` vem de
 `number`, `mergedAt` de `merged_at` e `sha` de `merge_commit_sha`. PR fechado
 sem merge fica fora. O corpo do PR pode faltar ou ser nulo.
 
-A CLI pagina com `until`, sem `since`, e segue `parents[0]` desde o primeiro resultado (cabeça da base).
+A CLI pagina os commits sem `until` nem `since` e segue `parents[0]` desde a
+ponta atual da base. Com `--agora` no passado, um corte por data poderia
+iniciar a cadeia em uma branch incorporada depois. Commits posteriores a
+`--agora` servem apenas para percorrer a cadeia.
 Só essa cadeia first-parent gera merges e reverts diretos. Os laterais só contam via PR na base.
-Sem cabeça ou sem cruzar o início da janela em até 100 páginas, a coleta falha.
+Sem cabeça ou sem cruzar o início da janela em até 100 páginas, a coleta
+encerra com código 2. Janelas históricas antigas podem atingir esse teto
+mesmo quando o intervalo solicitado é curto.
 
 Entre os commits da cadeia na janela, um SHA já associado a PR
 mergeado é ignorado. Os demais com mais de um pai geram merge direto com
 `pr: null`, `sha` do commit, `mergedAt` de `commit.committer.date` e
 `fonte` igual a `github-commit:<sha7>`.
 
-O título do PR ou a primeira linha do commit iniciados por `Revert `, ou
-o trecho `This reverts commit <sha>` no corpo do PR ou mensagem do commit,
-indicam revert. Primeiro procura-se um SHA único entre os merges da janela
-(prefixo de pelo menos sete hexadecimais). Depois tenta-se o número em
-`Revert "Título (#123)"` ou `Revert #123`. Sem alvo válido, há aviso com
-fonte e motivo. Um revert que também é merge conta como merge próprio,
-mesmo sem alvo resolvido. Um commit comum pode reverter sem somar um merge.
+Uma linha que começa com `Reverts WelderBM/mix-webapp#710` no corpo do PR
+identifica o PR alvo #710 e tem prioridade. Sem essa linha, a coleta procura
+`This reverts commit <sha>` no corpo ou na mensagem do commit (prefixo único
+de pelo menos sete hexadecimais) e depois tenta `Revert #710` no título do
+PR ou na primeira linha do commit. O prefixo `Revert ` indica um revert,
+mas `Revert "feat: x (#695)"` sozinho não resolve o alvo. O número entre
+parênteses identifica a issue.
+
+Sem alvo válido, `montarEntrada` devolve avisos com fonte e motivo. A CLI
+imprime os avisos em stderr e encerra com código 2, sem stdout, sem gravar
+JSON e sem publicar o painel. Se o merge alvo for anterior à janela, amplie
+`--janela-horas` até incluí-lo. A coleta recusa publicar uma contagem
+incompleta. Um revert que também é merge conta como merge próprio.
+Um commit comum pode reverter sem somar um merge.
 
 `revertAt` registra o primeiro revert resolvido, inclusive após 48 horas.
 Só o painel aplica o limite de 48 horas. Sem revert observado até `--agora`,

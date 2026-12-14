@@ -80,10 +80,12 @@ function coletarMerges(prs, commits, { inicio, fim }) {
   const shasPr = new Set();
 
   function procurarRevert(origem, data, titulo, mensagem) {
+    const alvoCorpo = mensagem.match(/^Reverts [\w.-]+\/[\w.-]+#(\d+)/m)?.[1];
     const prefixo = mensagem.match(/This reverts commit ([a-f\d]{7,40})\b/i)?.[1];
-    if (!/^Revert\s/.test(titulo) && prefixo == null) return;
-    const numero = titulo.match(/^Revert\s+(?:".*\(#(\d+)\)"|#(\d+)\b)/);
-    reverts.push({ origem, data, prefixo: prefixo?.toLowerCase(), pr: Number(numero?.[1] ?? numero?.[2]) });
+    if (!/^Revert\s/.test(titulo) && prefixo == null && alvoCorpo == null) return;
+    // O (#N) do título original identifica a issue, não o PR.
+    const numero = alvoCorpo ?? titulo.match(/^Revert\s+#(\d+)\b/)?.[1];
+    reverts.push({ origem, data, prefixo: alvoCorpo == null ? prefixo?.toLowerCase() : undefined, pr: Number(numero) });
   }
 
   for (const item of lista(prs, "prs")) {
@@ -244,11 +246,10 @@ function consultarGitHub(repo, base, { inicio, fim }) {
   const raiz = `repos/${repo}`;
   const ordem = { sort: "updated", direction: "desc" };
   const prs = paginar(`${raiz}/pulls`, { state: "closed", base, ...ordem }, inicio);
-  const commits = paginar(`${raiz}/commits`, {
-    sha: base, until: new Date(fim).toISOString(),
-  }, undefined, undefined, (acumulado) =>
+  // Com until, o primeiro resultado pode pertencer a uma branch lateral.
+  const commits = paginar(`${raiz}/commits`, { sha: base }, undefined, undefined, (acumulado) =>
     acumulado.length > 0 && cadeiaPrincipal(acumulado, acumulado[0].sha, inicio) != null);
-  if (!commits.length) throw new Error("base sem cabeça até a data da coleta");
+  if (!commits.length) throw new Error("base sem cabeça");
   const cabeca = commits[0].sha;
   const candidatos = new Map();
   for (const labels of LABELS) {
@@ -301,9 +302,12 @@ function executarCli(args) {
   );
   const dados = consultarGitHub(repo, base, janela);
   const { entrada, avisos } = montarEntrada({ ...dados, agora, janelaHoras, percentuais });
+  if (avisos.length > 0) {
+    for (const aviso of avisos) console.error(aviso);
+    throw new Error("Revert não resolvido. Amplie --janela-horas para incluir o merge alvo e confira a referência.");
+  }
   const json = JSON.stringify(entrada, null, 2) + "\n";
   const markdown = values.painel ? renderizarPainel(montarPainel({ ...entrada, agora, janelaHoras })) : null;
-  for (const aviso of avisos) console.error(aviso);
   if (saida != null) writeFileSync(saida, json);
   if (markdown != null) process.stdout.write(markdown);
   else if (saida == null) process.stdout.write(json);
