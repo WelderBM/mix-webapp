@@ -34,7 +34,7 @@ export default function BaloesPage() {
                   Orçamento de Balões 🎈
                 </h1>
               </div>
-              <p className="text-sm sm:text-base text-slate-500 max-w-2xl">
+              <p className="text-sm sm:text-base text-slate-600 max-w-2xl">
                 Personalize seus balões do seu jeito! Escolha entre diversos
                 tamanhos, formatos e acabamentos. Adicione ao carrinho para
                 solicitar seu orçamento.
