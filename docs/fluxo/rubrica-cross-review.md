@@ -10,7 +10,9 @@ do PR, confere item a item e cita a rubrica usada no veredito.
   decide sobre os achados (confirma, descarta com motivo) e posta o veredito:
   `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive o automático: quem despacha segura o PR
   em draft até o veredito postado no head exato e só então tira do draft;
-  push depois do veredito volta o PR pra draft antes (`gh pr ready --undo`). Honestidade:
+  antes do push pós-veredito, voltar o PR pra draft (`gh pr ready --undo`).
+  CI roda em draft; revisão automática roda ao sair do draft
+  (`ready_for_review`), então undraft só com veredito e CI verde no head. Honestidade:
   hoje o pr-gate ainda não confere identidade do chefe nem head do veredito
   dele (lacuna #681); até lá é regra de processo, não trava mecânica.
   Chefe é nomeado na reserva da issue e nunca é o implementador — identidade
