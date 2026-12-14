@@ -4,6 +4,7 @@
  * Não inicia agentes, não faz merge, não usa secrets nem workflows.
  */
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
@@ -147,7 +148,7 @@ export function desbloquear(nome, itens, ref) {
   return { itens: trocar(nome, itens, alvo, item), item };
 }
 
-export function concluir(nome, itens, { ref, headSha }, agora = new Date()) {
+export function concluir(nome, itens, { ref, headSha, segurarProxima = false }, agora = new Date()) {
   const alvo = localizar(nome, itens, ref, ["despachada"]);
   if (nome === "merges") {
     exigir(typeof headSha === "string" && headSha.toLowerCase() === alvo.headSha.toLowerCase(),
@@ -156,7 +157,7 @@ export function concluir(nome, itens, { ref, headSha }, agora = new Date()) {
   const concluida = { ...alvo, estado: "concluida", concluidoEm: agora.toISOString() };
   const novas = trocar(nome, itens, alvo, concluida);
   // Um único resultado para persistir, sem janela entre liberar e ocupar a vaga.
-  if (proxima(novas) != null) {
+  if (!segurarProxima && proxima(novas) != null) {
     return { concluida, filaVazia: false, ...despachar(nome, novas, {}, agora) };
   }
   const filaVazia = novas.every(item => item.estado === "concluida");
@@ -165,20 +166,26 @@ export function concluir(nome, itens, { ref, headSha }, agora = new Date()) {
 
 export function auditar(filas, despachosReais) {
   exigir(Array.isArray(despachosReais), "lista de despachos inválida");
-  const consumo = new Set();
+  const consumo = new Map();
   for (const nome of FILAS) {
     for (const item of validarFila(nome, filas[nome])) {
-      if (item.despachadoEm != null) consumo.add(nome + ":" + item.ref);
+      if (item.despachadoEm == null) continue;
+      const chave = nome + ":" + item.ref;
+      consumo.set(chave, (consumo.get(chave) ?? 0) + 1);
     }
   }
   const foraDaFila = despachosReais.filter(({ fila, ref }) => {
     validarNome(fila);
     validarRef(ref);
-    return !consumo.has(fila + ":" + ref);
+    const chave = fila + ":" + ref;
+    const restantes = consumo.get(chave) ?? 0;
+    if (restantes === 0) return true;
+    consumo.set(chave, restantes - 1);
+    return false;
   });
   const total = despachosReais.length;
   const dentro = total - foraDaFila.length;
-  const operacionalPercent = consumo.size > 0 && total > 0 && dentro === total ? 100 : 0;
+  const operacionalPercent = total > 0 && dentro === total ? 100 : 0;
   return { operacionalPercent, dentro, total, fracao: dentro + "/" + total, foraDaFila };
 }
 
@@ -257,7 +264,7 @@ export function atualizar(arquivos, nome, transformar) {
     const resultado = transformar(filas[nome]);
     const registro = { version: 1, itens: validarFila(nome, resultado.itens) };
     const arquivo = arquivos[nome];
-    const tmp = arquivo + ".tmp-" + process.pid;
+    const tmp = arquivo + ".tmp-" + process.pid + "-" + randomUUID();
     try {
       await writeFile(tmp, JSON.stringify(registro, null, 2) + "\n", { flag: "wx" });
       await rename(tmp, arquivo);
@@ -281,6 +288,7 @@ async function main(argv) {
     args: argv, allowPositionals: true, tokens: true,
     options: {
       ...Object.fromEntries(opcoes.map((campo) => [campo, { type: "string" }])),
+      "segurar-proxima": { type: "boolean" },
       despachado: { type: "string", multiple: true },
     },
   });
@@ -288,10 +296,11 @@ async function main(argv) {
   const simples = nome === "paths" || nome === "auditar";
   exigir(positionals.length === (simples ? 1 : 2), "comando inválido");
   if (!simples) validarNome(nome);
+  const sha = nome === "merges" ? ["head-sha"] : [];
   const permitidas = {
     paths: [], auditar: ["despachado"], list: [], proxima: [],
-    enqueue: ["ref", "agent", "branch", "head-sha"],
-    despachar: ["agent"], concluir: ["ref", "head-sha"],
+    enqueue: ["ref", "agent", "branch", ...sha],
+    despachar: ["agent"], concluir: ["ref", "segurar-proxima", ...sha],
     bloquear: ["ref", "reason"], desbloquear: ["ref"],
   };
   const comando = simples ? nome : acao;
@@ -326,7 +335,7 @@ async function main(argv) {
   const operacoes = {
     enqueue: (itens) => enfileirar(nome, itens, { ref, agente, branch: values.branch, headSha }),
     despachar: (itens) => despachar(nome, itens, { agente }),
-    concluir: (itens) => concluir(nome, itens, { ref, headSha }),
+    concluir: (itens) => concluir(nome, itens, { ref, headSha, segurarProxima: values["segurar-proxima"] }),
     bloquear: (itens) => bloquear(nome, itens, ref, values.reason),
     desbloquear: (itens) => desbloquear(nome, itens, ref),
   };

@@ -51,13 +51,19 @@ PR pronto → enqueue merges ─────┴→ despachar → executar frente
    única vaga. A consulta `proxima` só mostra a primeira aguardando.
 3. Ao terminar, chame `concluir` com a referência despachada. Para merges,
    informe o mesmo SHA, em maiúsculas ou minúsculas. Uma divergência recusa toda a operação.
-   A mesma gravação conclui a frente e já marca a próxima como despachada.
+   A CLI aceita `--head-sha` apenas em `merges enqueue` e `merges concluir`.
+   Por padrão, a mesma gravação conclui a frente e já marca a próxima como despachada.
    Execute a `proxima` devolvida diretamente, sem repetir `despachar`.
    Repita a cada conclusão. Se a rotina cair após a gravação, consulte
    `list` e reconcilie as despachadas com a execução real antes de retomar.
+   Se o travessão (#689) indicar cota fechada, use `concluir --segurar-proxima`
+   com os argumentos habituais (`segurarProxima: true` na função). A conclusão
+   fica registrada. Se houver uma próxima aguardando, ela permanece em
+   `resumo.aguardando`, com `proxima=null` e `filaVazia=false`. A rotina
+   externa verifica a cota e chama `despachar` quando ela voltar.
 4. `concluir` retorna `filaVazia=true` somente quando todas as entradas
    estão concluídas. Com `proxima=null` e `filaVazia=false`, confira
-   `bloqueadas` e `resumo.despachada` para identificar pendências.
+   `resumo.aguardando`, `bloqueadas` e `resumo.despachada` para identificar pendências.
    Bloquear exige motivo, libera a vaga e preserva `despachadoEm` se já
    houve despacho. Desbloquear remove essa data e o motivo. O item volta
    a aguardar na posição original e só volta a contar na auditoria após
@@ -99,8 +105,10 @@ unset MAMI_FILAS_DIR
 **A adoção permanece em 0% até a rotina real consumir e atualizar as filas
 de ponta a ponta.** O exemplo isolado só testa o motor. Obtenha os eventos
 reais de uma fonte independente das filas, pois derivá-los de `list` ocultaria
-os desvios. A comparação usa o par fila e referência, sem distinguir
-execuções sucessivas da mesma referência.
+os desvios. Cada despacho real consome uma ocorrência com `despachadoEm`
+do mesmo par fila e referência durante a comparação. Dois despachos de
+`issues:1` exigem duas entradas consumidas. Cada excedente aparece em
+`foraDaFila` e zera o percentual.
 
 Com os arquivos do exemplo, se a rotina também despachou a issue 700 por
 fora, acrescente `--despachado issues:700` à auditoria. O resultado será

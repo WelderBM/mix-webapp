@@ -105,6 +105,18 @@ describe("adoção operacional", () => {
   const itens = montar("issues", 1, 2);
   const filas = { issues: despachar("issues", itens).itens, merges: [] };
 
+  it("exige uma ocorrência consumida por despacho da mesma referência", () => {
+    expect(auditar(filas, [real, real])).toMatchObject({
+      operacionalPercent: 0, fracao: "1/2", foraDaFila: [real],
+    });
+    const fim = concluir("issues", filas.issues, { ref: 1 });
+    const nova = enfileirar("issues", fim.itens, { ref: 1 });
+    const issues = despachar("issues", nova.itens).itens;
+    expect(auditar({ issues, merges: [] }, [real, real])).toMatchObject({
+      operacionalPercent: 100, fracao: "2/2", foraDaFila: [],
+    });
+  });
+
   it("preserva consumo até desbloquear e exige novo despacho", () => {
     const bloqueio = bloquear("issues", filas.issues, 1, "CI");
     expect(bloqueio.item.despachadoEm).toBe(filas.issues[0].despachadoEm);
@@ -204,6 +216,30 @@ describe("arquivos e CLI", () => {
     const itens = await ler(arquivos, "issues");
     expect(itens.map(i => i.ref)).toEqual([1, 2, 3, 4, 5]);
     expect(resumir(itens)).toMatchObject({ concluida: 2, despachada: 2, aguardando: 1 });
+  });
+
+  it("conclui com cota fechada e preserva a próxima até despacho explícito", () => {
+    for (const ref of ["1", "2"]) cli("issues", "enqueue", "--ref", ref);
+    cli("issues", "despachar");
+    expect(cli("issues", "concluir", "--ref", "1", "--segurar-proxima").out).toMatchObject({
+      concluida: { ref: 1, estado: "concluida" }, proxima: null, filaVazia: false,
+      resumo: { aguardando: 1, despachada: 0, concluida: 1 },
+    });
+    expect(cli("issues", "despachar").out.proxima.ref).toBe(2);
+  });
+
+  it.each(["enqueue", "concluir"])("recusa SHA em issues %s", acao => {
+    expect(cli("issues", acao, "--ref", "1", "--head-sha", sha)).toMatchObject({
+      code: 2, out: { erro: expect.stringContaining("inválida: --head-sha") },
+    });
+  });
+
+  it("preserva temporário residual do mesmo PID", async () => {
+    const antigo = arquivos.issues + ".tmp-" + process.pid;
+    await writeFile(antigo, "resíduo");
+    await atualizar(arquivos, "issues", itens => enfileirar("issues", itens, { ref: 1 }));
+    expect(await readFile(antigo, "utf8")).toBe("resíduo");
+    expect(await ler(arquivos, "issues")).toHaveLength(1);
   });
 
   it("CLI informa caminhos, próxima e códigos da auditoria e recusas", () => {
