@@ -614,6 +614,22 @@ Estas não estão no `AGENTS.md` nem em outro documento do repositório. Valem p
 3. **Firestore só leitura para o agente.** Dado publicado muda pelo admin, numa tela com prévia "antes → depois", que grava só ao confirmar e é idempotente. Quem roda é o dono (seções 7 e 13).
 4. **Nunca peça segredo no chat, nunca gaste dinheiro, nunca crie conta.** Detalhes abaixo.
 
+### Lista de parada (v1, #674) — silêncio/timeout nunca aprova
+
+**Só uma autorização explícita registrada libera o item.** Silêncio, timeout, expiração, agente sem resposta ou Welder offline nunca viram “sim”. A autorização não dispensa o gate nem os limites desta seção.
+
+| Nº | ID | Ação | Quem autoriza | Head exato obrigatório |
+| --- | --- | --- | --- | --- |
+| 1 | `producao` | Promoção de dev para master ou produção | Welder | Sim |
+| 2 | `arquivo-restrito` | Workflow, secret, permissão e demais arquivos restritos do gate | Welder | Sim |
+| 3 | `secret-permissao` | Criar ou alterar secret, permissão ou credencial | Welder | Sim |
+| 4 | `custo` | Gastar dinheiro, mudar plano, comprar ou abrir conta paga | Welder | Não |
+| 5 | `politica-loja` | Preço à vista e demais regras comerciais da loja | dona | Não |
+
+Registre `tipo` como `"explicita"`, `quem` autorizou, `quando` (data e hora ISO 8601, sem data futura) e `escopo` (ID exato da tabela). Vincule a autorização ao `head` atual (SHA completo de 40 dígitos hexadecimais) ou a uma validade `expiraEm` (data e hora ISO 8601 estritamente posterior ao momento da avaliação). Nas linhas com “Sim”, a validade sozinha não basta. Se informar ambos, os dois precisam valer.
+
+A fila mantém o item parado sem executá-lo e segue em ordem com as demais tarefas. A fonte executável é `scripts/mami/parada.mjs`. Ao mudar a lista, aumente a versão no módulo e neste manual.
+
 ### Limites
 
 - **Segredos:**
