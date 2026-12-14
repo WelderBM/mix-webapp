@@ -9,6 +9,19 @@
 // extraído pelo workflow para autorizacao:{sha}; só libera restrito naquele SHA,
 // nunca dispensa CI verde nem veredito 0 bloqueantes.
 //
+// Revisor-chefe (#681, rubrica #675): modo compatível TRANSITÓRIO.
+// Se o extrator retornar undefined para ambos os campos, JSON.stringify
+// omite as duas chaves e o gate pula a revisão do chefe (fail-open).
+// #681 só encerra com a fiação em .github/workflows, autorizada pelo
+// Welder no head SHA exato, e a remoção obrigatória do fallback no mesmo PR.
+// A fiação DEVE extrair a identidade
+// declarada do implementador (família + sessão) e o comentário estruturado
+// do chefe e sempre enviar implementador e vereditoChefe. Sem comentário,
+// enviar vereditoChefe:null (pendente com implementador e head válidos).
+// vereditoChefe:{chefe,rubrica,bloqueantes,importantes,sha} exige chefe
+// independente, rubrica conhecida (string ou lista), ambos os contadores
+// zerados e head SHA exato.
+//
 // Máquina de estado das labels (#673): o estado da frente é UMA label
 // estado:* por vez, e só anda pelas transições do mapa abaixo. O gate
 // recebe a transição tentada em transicao:{de,para} (label completa
@@ -87,6 +100,51 @@ export function validarTransicao(deBruto, paraBruto, excecao, shaHead) {
   };
 }
 
+const RUBRICAS = new Set([
+  "visual", "dados", "workflow", "preco", "texto",
+  "dados-firestore", "firestore", "texto-editorial", "editorial",
+  "permissao", "workflow-permissao",
+]);
+const identidade = (valor) =>
+  typeof valor === "string"
+    ? valor.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    : "";
+const rubricaConhecida = (item) => typeof item === "string"
+  && item.split(/[+,/]/).every((token) =>
+    RUBRICAS.has(token.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")));
+
+export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
+  const v = vereditoChefe;
+  const bloquear = (motivo) => ({ ok: false, pendente: false, motivo });
+  const autor = identidade(implementador);
+  if (!autor) return bloquear("implementador ausente ou inválido");
+  if (typeof shaHead !== "string" || !/^[0-9a-f]{40}$/i.test(shaHead)) return bloquear("head SHA inválido");
+  if (v == null) return { ok: false, pendente: true, motivo: "aguardando veredito do revisor-chefe" };
+  if (typeof v !== "object" || Array.isArray(v)) return bloquear("veredito do chefe malformado");
+  const chefe = identidade(v.chefe);
+  if (!chefe) return bloquear("revisor-chefe ausente ou inválido");
+  // Na dúvida, tratamos "codex 1 2" e "codex12" como a mesma sessão.
+  const chefeCompacto = chefe.replaceAll(" ", "");
+  if (chefeCompacto === autor.replaceAll(" ", "")) return bloquear("chefe=implementador");
+  // Só abrimos exceção para uma palavra contínua como "russellville".
+  if (chefeCompacto.includes("russell") && !/^russell\p{L}+$/u.test(chefe)) {
+    return bloquear("Russell não pode ser revisor-chefe");
+  }
+  const rubricas = Array.isArray(v.rubrica) ? v.rubrica : [v.rubrica];
+  if (!rubricas.length || !rubricas.every(rubricaConhecida)) {
+    return bloquear("rubrica do chefe ausente ou desconhecida");
+  }
+  if (typeof v.sha !== "string" || !/^[0-9a-f]{40}$/i.test(v.sha)) return bloquear("veredito do chefe sem SHA válido");
+  if (v.sha.toLowerCase() !== shaHead.toLowerCase()) return bloquear("veredito do chefe de outro SHA");
+  for (const campo of ["bloqueantes", "importantes"]) {
+    if (!Number.isInteger(v[campo]) || v[campo] < 0)
+      return bloquear(`veredito do chefe exige inteiro não negativo em ${campo}`);
+    if (v[campo] > 0) return bloquear(`veredito do chefe: ${v[campo]} ${campo}`);
+  }
+  return { ok: true, pendente: false, motivo: null };
+}
+
 export function avaliar(d) {
   const bloqueios = [], pendencias = [], excecoes = [];
   const shaOk = typeof d?.sha === "string" && /^[0-9a-f]{40}$/i.test(d.sha);
@@ -101,6 +159,11 @@ export function avaliar(d) {
     else if (v.bloqueantes > 0) bloqueios.push(`${v.bloqueantes} bloqueantes`);
     if (typeof v.sha !== "string" || !/^[0-9a-f]{40}$/i.test(v.sha)) bloqueios.push("veredito sem sha obrigatório");
     else if (shaOk && v.sha.toLowerCase() !== d.sha.toLowerCase()) bloqueios.push("veredito de outro SHA");
+  }
+  if (d?.vereditoChefe !== undefined || d?.implementador !== undefined) {
+    const chefe = validarVereditoChefe(d.vereditoChefe, d.implementador, d.sha);
+    if (chefe.pendente) pendencias.push(chefe.motivo);
+    else if (!chefe.ok) bloqueios.push(chefe.motivo);
   }
   if (d?.restrito) {
     const a = d?.autorizacao;

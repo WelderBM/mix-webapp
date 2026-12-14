@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { avaliar, formatarSaida } from "./gate.mjs";
+import { avaliar, formatarSaida, validarVereditoChefe } from "./gate.mjs";
 const sha = "a".repeat(40);
 describe("mami/gate estados", () => {
   it("liberado: CI verde + veredito 0 no SHA", () =>
@@ -56,6 +56,91 @@ describe("mami/gate estados", () => {
 
 import { TRANSICOES, ESTADOS, normalizarEstado, validarTransicao } from "./gate.mjs";
 const base = { sha, checks: { ci: "success" }, veredito: { bloqueantes: 0, sha } };
+describe("mami/gate revisor-chefe (#681)", () => {
+  const implementador = "codex 1";
+  const vereditoChefe = { chefe: "agy-gemini", rubrica: "workflow", bloqueantes: 0, importantes: 0, sha };
+  const entrada = { ...base, implementador, vereditoChefe };
+  const revisar = (campos) => avaliar({ ...entrada, vereditoChefe: { ...vereditoChefe, ...campos } });
+
+  it("libera com chefe válido no head e mantém compatibilidade sem os dois campos", () => {
+    expect(avaliar(base).estado).toBe("liberado");
+    expect(avaliar(entrada).estado).toBe("liberado");
+    expect(revisar({ chefe: "codex 2", sha: sha.toUpperCase() }).estado).toBe("liberado");
+  });
+  it("aguarda veredito nulo ou ausente sem vermelho", () => {
+    for (const dados of [{ ...entrada, vereditoChefe: null }, { ...base, implementador }]) {
+      expect(formatarSaida(avaliar(dados))).toBe("pendente: aguardando veredito do revisor-chefe");
+    }
+  });
+  it("valida implementador e head antes de aguardar o chefe", () => {
+    expect(avaliar({ ...base, vereditoChefe: null }).estado).toBe("bloqueado");
+    for (const valor of [null, 42, " ", "---", "🛠️"])
+      expect(avaliar({ ...base, implementador: valor, vereditoChefe: null }).estado).toBe("bloqueado");
+    for (const head of [undefined, null, "curto", "z".repeat(40)])
+      expect(validarVereditoChefe(null, implementador, head)).toEqual({
+        ok: false, pendente: false, motivo: "head SHA inválido",
+      });
+  });
+  it("bloqueia outro SHA e o próprio implementador após normalização", () => {
+    expect(formatarSaida(revisar({ sha: "b".repeat(40) }))).toBe("bloqueado: veredito do chefe de outro SHA");
+    for (const chefe of [implementador, "  CoDeX   1 ", "codex-1", "codex_1", "🛠️ Codex (1)",
+      "codex1", "ｃｏｄｅｘ 1", "codex¹"])
+      expect(revisar({ chefe }).bloqueios).toContain("chefe=implementador");
+    expect(validarVereditoChefe({ ...vereditoChefe, chefe: "codex12" }, "codex 1 2", sha).motivo)
+      .toBe("chefe=implementador");
+    expect(avaliar({ ...base, implementador: "sessão",
+      vereditoChefe: { ...vereditoChefe, chefe: "sessa\u0303o" } }).bloqueios).toContain("chefe=implementador");
+  });
+  it("bloqueia Russell mesmo separado por espaços e preserva russellville", () => {
+    for (const chefe of ["russell", " Russell-sessão ", "RUSSELL_2", "russell2",
+      "@russell", "🎩 russell", "claude-russell", "rússell", "2russell3",
+      "ｒｕｓｓｅｌｌ", "r u s s e l l", "r u s s e l l 2 chefe", "chefe r u s s e l l", "russell ville"])
+      expect(revisar({ chefe }).bloqueios).toContain("Russell não pode ser revisor-chefe");
+    expect(revisar({ chefe: "russellville" }).estado).toBe("liberado");
+  });
+  it("aceita acentos, aliases e combinações só de rubricas conhecidas", () => {
+    for (const rubrica of ["PREÇO", "visual + dados, workflow / texto",
+      ["dados-firestore", "firestore", "texto-editorial", "editorial", "permissão", "workflow-permissao"]])
+      expect(revisar({ rubrica }).estado).toBe("liberado");
+    for (const rubrica of [undefined, " ", [], "outra", "visual+", "dados/fora", ["texto", 1]])
+      expect(revisar({ rubrica }).estado).toBe("bloqueado");
+  });
+  it("exige zero bloqueantes e zero importantes", () => {
+    for (const campo of ["bloqueantes", "importantes"])
+      for (const valor of [1, -1, 0.5, "0", undefined])
+        expect(revisar({ [campo]: valor }).estado).toBe("bloqueado");
+  });
+  it("bloqueia veredito malformado e identidade ausente ou inválida", () => {
+    for (const valor of [[], {}, false, "ok", 0])
+      expect(avaliar({ ...entrada, vereditoChefe: valor }).estado).toBe("bloqueado");
+    for (const valor of [undefined, " ", 42, "---", "🛠️"]) {
+      expect(revisar({ chefe: valor }).estado).toBe("bloqueado");
+      expect(avaliar({ ...entrada, implementador: valor }).estado).toBe("bloqueado");
+    }
+    for (const valor of [undefined, null, "aaaaaaa"])
+      expect(revisar({ sha: valor }).estado).toBe("bloqueado");
+  });
+  it("autorização e exceção de transição não dispensam revisão válida do chefe", () => {
+    const transicao = { de: "pronta", para: "liberada" };
+    for (const campos of [
+      { restrito: true, autorizacao: { sha } },
+      { transicao, excecaoTransicao: { ...transicao, sha } },
+    ]) {
+      const dados = { ...base, implementador, ...campos };
+      expect(avaliar(dados).estado).toBe("pendente");
+      expect(avaliar({ ...dados, vereditoChefe: {} }).estado).toBe("bloqueado");
+    }
+  });
+  it("chefe válido não dispensa CI, veredito genérico, autorização nem transição válida", () => {
+    expect(avaliar({ ...entrada, checks: { ci: "pending" } }).estado).toBe("pendente");
+    expect(avaliar({ ...entrada, veredito: null }).estado).toBe("pendente");
+    for (const campos of [
+      { checks: { ci: "failure" } }, { veredito: { bloqueantes: 1, sha } },
+      { restrito: true }, { transicao: { de: "pronta", para: "liberada" } },
+    ]) expect(avaliar({ ...entrada, ...campos }).estado).toBe("bloqueado");
+  });
+});
+
 describe("mami/gate máquina de estado das labels (#673)", () => {
   it("mapa explícito cobre o caminho feliz e mergeada é terminal", () => {
     expect(ESTADOS).toEqual(["pronta", "em-dev", "em-review", "liberada", "mergeada"]);
