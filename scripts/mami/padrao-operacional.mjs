@@ -1,17 +1,21 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const CADENCIA_PADRAO_HORAS = 6;
+export const FUSO_OPERACIONAL = 'America/Boa_Vista';
 
+const CAMINHO_PADRAO_DEFAULT = 'docs/fluxo/padrao-operacional.md';
 const CADENCIA_MIN_HORAS = 1;
 const CADENCIA_MAX_HORAS = 168;
 const MS_POR_HORA = 60 * 60 * 1000;
+const OFFSET_BOA_VISTA_MS = -4 * MS_POR_HORA;
 
 const ESTADOS_FILA = new Set(['aguardando', 'despachada', 'bloqueada', 'concluida']);
 const ESTADOS_ISSUE = new Set(['open', 'closed']);
 const ESTADOS_PR = new Set(['open', 'closed', 'merged']);
 const REGEX_DONO_MULTIPLO = /[,;+/]|\s+e\s+/i;
+const REGEX_SHA40 = /^[0-9a-f]{40}$/i;
 
 function parseDataIso(valor) {
   if (typeof valor !== 'string') return null;
@@ -37,28 +41,13 @@ function parseDataIso(valor) {
   return texto;
 }
 
-function formatarDataUtc(data) {
-  const ano = String(data.getUTCFullYear()).padStart(4, '0');
-  const mes = String(data.getUTCMonth() + 1).padStart(2, '0');
-  const dia = String(data.getUTCDate()).padStart(2, '0');
+function formatarDataBoaVista(data) {
+  // America/Boa_Vista opera em UTC-4 fixo (sem horário de verão).
+  const deslocada = new Date(data.getTime() + OFFSET_BOA_VISTA_MS);
+  const ano = String(deslocada.getUTCFullYear()).padStart(4, '0');
+  const mes = String(deslocada.getUTCMonth() + 1).padStart(2, '0');
+  const dia = String(deslocada.getUTCDate()).padStart(2, '0');
   return `${ano}-${mes}-${dia}`;
-}
-
-function resolverHojeIso(hoje) {
-  if (hoje === undefined || hoje === null) {
-    return formatarDataUtc(new Date());
-  }
-  if (hoje instanceof Date) {
-    if (Number.isNaN(hoje.getTime())) {
-      throw new Error('Data de referência (hoje) inválida.');
-    }
-    return formatarDataUtc(hoje);
-  }
-  const iso = parseDataIso(hoje);
-  if (!iso) {
-    throw new Error(`Data de referência (hoje) inválida: ${String(hoje)}`);
-  }
-  return iso;
 }
 
 function parseInstanteMs(valor) {
@@ -70,8 +59,9 @@ function parseInstanteMs(valor) {
   const texto = valor.trim();
   if (!texto) return null;
 
+  // Quando há horário, exige offset explícito (Z ou ±HH:MM) para não depender do fuso do host.
   const match =
-    /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})?)?$/i.exec(
+    /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2}))?$/i.exec(
       texto,
     );
   if (!match) return null;
@@ -83,15 +73,42 @@ function parseInstanteMs(valor) {
     const segundo = match[4] !== undefined ? Number(match[4]) : 0;
     if (hora > 23 || minuto > 59 || segundo > 59) return null;
 
-    if (match[6] && match[6].toUpperCase() !== 'Z') {
+    if (match[6].toUpperCase() !== 'Z') {
       const offHora = Number(match[6].slice(1, 3));
       const offMinuto = Number(match[6].slice(4, 6));
       if (offHora > 23 || offMinuto > 59) return null;
     }
   }
 
-  const ms = Date.parse(texto);
+  const isoNormalizado = match[2] !== undefined ? texto.replace(' ', 'T') : texto;
+  const ms = Date.parse(isoNormalizado);
   return Number.isNaN(ms) ? null : ms;
+}
+
+function resolverHojeIso(hoje) {
+  if (hoje === undefined || hoje === null) {
+    return formatarDataBoaVista(new Date());
+  }
+  if (hoje instanceof Date) {
+    if (Number.isNaN(hoje.getTime())) {
+      throw new Error('Data de referência (hoje) inválida.');
+    }
+    return formatarDataBoaVista(hoje);
+  }
+  const iso = parseDataIso(hoje);
+  if (iso) {
+    return iso;
+  }
+  const instanteMs = parseInstanteMs(hoje);
+  if (instanteMs !== null) {
+    return formatarDataBoaVista(new Date(instanteMs));
+  }
+  throw new Error(`Data de referência (hoje) inválida: ${String(hoje)}`);
+}
+
+function normalizarShaValido(valor) {
+  if (typeof valor !== 'string') return null;
+  return REGEX_SHA40.test(valor) ? valor.toLowerCase() : null;
 }
 
 function ehInteiroPositivo(valor) {
@@ -174,6 +191,11 @@ function validarEstruturaSnapshot(snapshot) {
     if (!ESTADOS_ISSUE.has(estado)) {
       throw new Error(`Snapshot inválido: state desconhecido em "issues": ${String(issue.state)}`);
     }
+    if (issuesPorNumero.has(issue.number)) {
+      throw new Error(
+        `Snapshot inválido: número de issue duplicado em "issues": #${issue.number}.`,
+      );
+    }
     issuesPorNumero.set(issue.number, { number: issue.number, state: estado });
   }
 
@@ -191,6 +213,9 @@ function validarEstruturaSnapshot(snapshot) {
     }
     if (pr.headSha !== undefined && pr.headSha !== null && typeof pr.headSha !== 'string') {
       throw new Error('Snapshot inválido: "headSha" em "prs" deve ser string ou nulo.');
+    }
+    if (prsPorNumero.has(pr.number)) {
+      throw new Error(`Snapshot inválido: número de PR duplicado em "prs": #${pr.number}.`);
     }
     prsPorNumero.set(pr.number, {
       number: pr.number,
@@ -232,6 +257,7 @@ export function parsePadrao(markdown) {
 
   const linhas = normalizado.split('\n');
   const passos = [];
+  const passosMalformados = [];
   let emProximosPassos = false;
 
   for (const linha of linhas) {
@@ -246,8 +272,13 @@ export function parsePadrao(markdown) {
     }
     if (!emProximosPassos) continue;
 
-    const matchItem = /^\s*-\s*\[([ xX])\]\s+(.+)$/.exec(linha);
-    if (!matchItem) continue;
+    const matchItem = /^\s*-\s+\[([ xX])\]\s+(\S.*)$/.exec(linha);
+    if (!matchItem) {
+      if (/^\s*[-*+](?:\s|\[)/.test(linha)) {
+        passosMalformados.push(aparada);
+      }
+      continue;
+    }
 
     const concluido = matchItem[1].toLowerCase() === 'x';
     const conteudo = matchItem[2].trim();
@@ -256,12 +287,16 @@ export function parsePadrao(markdown) {
     const partesTexto = [];
     let dono = null;
     let prazo = null;
+    let contagemDonoSeg = 0;
+    let contagemPrazoSeg = 0;
 
     for (const segmento of segmentos) {
       if (/^dono\s*:/i.test(segmento)) {
+        contagemDonoSeg += 1;
         const valor = segmento.replace(/^dono\s*:/i, '').trim();
         dono = valor || null;
       } else if (/^prazo\s*:/i.test(segmento)) {
+        contagemPrazoSeg += 1;
         const valor = segmento.replace(/^prazo\s*:/i, '').trim();
         prazo = valor || null;
       } else if (segmento.trim()) {
@@ -269,11 +304,18 @@ export function parsePadrao(markdown) {
       }
     }
 
+    const matchesDonoInline = conteudo.match(/(?:^|[\s,;—–-])dono\s*:/gi)?.length ?? 0;
+    const matchesPrazoInline = conteudo.match(/(?:^|[\s,;—–-])prazo\s*:/gi)?.length ?? 0;
+    const contagemDono = Math.max(contagemDonoSeg, matchesDonoInline);
+    const contagemPrazo = Math.max(contagemPrazoSeg, matchesPrazoInline);
+
     passos.push({
       texto: partesTexto.join(' — '),
       dono,
       prazo,
       concluido,
+      contagemDono,
+      contagemPrazo,
     });
   }
 
@@ -282,6 +324,7 @@ export function parsePadrao(markdown) {
     cadenciaHoras,
     temReleitura,
     passos,
+    passosMalformados,
   };
 }
 
@@ -336,11 +379,34 @@ export function validarPadrao(entrada, { hoje } = {}) {
     registrar('releitura-ausente', 'Seção de releitura obrigatória no início de ciclo ausente.');
   }
 
+  if (Array.isArray(dados.passosMalformados)) {
+    for (const linhaMalformada of dados.passosMalformados) {
+      registrar(
+        'passo-malformado',
+        `Linha de lista malformada em "## Próximos passos" (use "- [ ]" ou "- [x]"): "${String(linhaMalformada)}".`,
+      );
+    }
+  }
+
   if (!Array.isArray(dados.passos) || dados.passos.length === 0) {
     registrar('passos-ausentes', 'Nenhum item encontrado na seção "## Próximos passos".');
   } else {
     dados.passos.forEach((passo, indice) => {
       const rotulo = passo?.texto ? `Passo #${indice + 1} ("${passo.texto}")` : `Passo #${indice + 1}`;
+
+      if ((passo?.contagemDono ?? 0) > 1 || passo?.donoRepetido === true) {
+        registrar(
+          'passo-campo-repetido',
+          `${rotulo} declara o campo "dono:" mais de uma vez; cada passo deve ter exatamente um dono.`,
+        );
+      }
+
+      if ((passo?.contagemPrazo ?? 0) > 1 || passo?.prazoRepetido === true) {
+        registrar(
+          'passo-campo-repetido',
+          `${rotulo} declara o campo "prazo:" mais de uma vez; cada passo deve ter exatamente um prazo.`,
+        );
+      }
 
       if (!passo?.dono || typeof passo.dono !== 'string' || !passo.dono.trim()) {
         registrar('passo-sem-dono', `${rotulo} não possui dono definido.`);
@@ -376,16 +442,38 @@ export function validarPadrao(entrada, { hoje } = {}) {
   };
 }
 
-export function reconciliar(snapshot) {
+export function resolverCadencia(snapshot, markdown) {
+  if (ehObjetoPlano(snapshot) && snapshot.cadenciaHoras !== undefined && snapshot.cadenciaHoras !== null) {
+    if (!ehCadenciaValida(snapshot.cadenciaHoras)) {
+      throw new Error(
+        `Snapshot inválido: "cadenciaHoras" deve ser inteiro entre ${CADENCIA_MIN_HORAS} e ${CADENCIA_MAX_HORAS}.`,
+      );
+    }
+    return snapshot.cadenciaHoras;
+  }
+
+  if (markdown !== undefined && markdown !== null) {
+    const dados = typeof markdown === 'string' ? parsePadrao(markdown) : markdown;
+    if (!ehObjetoPlano(dados)) {
+      throw new TypeError('markdown deve ser uma string ou objeto retornado por parsePadrao.');
+    }
+    if (dados.cadenciaHoras !== undefined && dados.cadenciaHoras !== null) {
+      if (!ehCadenciaValida(dados.cadenciaHoras)) {
+        throw new Error(
+          `Cadência inválida no padrão operacional (${String(dados.cadenciaHoras)}); informe inteiro entre ${CADENCIA_MIN_HORAS} e ${CADENCIA_MAX_HORAS}.`,
+        );
+      }
+      return dados.cadenciaHoras;
+    }
+  }
+
+  return CADENCIA_PADRAO_HORAS;
+}
+
+export function reconciliar(snapshot, { padrao } = {}) {
   const { issuesPorNumero, prsPorNumero } = validarEstruturaSnapshot(snapshot);
 
-  const cadenciaHoras =
-    snapshot.cadenciaHoras === undefined ? CADENCIA_PADRAO_HORAS : snapshot.cadenciaHoras;
-  if (!ehCadenciaValida(cadenciaHoras)) {
-    throw new Error(
-      `Snapshot inválido: "cadenciaHoras" deve ser inteiro entre ${CADENCIA_MIN_HORAS} e ${CADENCIA_MAX_HORAS}.`,
-    );
-  }
+  const cadenciaHoras = resolverCadencia(snapshot, padrao);
 
   const agoraMs = snapshot.agora === undefined ? Date.now() : parseInstanteMs(snapshot.agora);
   if (agoraMs === null) {
@@ -423,16 +511,30 @@ export function reconciliar(snapshot) {
         `Timestamp de última reconciliação inválido ("${String(snapshot.ultimaReconciliacaoEm)}"); reconciliação exigida.`,
         'Executar reconciliação e gravar timestamp ISO válido.',
       );
-    } else if (agoraMs >= ultimaMs + cadenciaHoras * MS_POR_HORA) {
+    } else if (ultimaMs > agoraMs) {
       devida = true;
-      const horas = ((agoraMs - ultimaMs) / MS_POR_HORA).toFixed(1);
       registrar(
         'reconciliacao-atrasada',
         'erro',
         null,
-        `Reconciliação vencida: decorreram ${horas}h desde a última execução (cadência: ${cadenciaHoras}h).`,
-        'Executar reconciliação periódica e atualizar ultimaReconciliacaoEm.',
+        `Registro futuro impossível: última reconciliação (${new Date(ultimaMs).toISOString()}) é posterior a agora (${geradoEm}).`,
+        'Executar reconciliação e corrigir ultimaReconciliacaoEm com timestamp válido.',
       );
+    } else {
+      const limiteMs = ultimaMs + cadenciaHoras * MS_POR_HORA;
+      if (agoraMs > limiteMs) {
+        devida = true;
+        const horas = ((agoraMs - ultimaMs) / MS_POR_HORA).toFixed(1);
+        registrar(
+          'reconciliacao-atrasada',
+          'erro',
+          null,
+          `Reconciliação vencida: decorreram ${horas}h desde a última execução (cadência: ${cadenciaHoras}h).`,
+          'Executar reconciliação periódica e atualizar ultimaReconciliacaoEm.',
+        );
+      } else if (agoraMs === limiteMs) {
+        devida = true;
+      }
     }
   }
 
@@ -512,14 +614,26 @@ export function reconciliar(snapshot) {
     }
 
     if (pr && pr.state === 'open') {
-      const shaFila = typeof item.headSha === 'string' ? item.headSha.trim() : '';
-      const shaPr = typeof pr.headSha === 'string' ? pr.headSha.trim() : '';
-      if (shaFila && shaPr && shaFila.toLowerCase() !== shaPr.toLowerCase()) {
+      const shaFilaValido = normalizarShaValido(item.headSha);
+      const shaPrValido = normalizarShaValido(pr.headSha);
+
+      if (!shaFilaValido || !shaPrValido) {
+        const lados = [];
+        if (!shaFilaValido) lados.push(`fila (${String(item.headSha ?? 'ausente')})`);
+        if (!shaPrValido) lados.push(`PR (${String(pr.headSha ?? 'ausente')})`);
+        registrar(
+          'fila-merge-head-invalido',
+          'erro',
+          item.ref,
+          `PR #${item.ref} possui headSha ausente ou inválido (esperado hex de 40 caracteres) em: ${lados.join(' e ')}.`,
+          'Não corrigir automaticamente: informar headSha completo (40 caracteres hex) válido na fila e no PR antes de prosseguir.',
+        );
+      } else if (shaFilaValido !== shaPrValido) {
         registrar(
           'fila-merge-head-divergente',
           'erro',
           item.ref,
-          `PR #${item.ref} mudou de headSha (fila: ${shaFila}, PR atual: ${shaPr}).`,
+          `PR #${item.ref} mudou de headSha (fila: ${item.headSha}, PR atual: ${pr.headSha}).`,
           'Não corrigir automaticamente: re-revisar no head atual e atualizar a fila após nova aprovação.',
         );
       }
@@ -533,32 +647,52 @@ export function reconciliar(snapshot) {
         'erro',
         ref,
         `PR #${ref} aparece ${qtd} vezes ativo na fila de merges.`,
-        'Remover duplicatas ativas mantendo a primeira ocorrência via corrigirFilas.',
+        'Remover duplicatas ativas via corrigirFilas somente quando todos os headSha ativos forem válidos e idênticos ao do PR; caso contrário, fazer triagem manual.',
       );
     }
   }
 
   for (const issue of issuesPorNumero.values()) {
-    if (issue.state === 'open' && !todasRefsIssues.has(issue.number)) {
-      registrar(
-        'issue-aberta-fora-da-fila',
-        'info',
-        issue.number,
-        `Issue #${issue.number} está aberta, mas não consta na fila de issues.`,
-        'Avaliar triagem e enfileirar caso pertença ao ciclo atual.',
-      );
+    if (issue.state === 'open') {
+      if (!todasRefsIssues.has(issue.number)) {
+        registrar(
+          'issue-aberta-fora-da-fila',
+          'info',
+          issue.number,
+          `Issue #${issue.number} está aberta, mas não consta na fila de issues.`,
+          'Avaliar triagem e enfileirar caso pertença ao ciclo atual.',
+        );
+      } else if (!contagemIssuesAtivas.has(issue.number)) {
+        registrar(
+          'fila-concluida-reaberta',
+          'erro',
+          issue.number,
+          `Issue #${issue.number} está aberta, mas consta na fila de issues apenas como concluida (possível reabertura).`,
+          'Não corrigir automaticamente: confirmar reabertura da issue e re-enfileirar explicitamente.',
+        );
+      }
     }
   }
 
   for (const pr of prsPorNumero.values()) {
-    if (pr.state === 'open' && !todasRefsMerges.has(pr.number)) {
-      registrar(
-        'pr-aberto-fora-da-fila',
-        'info',
-        pr.number,
-        `PR #${pr.number} está aberto, mas não consta na fila de merges.`,
-        'Avaliar inclusão na fila de merges após revisão cruzada.',
-      );
+    if (pr.state === 'open') {
+      if (!todasRefsMerges.has(pr.number)) {
+        registrar(
+          'pr-aberto-fora-da-fila',
+          'info',
+          pr.number,
+          `PR #${pr.number} está aberto, mas não consta na fila de merges.`,
+          'Avaliar inclusão na fila de merges após revisão cruzada.',
+        );
+      } else if (!contagemMergesAtivos.has(pr.number)) {
+        registrar(
+          'fila-concluida-reaberta',
+          'erro',
+          pr.number,
+          `PR #${pr.number} está aberto, mas consta na fila de merges apenas como concluida (possível reabertura).`,
+          'Não corrigir automaticamente: confirmar reabertura do PR e re-enfileirar após conferir o head atual.',
+        );
+      }
     }
   }
 
@@ -635,6 +769,33 @@ export function corrigirFilas(snapshot) {
     issuesCorrigidas.push({ ...item });
   }
 
+  const mergesAtivosPorRef = new Map();
+  for (const item of snapshot.filas.merges) {
+    if (item.estado === 'concluida') continue;
+    const pr = prsPorNumero.get(item.ref);
+    if (!pr || pr.state !== 'open') continue;
+    const lista = mergesAtivosPorRef.get(item.ref) ?? [];
+    lista.push(item);
+    mergesAtivosPorRef.set(item.ref, lista);
+  }
+
+  const refsMergeDeduplicaveis = new Set();
+  for (const [ref, itens] of mergesAtivosPorRef.entries()) {
+    if (itens.length < 2) continue;
+    const pr = prsPorNumero.get(ref);
+    const shaPrValido = normalizarShaValido(pr.headSha);
+    if (!shaPrValido) continue;
+
+    const todosIguaisAoPr = itens.every((item) => {
+      const shaItemValido = normalizarShaValido(item.headSha);
+      return shaItemValido !== null && shaItemValido === shaPrValido;
+    });
+
+    if (todosIguaisAoPr) {
+      refsMergeDeduplicaveis.add(ref);
+    }
+  }
+
   const mergesCorrigidos = [];
   const mergesAtivosVistos = new Set();
 
@@ -666,16 +827,21 @@ export function corrigirFilas(snapshot) {
     }
 
     if (mergesAtivosVistos.has(item.ref)) {
-      corrigidas.push({
-        codigo: 'fila-duplicada',
-        fila: 'merges',
-        ref: item.ref,
-        acao: 'removida-duplicata-ativa',
-      });
+      if (refsMergeDeduplicaveis.has(item.ref)) {
+        corrigidas.push({
+          codigo: 'fila-duplicada',
+          fila: 'merges',
+          ref: item.ref,
+          acao: 'removida-duplicata-ativa',
+        });
+        continue;
+      }
+      // Duplicata com headSha conflitante ou inválido é preservada para triagem manual.
+      mergesCorrigidos.push({ ...item });
       continue;
     }
 
-    // Head divergente é mantido intacto de propósito porque exige nova revisão no head atual.
+    // Head divergente ou inválido é mantido intacto de propósito porque exige validação manual.
     mergesAtivosVistos.add(item.ref);
     mergesCorrigidos.push({ ...item });
   }
@@ -689,10 +855,53 @@ export function corrigirFilas(snapshot) {
   };
 }
 
-export function formatarRelatorio(relatorio) {
+export function reconciliarECorrigir(snapshot, opcoes = {}) {
+  const relatorio = reconciliar(snapshot, opcoes);
+  const { filas: filasResultantes, corrigidas } = corrigirFilas(snapshot);
+  const relatorioPos = reconciliar(
+    {
+      ...snapshot,
+      filas: filasResultantes,
+      agora: relatorio.geradoEm,
+    },
+    opcoes,
+  );
+  const pendencias = relatorioPos.divergencias.filter((div) => div.severidade === 'erro');
+
+  return {
+    relatorio,
+    corrigidas,
+    filasResultantes,
+    pendencias,
+  };
+}
+
+export function formatarRelatorio(entrada, opcoes = {}) {
+  const ehCombinado =
+    ehObjetoPlano(entrada) &&
+    ehObjetoPlano(entrada.relatorio) &&
+    ehObjetoPlano(entrada.relatorio.resumo);
+  const relatorio = ehCombinado ? entrada.relatorio : entrada;
+
   if (!ehObjetoPlano(relatorio) || !ehObjetoPlano(relatorio.resumo)) {
     throw new TypeError('relatorio inválido: esperado objeto gerado por reconciliar().');
   }
+
+  const corrigidas = ehCombinado
+    ? entrada.corrigidas
+    : Array.isArray(opcoes.corrigidas)
+      ? opcoes.corrigidas
+      : Array.isArray(relatorio.corrigidas)
+        ? relatorio.corrigidas
+        : null;
+
+  const pendencias = ehCombinado
+    ? entrada.pendencias
+    : Array.isArray(opcoes.pendencias)
+      ? opcoes.pendencias
+      : Array.isArray(relatorio.pendencias)
+        ? relatorio.pendencias
+        : null;
 
   const linhas = [
     '# Relatório de reconciliação MAMI',
@@ -702,10 +911,16 @@ export function formatarRelatorio(relatorio) {
     `- Devida: ${relatorio.devida ? 'sim' : 'não'}`,
     `- OK: ${relatorio.ok ? 'sim' : 'não'}`,
     `- Contagens: total=${relatorio.resumo.total}, erros=${relatorio.resumo.erros}, infos=${relatorio.resumo.infos}`,
-    '',
-    '## Divergências',
-    '',
   ];
+
+  if (corrigidas !== null) {
+    linhas.push(`- Correções automáticas realizadas: ${corrigidas.length}`);
+  }
+  if (pendencias !== null) {
+    linhas.push(`- Pendências manuais: ${pendencias.length}`);
+  }
+
+  linhas.push('', '## Divergências detectadas', '');
 
   if (!Array.isArray(relatorio.divergencias) || relatorio.divergencias.length === 0) {
     linhas.push('- Nenhuma divergência encontrada.');
@@ -719,50 +934,197 @@ export function formatarRelatorio(relatorio) {
     }
   }
 
+  if (corrigidas !== null) {
+    linhas.push('', '## Correções realizadas', '');
+    if (corrigidas.length === 0) {
+      linhas.push('- Nenhuma correção automática realizada.');
+    } else {
+      for (const item of corrigidas) {
+        linhas.push(
+          `- [CORRIGIDA] \`${item.codigo}\` (fila: ${item.fila}, ref: #${item.ref}): ${item.acao}`,
+        );
+      }
+    }
+  }
+
+  if (pendencias !== null) {
+    linhas.push('', '## Pendências manuais', '');
+    if (pendencias.length === 0) {
+      linhas.push('- Nenhuma pendência manual.');
+    } else {
+      for (const pend of pendencias) {
+        const refTexto = pend.ref === null || pend.ref === undefined ? 'geral' : `#${pend.ref}`;
+        linhas.push(
+          `- [PENDENTE] \`${pend.codigo}\` (ref: ${refTexto}): ${pend.detalhe} — Ação: ${pend.correcao}`,
+        );
+      }
+    }
+  }
+
   return linhas.join('\n');
 }
 
-function executarCli(args) {
-  const [comando, caminho] = args;
+function criarIoPadrao() {
+  return {
+    readFile: (caminho) => readFileSync(caminho, 'utf8'),
+    writeFile: (caminho, conteudo) => {
+      mkdirSync(path.dirname(caminho), { recursive: true });
+      writeFileSync(caminho, conteudo, 'utf8');
+    },
+    stdout: (texto) => console.log(texto),
+    stderr: (texto) => console.error(texto),
+    agora: undefined,
+  };
+}
+
+export function executarCli(args, ioOverrides = {}) {
+  const io = { ...criarIoPadrao(), ...ioOverrides };
+  const [comando, ...resto] = Array.isArray(args) ? args : [];
 
   if (comando === 'validar') {
-    const alvo = caminho || 'docs/fluxo/padrao-operacional.md';
+    const alvo = resto[0] || CAMINHO_PADRAO_DEFAULT;
     try {
-      const conteudo = readFileSync(alvo, 'utf8');
-      const resultado = validarPadrao(conteudo);
-      console.log(JSON.stringify(resultado, null, 2));
-      process.exitCode = resultado.ok ? 0 : 1;
+      const conteudo = io.readFile(alvo);
+      const resultado = validarPadrao(
+        conteudo,
+        io.agora !== undefined ? { hoje: io.agora } : undefined,
+      );
+      io.stdout(JSON.stringify(resultado, null, 2));
+      return resultado.ok ? 0 : 1;
     } catch (erro) {
-      console.error(`Erro ao validar padrão (${alvo}): ${erro.message}`);
-      process.exitCode = 1;
+      io.stderr(`Erro ao validar padrão (${alvo}): ${erro.message}`);
+      return 1;
     }
-    return;
   }
 
   if (comando === 'reconciliar') {
-    if (!caminho) {
-      console.error('Uso: padrao-operacional.mjs reconciliar <snapshot.json>');
-      process.exitCode = 2;
-      return;
+    let caminhoSnapshot = null;
+    let caminhoPadrao = null;
+    let caminhoEstado = null;
+
+    for (let i = 0; i < resto.length; i += 1) {
+      const arg = resto[i];
+      if (arg === '--padrao') {
+        if (i + 1 >= resto.length || !resto[i + 1] || resto[i + 1].startsWith('--')) {
+          io.stderr(
+            'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]',
+          );
+          return 2;
+        }
+        caminhoPadrao = resto[i + 1];
+        i += 1;
+      } else if (arg === '--estado') {
+        if (i + 1 >= resto.length || !resto[i + 1] || resto[i + 1].startsWith('--')) {
+          io.stderr(
+            'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]',
+          );
+          return 2;
+        }
+        caminhoEstado = resto[i + 1];
+        i += 1;
+      } else if (arg.startsWith('--')) {
+        io.stderr(`Opção desconhecida: "${arg}".`);
+        return 2;
+      } else if (!caminhoSnapshot) {
+        caminhoSnapshot = arg;
+      } else {
+        io.stderr(`Argumento inesperado: "${arg}".`);
+        return 2;
+      }
     }
+
+    if (!caminhoSnapshot) {
+      io.stderr(
+        'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]',
+      );
+      return 2;
+    }
+
     try {
-      const snapshot = JSON.parse(readFileSync(caminho, 'utf8'));
-      const relatorio = reconciliar(snapshot);
-      console.log(formatarRelatorio(relatorio));
-      console.log('');
-      console.log(JSON.stringify(relatorio, null, 2));
-      process.exitCode = relatorio.ok ? 0 : 1;
+      const snapshot = JSON.parse(io.readFile(caminhoSnapshot));
+
+      let markdownPadrao = undefined;
+      const precisaLerPadrao =
+        caminhoPadrao !== null ||
+        (ehObjetoPlano(snapshot) &&
+          (snapshot.cadenciaHoras === undefined || snapshot.cadenciaHoras === null));
+      if (precisaLerPadrao) {
+        markdownPadrao = io.readFile(caminhoPadrao ?? CAMINHO_PADRAO_DEFAULT);
+      }
+
+      let estadoLido = null;
+      if (caminhoEstado) {
+        let conteudoEstado = null;
+        try {
+          conteudoEstado = io.readFile(caminhoEstado);
+        } catch (erro) {
+          if (erro && erro.code === 'ENOENT') {
+            conteudoEstado = null;
+          } else {
+            throw erro;
+          }
+        }
+        if (conteudoEstado !== null && conteudoEstado !== undefined) {
+          const parsedEstado = JSON.parse(conteudoEstado);
+          if (!ehObjetoPlano(parsedEstado)) {
+            throw new Error(`Arquivo de estado inválido (${caminhoEstado}): esperado objeto JSON.`);
+          }
+          estadoLido = parsedEstado;
+        }
+      }
+
+      let snapshotEfetivo = snapshot;
+      if (ehObjetoPlano(snapshot)) {
+        const cadenciaResolvida = resolverCadencia(snapshot, markdownPadrao);
+        const ultimaEfetiva =
+          snapshot.ultimaReconciliacaoEm === undefined && estadoLido
+            ? estadoLido.ultimaReconciliacaoEm
+            : snapshot.ultimaReconciliacaoEm;
+        const agoraEfetivo =
+          snapshot.agora === undefined && io.agora !== undefined ? io.agora : snapshot.agora;
+
+        snapshotEfetivo = {
+          ...snapshot,
+          cadenciaHoras: cadenciaResolvida,
+          ...(ultimaEfetiva !== undefined ? { ultimaReconciliacaoEm: ultimaEfetiva } : {}),
+          ...(agoraEfetivo !== undefined ? { agora: agoraEfetivo } : {}),
+        };
+      }
+
+      const resultado = reconciliarECorrigir(snapshotEfetivo);
+
+      if (caminhoEstado) {
+        io.writeFile(
+          caminhoEstado,
+          `${JSON.stringify({ ultimaReconciliacaoEm: resultado.relatorio.geradoEm }, null, 2)}\n`,
+        );
+      }
+
+      io.stdout(formatarRelatorio(resultado));
+      io.stdout('');
+      io.stdout(
+        JSON.stringify(
+          {
+            ...resultado.relatorio,
+            corrigidas: resultado.corrigidas,
+            filasResultantes: resultado.filasResultantes,
+            pendencias: resultado.pendencias,
+          },
+          null,
+          2,
+        ),
+      );
+      return resultado.pendencias.length === 0 ? 0 : 1;
     } catch (erro) {
-      console.error(`Erro ao reconciliar (${caminho}): ${erro.message}`);
-      process.exitCode = 1;
+      io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erro.message}`);
+      return 1;
     }
-    return;
   }
 
-  console.error(
-    `Comando desconhecido: "${comando ?? ''}". Use "validar [caminho]" ou "reconciliar <snapshot.json>".`,
+  io.stderr(
+    `Comando desconhecido: "${comando ?? ''}". Use "validar [caminho]" ou "reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]".`,
   );
-  process.exitCode = 2;
+  return 2;
 }
 
 const executadoDireto =
@@ -770,5 +1132,5 @@ const executadoDireto =
   path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (executadoDireto) {
-  executarCli(process.argv.slice(2));
+  process.exitCode = executarCli(process.argv.slice(2));
 }
