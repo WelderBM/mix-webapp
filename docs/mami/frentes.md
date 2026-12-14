@@ -37,8 +37,9 @@ node scripts/mami/frentes.mjs register \
 # sobreposto, incl. diretório ancestral) → recusado na hora, exit 2
 
 # 3. antes do push, dentro do worktree: prova de não-colisão.
-# Sem --changed, os alterados são derivados do git (dev...HEAD +
-# working tree) — lista parcial declarada à mão não é a prova padrão.
+# Os alterados são derivados do git (dev...HEAD sem renames + working
+# tree, as duas pontas de rename contam); --changed só soma à lista,
+# nunca substitui — lista parcial não esconde alteração fora do escopo.
 node scripts/mami/frentes.mjs check --branch feat/minha-fatia
 # tocar alvo de outra frente ativa, sair do escopo declarado, não
 # estar registrado ou branch atual diferente da declarada
@@ -54,7 +55,9 @@ node scripts/mami/frentes.mjs close --branch feat/outra \
 O `register` confere contra o git real: o worktree precisa ser a raiz
 de um checkout, na branch declarada e limpo — declaração que diverge
 do checkout é recusada. `merged` exige `--merged-sha` (40 hex) que
-seja commit ancestral de `dev` neste checkout; `abandoned` exige `--reason`
+prove o merge desta frente (ancestral de `dev` e contendo os
+commits da branch, por ancestralidade ou patch-id equivalente);
+feche antes de apagar a branch local; `abandoned` exige `--reason`
 dizendo onde ficou o trabalho. Arquivar libera branch, worktree e
 alvos para uma frente nova; o histórico fica no registro.
 

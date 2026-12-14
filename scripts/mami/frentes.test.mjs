@@ -187,7 +187,7 @@ describe("persistência (registro compartilhado entre worktrees)", () => {
     await updateRegistry(file, (r) => r);
     await writeFile(file, "{quebrado", "utf8");
     await expect(readRegistry(file)).rejects.toThrow(/JSON válido/);
-    await writeFile(file, JSON.stringify({ entries: [{ agent: "x" }] }), "utf8");
+    await writeFile(file, JSON.stringify({ version: 1, entries: [{ agent: "x" }] }), "utf8");
     await expect(readRegistry(file)).rejects.toThrow(/branch/);
   });
 
