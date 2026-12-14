@@ -533,7 +533,7 @@ export function BalloonBuilder() {
                   <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-[#B30F1F] transition-colors">
                     {g.label}
                   </h4>
-                  <p className="text-xs text-slate-500 text-center mt-1 line-clamp-2">
+                  <p className="text-xs text-slate-600 text-center mt-1 line-clamp-2">
                     {/* Marca com muitos tipos: a contagem cabe; a lista cortava (#284). */}
                     {g.types.length > 2
                       ? `${g.types.length} tipos`
