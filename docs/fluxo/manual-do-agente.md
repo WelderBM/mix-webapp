@@ -248,7 +248,7 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
    ```
    Reserva
    Agente: Claude | ChatGPT | Gemini
-   Revisor-chefe: outro agente, não Russell nem implementador (#675)
+   Revisor-chefe: <agente> (não Russell nem implementador, #675)
    Início: DD/MM/AAAA HH:MM
    Escopo: arquivos ou telas que vou alterar
    Previsão: DD/MM/AAAA HH:MM
@@ -263,7 +263,7 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
    ```
    Liberação
    Agente: Claude | ChatGPT | Gemini
-   Revisor-chefe: outro agente, não Russell nem implementador (#675)
+   Revisor-chefe: <agente> (não Russell nem implementador, #675)
    Data e hora: DD/MM/AAAA HH:MM
    Motivo: concluída | pausada | desistida | expirada
    <uma linha de explicação>
