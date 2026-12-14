@@ -1633,6 +1633,18 @@ Cadência de reconciliação (horas): 6
 - [ ] Passo válido — dono: Russell — prazo: 2026-12-20
 `;
 
+    // HTML5: o primeiro fecho prevalece mesmo em crase e não deixa ">" antes do passo.
+    for (const [primeiro, segundo] of [['--!>', '-->'], ['-->', '--!>']]) {
+      const md = `${baseValida}\n<!--\nnota \`${primeiro}\`\n- [ ] Exposto — dono: TBD — prazo: 2020-01-01\n${segundo}`;
+      expect(validarPadrao(md, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo))
+        .toContain('passo-vencido');
+      const inline = baseValida.replace('Russell', `Russell <!-- nota ${primeiro} — dono: Welder ${segundo}`);
+      expect(parsePadrao(inline).passos[0].contagemDono).toBe(2);
+    }
+    const legitimo = baseValida.replace('- [ ] Passo válido', '<!-- nota --!>- [ ] Passo válido <!-- nota --!>');
+    expect(validarPadrao(legitimo, { hoje: '2026-12-14' }).ok).toBe(true);
+    expect(validarPadrao(`${baseValida}\nProsa com \`<!-- nota --!>\`.`, { hoje: '2026-12-14' }).ok).toBe(true);
+
     // Positivo (regressão I-G): bloco HTML com `-->` em crase fecha naquela linha e expõe passo visível até o --> real.
     const mdPassoEntreCraseEReal = `${baseValida}
 <!--
@@ -5337,7 +5349,7 @@ lazy
       const titulo = '[N][Próximos passos]';
       for (const [abre, fecha] of [
         ['<PRE class="x">', '</pre>'], ['<script>', '</SCRIPT>'], ['<style>', '</style>'],
-        ['<textarea>', '</textarea>'], ['<!--', '-->'], ['<?xml', '?>'],
+        ['<textarea>', '</textarea>'], ['<!--', '-->'], ['<!--', '--!>'], ['<?xml', '?>'],
         ['<!DOCTYPE', '>'], ['<![CDATA[', ']]>'],
       ]) {
         conferirTitulo(`${abre}\n\n${def}\n${fecha}`, titulo, true);

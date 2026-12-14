@@ -147,6 +147,7 @@ const REGEX_DONO_INLINE = /(?<![\p{L}\p{N}])[*_`~]*dono[*_`~]*\s*:/giu;
 const REGEX_PRAZO_INLINE = /(?<![\p{L}\p{N}])[*_`~]*prazo[*_`~]*\s*:/giu;
 const REGEX_CERCA_INDENTADA = /^[ \t]+(`{3,}|~{3,})/;
 const REGEX_ABERTURA_COMENTARIO_BLOCO = /^ {0,3}<!--/;
+const REGEX_FECHO_COMENTARIO_HTML = /--!?>/;
 
 function parseDataIso(valor) {
   if (typeof valor !== 'string') return null;
@@ -468,6 +469,11 @@ function tokenizarCodigoInline(linha) {
   return segmentos;
 }
 
+function posAposFechoComentarioHtml(linha, inicio = 0) {
+  const fecho = REGEX_FECHO_COMENTARIO_HTML.exec(linha.slice(inicio));
+  return fecho ? inicio + fecho.index + fecho[0].length : -1;
+}
+
 function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
   let emComentarioHtml = emComentarioHtmlInicial;
   let pos = 0;
@@ -475,22 +481,22 @@ function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
   let inlineAberto = false;
 
   if (emComentarioHtml) {
-    // Em CommonMark (bloco HTML tipo 2), qualquer "-->" fecha o estado de comentário, inclusive em crase.
-    const fim = linha.indexOf('-->');
+    // Além do "-->" do CommonMark tipo 2, aceitamos "--!>" do HTML5 mesmo em crase (fail-closed).
+    const fim = posAposFechoComentarioHtml(linha);
     if (fim === -1) {
       return { emComentarioHtml: true, textoVisivel: '', inlineAberto: false };
     }
     emComentarioHtml = false;
-    pos = fim + 3;
+    pos = fim;
   } else if (REGEX_ABERTURA_COMENTARIO_BLOCO.test(linha)) {
-    // Bloco HTML multilinha só abre com ^ {0,3}<!--; uma vez aberto, qualquer "-->" fecha, inclusive em crase.
+    // Bloco HTML multilinha só abre com ^ {0,3}<!--; uma vez aberto, o primeiro "-->" ou "--!>" fecha, inclusive em crase.
     const inicioBloco = linha.indexOf('<!--');
     textoVisivel += linha.slice(0, inicioBloco);
-    const fim = linha.indexOf('-->', inicioBloco + 4);
+    const fim = posAposFechoComentarioHtml(linha, inicioBloco + 4);
     if (fim === -1) {
       return { emComentarioHtml: true, textoVisivel, inlineAberto: false };
     }
-    pos = fim + 3;
+    pos = fim;
   }
 
   while (pos < linha.length) {
@@ -505,7 +511,7 @@ function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
         const ultimoAbre = seg.valor.lastIndexOf('<!--');
         if (ultimoAbre !== -1) {
           const posAbsAbre = pos + seg.inicio + ultimoAbre;
-          if (linha.indexOf('-->', posAbsAbre + 4) === -1) {
+          if (posAposFechoComentarioHtml(linha, posAbsAbre + 4) === -1) {
             inlineAberto = true;
           }
         }
@@ -520,16 +526,16 @@ function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
 
       const posAbsAbre = pos + seg.inicio + idxAbre;
       textoVisivel += seg.valor.slice(0, idxAbre);
-      // Dentro do estado de comentário, qualquer "-->" fecha, inclusive em crase.
-      const fim = linha.indexOf('-->', posAbsAbre + 4);
+      // Dentro do estado de comentário, o primeiro "-->" ou "--!>" fecha, inclusive em crase.
+      const fim = posAposFechoComentarioHtml(linha, posAbsAbre + 4);
       if (fim === -1) {
-        // Fail-closed: <!-- no meio da linha sem --> na mesma linha reprova e não abre bloco multilinha.
+        // Fail-closed: <!-- no meio da linha sem fecho na mesma linha reprova e não abre bloco multilinha.
         inlineAberto = true;
         textoVisivel += seg.valor.slice(idxAbre);
         continue;
       }
 
-      pos = fim + 3;
+      pos = fim;
       avancouComentario = true;
       break;
     }
@@ -595,7 +601,7 @@ function extrairLinhasForaDeCodigo(normalizado) {
       continue;
     }
 
-    // Comentários HTML: bloco multilinha só abre com ^ {0,3}<!--; código inline só protege a abertura e, dentro de comentário, qualquer --> fecha.
+    // Comentários HTML: bloco multilinha só abre com ^ {0,3}<!--; código inline só protege a abertura e, dentro de comentário, o primeiro --> ou --!> fecha.
     const estadoLinha = processarLinhaComentarioHtml(linha, emComentarioHtml);
     emComentarioHtml = estadoLinha.emComentarioHtml;
     if (estadoLinha.inlineAberto) {
@@ -1346,7 +1352,7 @@ function obterFechoHtml(texto) {
   if (/^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/i.test(texto)) {
     return /<\/(?:pre|script|style|textarea)>/i;
   }
-  if (/^ {0,3}<!--/.test(texto)) return /-->/;
+  if (REGEX_ABERTURA_COMENTARIO_BLOCO.test(texto)) return REGEX_FECHO_COMENTARIO_HTML;
   if (/^ {0,3}<\?/.test(texto)) return /\?>/;
   if (/^ {0,3}<![A-Za-z]/.test(texto)) return />/;
   if (/^ {0,3}<!\[CDATA\[/.test(texto)) return /\]\]>/;
@@ -3509,7 +3515,7 @@ export function validarPadrao(entrada, { hoje } = {}) {
   if (dados.comentarioHtmlAberto === true) {
     registrar(
       'comentario-html-aberto',
-      'Comentário HTML (<!--) aberto sem fechamento (-->) até o fim do documento.',
+      'Comentário HTML (<!--) aberto sem fechamento (--> ou --!>) até o fim do documento.',
     );
   }
 
@@ -3520,13 +3526,13 @@ export function validarPadrao(entrada, { hoje } = {}) {
     for (const linhaCom of dados.comentariosHtmlInlineAbertos) {
       registrar(
         'comentario-html-inline-aberto',
-        `Comentário HTML inline (<!--) sem fechamento (-->) na mesma linha não é permitido (bloco multilinha só abre com ^ {0,3}<!--): "${String(linhaCom).trim()}".`,
+        `Comentário HTML inline (<!--) sem fechamento (--> ou --!>) na mesma linha não é permitido (bloco multilinha só abre com ^ {0,3}<!--): "${String(linhaCom).trim()}".`,
       );
     }
   } else if (dados.comentarioHtmlInlineAberto === true) {
     registrar(
       'comentario-html-inline-aberto',
-      'Comentário HTML inline (<!--) sem fechamento (-->) na mesma linha não é permitido (bloco multilinha só abre com ^ {0,3}<!--).',
+      'Comentário HTML inline (<!--) sem fechamento (--> ou --!>) na mesma linha não é permitido (bloco multilinha só abre com ^ {0,3}<!--).',
     );
   }
 
