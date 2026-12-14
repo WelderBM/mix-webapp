@@ -682,7 +682,7 @@ gh api -X PUT $R/pulls/<N>/merge -f merge_method=merge
 
 1. Reservar a issue (termo com revisor-chefe nomeado + etiqueta `reservada`).
 2. Branch a partir de `origin/dev`, código e testes, ritual.
-3. Commit, push e PR **em draft** (base `dev`) com `Agente:` e o registro do teste; tirar do draft só com veredito do revisor-chefe no head exato (#675, lacuna #681).
+3. Commit, push e PR **em draft** (base `dev`) com `Agente:` e o registro do teste; tirar do draft só com veredito do revisor-chefe no head exato (#675, lacuna #681); push depois do veredito volta pra draft antes.
 4. 🅲 `subscribe_pr_activity` e encerrar o turno; os eventos acordam a sessão. Em outra IA: ler o PR pela API quando retomar.
 5. Revisão: corrigir o 🟡 (push e label `revisar`) ou fazer o merge quando estiver aprovado, verde e com veredito do chefe no head exato. Tirar a etiqueta `reservada` depois do merge.
 
