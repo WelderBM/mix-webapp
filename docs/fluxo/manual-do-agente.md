@@ -285,6 +285,95 @@ Quando um PR depende de outro ainda aberto:
 
 Faça `git merge origin/dev` na sua branch e resolva à mão, mantendo as duas intenções. Rode o ritual e dê push. Nunca reescreva histórico de branch que já foi publicada. A exceção é recriar uma branch **sua, ainda não publicada**, para limpar commits "wip".
 
+### Qualidade da frente: parada, integração e saída (#699)
+
+Esta subseção regula o caminho do PR entre o primeiro veredito e a promoção. Ela complementa a seção 9 e a [rubrica-cross-review.md](rubrica-cross-review.md) e não substitui nenhuma das duas. A **severidade** dos achados (🔴/🟡/⚪) e o **aceite da issue além do CI verde** estão definidos na rubrica, na seção "Critério de severidade e aceite da issue (#699)". As ações da lista de parada (seção 21) continuam regidas por ela. A parte mecânica fica em `scripts/mami/frente-qualidade.mjs`: funções puras, que fecham quando a entrada é inválida.
+
+**Teto de rodadas correção↔revisão**
+
+- Uma rodada é uma correção do implementador seguida de uma revisão do chefe no head novo. Cada fatia (PR) tem no máximo **3 rodadas**, somando todos os heads dela.
+- O circuit-breaker tem dois limites:
+  - **tempo:** o limite combinado na reserva ou no despacho;
+  - **custo:** o travessão, com piso de bateria 5h.
+- Se o teto ou um dos limites estourar, a frente para:
+  - não há nova rodada automática;
+  - o PR volta ou fica em draft;
+  - o coordenador recebe o resumo do impasse: head exato, achados abertos com severidade, posição do implementador e do chefe, o que já foi tentado e o uso atual.
+- A rodada extra (4ª em diante) exige duas coisas: o **motivo registrado no PR** e o **uso relido** no momento da decisão. Ela nunca cruza o travessão.
+- Conferência mecânica: `avaliarRodadas`.
+
+**Integração com a ponta atual de dev**
+
+- Antes do merge, quem mergeia confere se `dev` avançou desde a base do CI verde. Use `gh api repos/WelderBM/mix-webapp/compare/dev...<branch>`: se `behind_by` for maior que 0, dev avançou.
+- Se avançou:
+  1. integre a ponta nova na branch com `git merge origin/dev`, como na subseção de conflito acima;
+  2. rode o ritual e dê push;
+  3. espere o CI de novo;
+  4. o chefe re-revisa no head novo.
+
+  Veredito de head antigo não vale para head novo. A integração sem mudança de código da fatia não conta como rodada de correção, mas exige veredito no head novo.
+- **Workflow futuro (só desenho, não implementado):** CI que, a cada push em `dev`, re-roda os PRs abertos contra `dev` ou os marca como desatualizados. Ele teria permissão mínima, só neste repo, e falharia fechado. Como mexe em workflow, é arquivo restrito: vira follow-up `precisa-de-voce` para o Welder. Nenhuma frente o implementa sem autorização no head exato (seção 21, `arquivo-restrito`).
+
+**Quem mergeia**
+
+- O merge em `dev` só acontece com tudo isto **no head exato**:
+  - CI verde;
+  - veredito do chefe com **0 bloqueantes e 0 importantes**;
+  - gate verde.
+- Quem mergeia é quem despacha ou o coordenador. O implementador nunca mergeia sozinho.
+- Nunca tire o PR do draft só para acordar o revisor. Undraft só com veredito e CI verde no head, conforme as regras gerais da rubrica.
+- ⚪ menor não segura merge, mas fica registrado no veredito.
+- Conferência mecânica: `avaliarVeredito`.
+
+**Impasse implementador↔revisor**
+
+- Na discordância sobre um achado, cada lado registra sua posição no PR uma vez, com evidência. A discordância não vira sequência de rodadas.
+- Na dúvida de severidade vale a regra da rubrica: entre importante e bloqueante, conta como bloqueante até o chefe decidir.
+- Depois do teto, ou se o impasse persistir, o coordenador decide e registra as duas posições e o motivo da decisão.
+- Se o assunto for decisão do Welder (produção, arquivo restrito, secret, custo) ou da dona (política da loja), o coordenador escala a quem decide e não escolhe por eles.
+- Até a decisão, o PR fica em draft e nada mergeia.
+
+**Timeout de CI ou agente sem evento**
+
+- Silêncio não aprova e não esconde frente parada, como na lista de parada da seção 21.
+- **5 min** para reconhecer um evento recebido (CI concluído, revisão postada, notificação). Quem recebe registra o reconhecimento, por exemplo lendo as notificações e anotando o próximo passo.
+- **15 min** sem evento numa frente ativa geram alerta ao coordenador com estado retomável: issue, branch, head, último evento e hora, o que está pendente e o próximo passo.
+- Distinga as duas falhas:
+  - **timeout do coordenador:** o evento chegou e ninguém reconheceu. É `reconhecimento-atrasado`, e a retomada começa lendo as notificações.
+  - **queda do agente:** a frente não emite evento (nem push, nem comentário, nem CI). É `alerta`. O coordenador confere o estado real no GitHub (seção 22) e redespacha ou reassume. Nunca presuma a frente concluída.
+- CI preso sem conclusão também é alerta. Não re-dispare com commit vazio (seção 21).
+- Conferência mecânica: `detectarTimeout`. Data inválida ou futura dá `invalido`, nunca `ok`.
+
+**Rollback de merge ruim em dev**
+
+- **Quando reverter:**
+  - o CI de `dev` ficou vermelho por causa do merge;
+  - há defeito confirmado (reproduzido) introduzido pelo merge;
+  - o gate foi furado: mergeou sem veredito, sem head exato, sem CI verde ou com 🟡 aberto.
+- **Como reverter:**
+  1. abra uma branch nova a partir de `dev`;
+  2. rode `git revert -m 1 <merge SHA>`, ou use o botão Revert do GitHub;
+  3. abra PR de revert para `dev`, com CI verde e veredito do chefe (rubrica workflow mais o tipo do PR original).
+  
+  Nunca faça push direto em `dev`, nunca use force e nunca reescreva histórico.
+- **Quem decide:** o coordenador, com o veredito do chefe. Se o merge já foi promovido para produção ou toca arquivo restrito, a decisão é do Welder.
+- **Evidência no PR de revert:**
+  - SHA do merge revertido;
+  - motivo com link (CI vermelho, achado ou furo do gate);
+  - CI de `dev` verde depois do revert.
+  
+  A issue original é reaberta, ou o refazer ganha issue nova com link.
+
+**Resumo na promoção**
+
+- A promoção de `dev` para produção é do Welder (seção 21). Antes dela, quem prepara entrega um resumo curto, para o Welder ler antes de produção, com tudo o que entrou em `dev` desde a última promoção (`gh api repos/WelderBM/mix-webapp/compare/master...dev`).
+- O resumo tem uma linha por PR: número, título, risco (`baixo`, `medio` ou `alto`) e link.
+  - `alto`: qualquer tipo de risco alto da rubrica (visual, dados, arquivo restrito ou workflow, preço, texto ao cliente);
+  - `baixo`: docs de processo ou teste, sem mudança de comportamento;
+  - `medio`: o resto.
+- PR sem risco ou sem link deixa o resumo incompleto. Não entregue resumo pela metade nem invente linha.
+- Conferência mecânica: `resumoPromocao`.
+
 ---
 
 ## 9. Revisão automática e o pr-gate
