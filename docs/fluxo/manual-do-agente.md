@@ -352,7 +352,7 @@ Esta subseção regula o caminho do PR entre o primeiro veredito e a promoção.
   - o gate foi furado: mergeou sem veredito, sem head exato, sem CI verde ou com 🟡 aberto.
 - **Como reverter:**
   1. abra uma branch nova a partir de `dev`;
-  2. rode `git revert -m 1 <merge SHA>`, ou use o botão Revert do GitHub;
+  2. rode `git revert -m 1 <merge SHA>` se for merge commit (2 pais; `-m 1` mantém o lado de `dev`) ou `git revert <SHA>`, sem `-m 1`, se for squash ou commit de 1 pai; ou use o botão Revert do GitHub, que cobre os dois casos;
   3. abra PR de revert para `dev`, com CI verde e veredito do chefe (rubrica workflow mais o tipo do PR original).
   
   Nunca faça push direto em `dev`, nunca use force e nunca reescreva histórico.

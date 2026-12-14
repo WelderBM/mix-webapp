@@ -28,6 +28,13 @@ function veredito(extra = {}) {
   };
 }
 
+// Equivale a [, valor] sem literal esparso (evita no-sparse-arrays no lint).
+function esparsoComBuracoNoInicio(valor) {
+  const lista = [];
+  lista[1] = valor;
+  return lista;
+}
+
 describe("constantes #699", () => {
   it("fixa teto e SLAs combinados", () => {
     expect(TETO_RODADAS).toBe(3);
@@ -212,6 +219,13 @@ describe("avaliarAceite", () => {
     expect(avaliarAceite([{ id: 1, evidencia: "x" }]).completo).toBe(false);
     expect(avaliarAceite([{ id: "1", evidencia: "x" }, { id: "1", evidencia: "y" }]).completo).toBe(false);
   });
+
+  it("buraco de array esparso conta como item inválido", () => {
+    expect(avaliarAceite(Array(1))).toEqual({ completo: false, faltantes: ["item 1: sem id"] });
+    const esparso = esparsoComBuracoNoInicio({ id: "2", evidencia: "teste" });
+    expect(0 in esparso).toBe(false);
+    expect(avaliarAceite(esparso)).toEqual({ completo: false, faltantes: ["item 1: sem id"] });
+  });
 });
 
 describe("resumoPromocao", () => {
@@ -236,6 +250,10 @@ describe("resumoPromocao", () => {
     ]);
   });
 
+  it("dono/repo com ponto no meio continuam válidos", () => {
+    expect(resumoPromocao([pr({ url: "https://github.com/Welder.BM/.mix-webapp/pull/700" })]).ok).toBe(true);
+  });
+
   it("item inválido = ok false sem linha inventada", () => {
     for (const ruim of [
       pr({ risco: "médio" }),
@@ -243,6 +261,11 @@ describe("resumoPromocao", () => {
       pr({ url: undefined }),
       pr({ url: "https://github.com/WelderBM/mix-webapp/pull/699" }),
       pr({ url: "http://github.com/WelderBM/mix-webapp/pull/700" }),
+      pr({ url: "https://github.com/WelderBM/mix-webapp/pull/0700" }),
+      pr({ url: "https://github.com/./mix-webapp/pull/700" }),
+      pr({ url: "https://github.com/../mix-webapp/pull/700" }),
+      pr({ url: "https://github.com/WelderBM/./pull/700" }),
+      pr({ url: "https://github.com/WelderBM/../pull/700" }),
       pr({ titulo: "" }),
       pr({ titulo: "linha\nquebrada" }),
       pr({ numero: 0 }),
@@ -259,6 +282,23 @@ describe("resumoPromocao", () => {
     }
   });
 
+  it("link com zero à esquerda não aponta para o PR informado", () => {
+    expect(resumoPromocao([pr({ url: "https://github.com/WelderBM/mix-webapp/pull/0700" })]))
+      .toEqual({ ok: false, linhas: [], motivos: ["PR 1: link não aponta para o PR informado"] });
+  });
+
+  it("dono ou repo \".\"/\"..\" = link inválido", () => {
+    for (const url of [
+      "https://github.com/./mix-webapp/pull/700",
+      "https://github.com/../mix-webapp/pull/700",
+      "https://github.com/WelderBM/./pull/700",
+      "https://github.com/WelderBM/../pull/700",
+    ]) {
+      expect(resumoPromocao([pr({ url })]))
+        .toEqual({ ok: false, linhas: [], motivos: ["PR 1: link do PR inválido"] });
+    }
+  });
+
   it("número duplicado fecha", () => {
     expect(resumoPromocao([pr(), pr()]).ok).toBe(false);
   });
@@ -266,6 +306,15 @@ describe("resumoPromocao", () => {
   it("lista vazia ou inválida fecha", () => {
     expect(resumoPromocao([])).toMatchObject({ ok: false, linhas: [] });
     expect(resumoPromocao(undefined)).toMatchObject({ ok: false, linhas: [] });
+  });
+
+  it("buraco de array esparso conta como entrada inválida", () => {
+    expect(resumoPromocao(Array(1)))
+      .toEqual({ ok: false, linhas: [], motivos: ["PR 1: entrada inválida"] });
+    const esparso = esparsoComBuracoNoInicio(pr());
+    expect(0 in esparso).toBe(false);
+    expect(resumoPromocao(esparso))
+      .toEqual({ ok: false, linhas: [], motivos: ["PR 1: entrada inválida"] });
   });
 });
 

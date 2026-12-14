@@ -20,15 +20,20 @@
 //   é opcional (null/undefined = não reconhecido). Reconhecimento anterior ao
 //   último evento é de evento antigo e conta como não reconhecido.
 // - avaliarAceite([{ id, evidencia }]): id e evidência texto não vazio, id único.
+//   Buraco de array esparso conta como item inválido.
 // - resumoPromocao([{ numero, titulo, risco, url }]): url do próprio PR
-//   (https://github.com/<dono>/<repo>/pull/<numero>); risco em RISCOS.
+//   (https://github.com/<dono>/<repo>/pull/<numero>, número sem zero à
+//   esquerda; dono e repo não podem ser "." nem ".."); risco em RISCOS.
+//   Buraco de array esparso conta como entrada inválida.
 export const TETO_RODADAS = 3;
 export const SLA_RECONHECER_MIN = 5;
 export const SLA_ALERTA_MIN = 15;
 export const RISCOS = Object.freeze(["baixo", "medio", "alto"]);
 
 const MINUTO_MS = 60_000;
-const URL_PR = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/(\d+)$/;
+// (?!\.\.?\/) barra segmento que é exatamente "." ou ".." (dono ou repo).
+const URL_PR =
+  /^https:\/\/github\.com\/(?!\.\.?\/)[A-Za-z0-9_.-]+\/(?!\.\.?\/)[A-Za-z0-9_.-]+\/pull\/(\d+)$/;
 
 function texto(valor) {
   return typeof valor === "string" && valor.trim() !== "";
@@ -156,19 +161,22 @@ export function avaliarAceite(itens) {
   }
   const faltantes = [];
   const vistos = new Set();
-  itens.forEach((item, indice) => {
+  // Laço por índice (não forEach): buraco de array esparso vira undefined
+  // e cai como item inválido, em vez de ser pulado.
+  for (let indice = 0; indice < itens.length; indice += 1) {
+    const item = itens[indice];
     if (!objeto(item) || !texto(item.id)) {
       faltantes.push(`item ${indice + 1}: sem id`);
-      return;
+      continue;
     }
     const id = item.id.trim();
     if (vistos.has(id)) {
       faltantes.push(`${id}: id duplicado`);
-      return;
+      continue;
     }
     vistos.add(id);
     if (!texto(item.evidencia)) faltantes.push(`${id}: sem evidência`);
-  });
+  }
   return { completo: faltantes.length === 0, faltantes };
 }
 
@@ -179,11 +187,13 @@ export function resumoPromocao(prs) {
   const motivos = [];
   const linhas = [];
   const vistos = new Set();
-  prs.forEach((pr, indice) => {
+  // Laço por índice (não forEach): buraco de array esparso vira entrada inválida.
+  for (let indice = 0; indice < prs.length; indice += 1) {
+    const pr = prs[indice];
     const posicao = `PR ${indice + 1}`;
     if (!objeto(pr)) {
       motivos.push(`${posicao}: entrada inválida`);
-      return;
+      continue;
     }
     const { numero, titulo, risco, url } = pr;
     const erros = [];
@@ -194,14 +204,15 @@ export function resumoPromocao(prs) {
     if (!RISCOS.includes(risco)) erros.push(`risco fora de ${RISCOS.join("|")}`);
     const link = typeof url === "string" ? URL_PR.exec(url) : null;
     if (!link) erros.push("link do PR inválido");
-    else if (numeroValido && Number(link[1]) !== numero) erros.push("link não aponta para o PR informado");
+    // Comparação textual: /pull/0700 não vale para o PR 700.
+    else if (numeroValido && link[1] !== String(numero)) erros.push("link não aponta para o PR informado");
     if (numeroValido) vistos.add(numero);
     if (erros.length > 0) {
       motivos.push(`${posicao}: ${erros.join(", ")}`);
-      return;
+      continue;
     }
     linhas.push(`- #${numero} ${titulo.trim()} — risco: ${risco} — ${url}`);
-  });
+  }
   if (motivos.length > 0) return { ok: false, linhas: [], motivos };
   return { ok: true, linhas, motivos };
 }
