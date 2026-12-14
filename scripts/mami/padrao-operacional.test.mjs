@@ -5648,7 +5648,7 @@ lazy
       for (const quebra of [esp + '\n', '\n' + esp, esp + '\n' + esp]) {
         const titulo = `[N][Próximos${quebra}passos]\n===`;
         conferir(`[Próximos passos]: /x\n\n${titulo}`, esp !== ' ' && esp !== '\t');
-        conferir(`[Próximos${quebra.replace('\n', ' ')}passos]: /x\n\n${titulo}`, false);
+        conferir(`[Próximos${quebra.replaceAll('\n', ' ')}passos]: /x\n\n${titulo}`, false);
       }
     });
 
