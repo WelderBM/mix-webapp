@@ -234,7 +234,7 @@ const db=getFirestore();
    - `Closes`/`Refs` e o rodapé de atribuição.
 6. **Acompanhe o PR** (🅲 `subscribe_pr_activity`; em outra IA, `gh api` nos check-runs e comentários) e trate a revisão (seção 9). A reserva termina quando o PR entra no `dev`: tire a etiqueta `reservada`.
 7. **Merge:**
-   - O `pr-gate` faz **merge automático** quando o PR é pequeno, de baixo risco e sem achado importante.
+   - O `pr-gate` faz **merge automático** quando o PR é pequeno, de baixo risco e sem achado importante — só depois do veredito do revisor-chefe no head exato (#675); o gate ainda não confere isso sozinho (#681), quem despacha garante.
    - Quando o PR ganha "precisa de você" só por **tamanho** ou **arquivo de alto risco**, com **CI verde, revisão aprovada e veredito do revisor-chefe no head exato (#675)**, **você faz o merge no `dev`** (método `merge`). Isso foi combinado com o dono.
    - **Achado 🟡 importante** precisa ser corrigido antes. Depois de corrigir, ponha a label `revisar` para pedir nova revisão.
    - Merge pela API: `gh api -X PUT repos/WelderBM/mix-webapp/pulls/<N>/merge -f merge_method=merge`.
