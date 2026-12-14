@@ -224,8 +224,8 @@ const db=getFirestore();
    - Termine com as linhas de atribuição que a plataforma indicar (`Co-Authored-By: …` e `Claude-Session: …`).
    - Use `Closes #N` só quando a issue fica totalmente resolvida, e `Refs #N` quando é parte dela.
 4. **Push:** `git push -u origin <branch>`. Em erro de rede, tente de novo com espera, até 4 vezes.
-5. **PR para o `dev`** com `gh api` (seção 22), seguindo o modelo `.github/pull_request_template.md`. Corpo em português com:
-   - **`Agente: Claude`** (ou `ChatGPT`, ou `Gemini`), obrigatório (AGENTS.md §7);
+5. **PR em draft para o `dev`** com `gh api` (seção 22), seguindo o modelo `.github/pull_request_template.md`; tirar do draft só com veredito do revisor-chefe no head exato (#675) — draft não mergeia no GitHub, é a trava provisória até #681; push depois do veredito volta pra draft antes (`gh pr ready --undo`). Corpo em português com:
+   - **`Agente: <família + sessão/modelo>`**, obrigatório (AGENTS.md §7);
    - **Registro do teste entre agentes** (#482, de 30/11 a 13/12/2026): tipo de tarefa, resultado e retrabalho;
    - **O quê:** a mudança, em lista ou tabela.
    - **Conferido:** tsc, vitest com o número de testes, build quando couber e dados reais quando usados.
