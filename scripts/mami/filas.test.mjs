@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseLog } from "./contrato-despacho.mjs";
 import {
   atualizar, auditar, bloquear, caminhos, concluir, desbloquear, despachar,
   enfileirar, ler, proxima, resumir, validarItem,
@@ -17,13 +18,77 @@ function montar(nome, ...refs) {
   }, agora).itens, []);
 }
 
+// Fixtures da regulação (#704): leitura livre (piso 42%, saldo 90%) e
+// contrato válido; os testes de barramento variam um lado por vez.
+const dono = "equipe";
+function leituraLivre(em = agora, restantePct = 90) {
+  const t = em.getTime();
+  return {
+    agente: dono, lidoEm: em.toISOString(),
+    janela5h: { restantePct, resetEm: new Date(t + 3600000).toISOString() },
+    semanal: {
+      restantePct: 58 - (100 - restantePct) / 10,
+      resetEm: new Date(t + 7 * 86400000).toISOString(),
+    },
+    janelasAteResetSemanal: 10,
+  };
+}
+function despachoContrato(ref, extra = {}) {
+  return {
+    id: "frente-" + ref, issue: ref, criterio: "entregar #" + ref,
+    aceite: [{ id: "A1", descricao: "aceite verificável" }],
+    dono, arquivos: ["scripts/mami/filas.mjs"], porte: "media", tentativa: 1,
+    ...extra,
+  };
+}
+function regulacaoPara(ref, extra = {}) {
+  const em = extra.em ?? agora;
+  return {
+    leituras: [extra.leitura ?? leituraLivre(em)],
+    conversoes: { [dono]: 10 },
+    tarefa: { prioridade: "P2", custoEstimadoPct: 1, ...extra.tarefa },
+    contrato: extra.contrato ?? { despacho: despachoContrato(ref) },
+    ...(extra.estadoAnterior ? { estadoAnterior: extra.estadoAnterior } : {}),
+  };
+}
+function despacharOk(nome, itens, opcoes = {}, em = agora) {
+  const alvo = proxima(itens);
+  return despachar(nome, itens, {
+    ...opcoes,
+    regulacao: opcoes.regulacao ?? regulacaoPara(opcoes.ref ?? alvo?.ref ?? 1, { em }),
+  }, em);
+}
+function contratoConclusao(itens, ref, extra = {}) {
+  const item = itens.find((i) => i.ref === ref && i.estado === "despachada");
+  const despachadoEm = item?.contrato?.despachadoEm ?? item?.despachadoEm ?? agora.toISOString();
+  return {
+    despacho: despachoContrato(ref, { despachadoEm }),
+    confirmacao: { id: "frente-" + ref, dono, confirmadoEm: despachadoEm },
+    retorno: { evidencias: [{ aceiteId: "A1", evidencia: "evidência de #" + ref }] },
+    ...extra,
+  };
+}
+function concluirOk(nome, itens, opcoes, em) {
+  const item = itens.find((i) => i.ref === opcoes.ref && i.estado === "despachada");
+  const quando = em ?? new Date(
+    Date.parse(item?.despachadoEm ?? agora.toISOString()) + 10 * 60000);
+  const proximaItem = itens.find((i) => i.estado === "aguardando");
+  return concluir(nome, itens, {
+    ...opcoes,
+    contrato: opcoes.contrato ?? contratoConclusao(itens, opcoes.ref),
+    regulacaoProxima: opcoes.segurarProxima || !proximaItem
+      ? undefined
+      : opcoes.regulacaoProxima ?? regulacaoPara(proximaItem.ref, { em: quando }),
+  }, quando);
+}
+
 describe("ordem e validação", () => {
   it("mantém FIFO, recusa duplicada ativa e aceita reentrada após conclusão", () => {
     const itens = montar("issues", 9, 2);
     expect(proxima(itens).ref).toBe(9);
     expect(() => enfileirar("issues", itens, { ref: 9 })).toThrow(/duplicada/);
-    expect(() => despachar("issues", itens, { ref: 2 })).toThrow(/ordem/);
-    const fim = concluir("issues", despachar("issues", itens).itens, { ref: 9 });
+    expect(() => despacharOk("issues", itens, { ref: 2 })).toThrow(/ordem/);
+    const fim = concluirOk("issues", despacharOk("issues", itens).itens, { ref: 9 });
     expect(enfileirar("issues", fim.itens, { ref: 9 }).itens.map(i => i.ref)).toEqual([9, 2, 9]);
     expect(itens[0].estado).toBe("aguardando");
   });
@@ -44,54 +109,54 @@ describe("ordem e validação", () => {
     const itens = montar("issues", 1, 2, 3);
     expect(() => bloquear("issues", itens, 1, " ")).toThrow(/motivo/);
     const fila = bloquear("issues", itens, 1, "aguarda revisão").itens;
-    const inicio = despachar("issues", fila);
+    const inicio = despacharOk("issues", fila);
     expect(inicio.proxima.ref).toBe(2);
     expect(inicio.bloqueadas[0].motivo).toBe("aguarda revisão");
     const liberada = desbloquear("issues", inicio.itens, 1);
-    expect(concluir("issues", liberada.itens, { ref: 2 }).proxima.ref).toBe(1);
+    expect(concluirOk("issues", liberada.itens, { ref: 2 }).proxima.ref).toBe(1);
   });
 
   it("normaliza textos e aceita o mesmo SHA em outra caixa", () => {
     const fila = enfileirar("merges", [], {
-      ref: 1, agente: " A ", branch: " feat/x ", headSha: sha.toUpperCase(),
+      ref: 1, agente: " equipe ", branch: " feat/x ", headSha: sha.toUpperCase(),
     });
-    expect(fila.item).toMatchObject({ agente: "A", branch: "feat/x", headSha: sha });
+    expect(fila.item).toMatchObject({ agente: "equipe", branch: "feat/x", headSha: sha });
     expect(bloquear("merges", fila.itens, 1, " CI ").item.motivo).toBe("CI");
-    const inicio = despachar("merges", fila.itens, { agente: " B " });
-    expect(inicio.proxima.agente).toBe("B");
-    expect(concluir("merges", inicio.itens, { ref: 1, headSha: sha.toUpperCase() }).filaVazia).toBe(true);
+    const inicio = despacharOk("merges", fila.itens, { agente: " equipe " });
+    expect(inicio.proxima.agente).toBe("equipe");
+    expect(concluirOk("merges", inicio.itens, { ref: 1, headSha: sha.toUpperCase() }).filaVazia).toBe(true);
   });
 
   it("mantém fila aberta com outra issue despachada", () => {
-    const inicio = despachar("issues", montar("issues", 1, 2));
-    const fim = concluir("issues", despachar("issues", inicio.itens).itens, { ref: 1 });
+    const inicio = despacharOk("issues", montar("issues", 1, 2));
+    const fim = concluirOk("issues", despacharOk("issues", inicio.itens).itens, { ref: 1 });
     expect(fim).toMatchObject({ filaVazia: false, proxima: null, bloqueadas: [] });
     expect(resumir(fim.itens).despachada).toBe(1);
   });
 
   it("recusa fila vazia e conclusão sem despacho", () => {
-    expect(() => despachar("issues", [])).toThrow();
-    expect(() => concluir("issues", [], { ref: 1 })).toThrow();
-    expect(() => concluir("issues", montar("issues", 1), { ref: 1 })).toThrow();
+    expect(() => despacharOk("issues", [])).toThrow();
+    expect(() => concluirOk("issues", [], { ref: 1 })).toThrow();
+    expect(() => concluirOk("issues", montar("issues", 1), { ref: 1 })).toThrow();
   });
 });
 
 describe.each(["issues", "merges"])("loop de %s", (nome) => {
   it("mantém fila aberta quando só resta uma bloqueada", () => {
     const fila = bloquear(nome, montar(nome, 1, 2), 2, "CI");
-    expect(concluir(nome, despachar(nome, fila.itens).itens, { ref: 1, headSha: sha }))
+    expect(concluirOk(nome, despacharOk(nome, fila.itens).itens, { ref: 1, headSha: sha }))
       .toMatchObject({ filaVazia: false, proxima: null, bloqueadas: [fila.item] });
   });
 
   it("conclui e já despacha a próxima até esvaziar", () => {
-    let resultado = despachar(nome, montar(nome, 1, 2, 3));
+    let resultado = despacharOk(nome, montar(nome, 1, 2, 3));
     if (nome === "merges") {
-      expect(() => despachar(nome, resultado.itens)).toThrow(/merge/);
-      expect(() => concluir(nome, resultado.itens, { ref: 1, headSha: "b".repeat(40) })).toThrow(/headSha/);
+      expect(() => despacharOk(nome, resultado.itens)).toThrow(/merge/);
+      expect(() => concluirOk(nome, resultado.itens, { ref: 1, headSha: "b".repeat(40) })).toThrow(/headSha/);
     }
     for (const ref of [1, 2, 3]) {
       expect(resultado.proxima).toMatchObject({ ref, estado: "despachada" });
-      resultado = concluir(nome, resultado.itens, { ref, headSha: sha });
+      resultado = concluirOk(nome, resultado.itens, { ref, headSha: sha });
       expect(resultado.concluida.ref).toBe(ref);
       expect(resultado.filaVazia).toBe(ref === 3);
     }
@@ -103,15 +168,15 @@ describe.each(["issues", "merges"])("loop de %s", (nome) => {
 describe("adoção operacional", () => {
   const real = { fila: "issues", ref: 1 };
   const itens = montar("issues", 1, 2);
-  const filas = { issues: despachar("issues", itens).itens, merges: [] };
+  const filas = { issues: despacharOk("issues", itens).itens, merges: [] };
 
   it("exige uma ocorrência consumida por despacho da mesma referência", () => {
     expect(auditar(filas, [real, real])).toMatchObject({
       operacionalPercent: 0, fracao: "1/2", foraDaFila: [real],
     });
-    const fim = concluir("issues", filas.issues, { ref: 1 });
+    const fim = concluirOk("issues", filas.issues, { ref: 1 });
     const nova = enfileirar("issues", fim.itens, { ref: 1 });
-    const issues = despachar("issues", nova.itens).itens;
+    const issues = despacharOk("issues", nova.itens).itens;
     expect(auditar({ issues, merges: [] }, [real, real])).toMatchObject({
       operacionalPercent: 100, fracao: "2/2", foraDaFila: [],
     });
@@ -127,7 +192,7 @@ describe("adoção operacional", () => {
     expect(() => validarItem("issues", { ...livre.item, despachadoEm: agora.toISOString() }))
       .toThrow(/despachadoEm/);
     expect(percentual(livre.itens)).toBe(0);
-    expect(percentual(despachar("issues", livre.itens).itens)).toBe(100);
+    expect(percentual(despacharOk("issues", livre.itens).itens)).toBe(100);
   });
 
   it("zera com fila errada ou item apenas aguardando", () => {
@@ -143,7 +208,7 @@ describe("adoção operacional", () => {
   });
 
   it("conta concluída e despachada na fila certa", () => {
-    const issues = concluir("issues", filas.issues, { ref: 1 }).itens;
+    const issues = concluirOk("issues", filas.issues, { ref: 1 }).itens;
     expect(auditar({ issues, merges: [] }, [real, { fila: "issues", ref: 2 }]))
       .toMatchObject({ operacionalPercent: 100, fracao: "2/2", foraDaFila: [] });
   });
@@ -167,6 +232,16 @@ describe("arquivos e CLI", () => {
       return { code: erro.status, out: JSON.parse(typeof erro.stdout === "string" && erro.stdout.length > 0 ? erro.stdout : erro.stderr) };
     }
   }
+
+  async function arquivoJson(nomeArquivo, valor) {
+    const caminho = path.join(dir, nomeArquivo);
+    await writeFile(caminho, JSON.stringify(valor));
+    return caminho;
+  }
+  const regulacaoCli = (ref) => arquivoJson(
+    "regulacao-" + ref + ".json", regulacaoPara(ref, { em: new Date() }));
+  const contratoCli = (ref) => arquivoJson(
+    "contrato-" + ref + ".json", contratoConclusao(cli("issues", "list").out.itens, ref));
 
   it.each([["paths"], ["issues", "list"], ["merges", "proxima"], ["auditar"],
     ["issues", "enqueue", "--ref", "1"]])("inicializa as duas filas com %s %s", async (...args) => {
@@ -204,12 +279,12 @@ describe("arquivos e CLI", () => {
 
   it("serializa conclusões e enqueue concorrentes sem perder nem repetir despacho", async () => {
     const salvar = (fn) => atualizar(arquivos, "issues", fn);
-    const primeira = despachar("issues", montar("issues", 1, 2, 3, 4));
-    const segunda = await salvar(() => despachar("issues", primeira.itens));
+    const primeira = despacharOk("issues", montar("issues", 1, 2, 3, 4));
+    const segunda = await salvar(() => despacharOk("issues", primeira.itens));
     expect(await ler(arquivos, "issues")).toEqual(segunda.itens);
     const [a, b] = await Promise.all([
-      salvar(itens => concluir("issues", itens, { ref: 1 })),
-      salvar(itens => concluir("issues", itens, { ref: 2 })),
+      salvar(itens => concluirOk("issues", itens, { ref: 1 })),
+      salvar(itens => concluirOk("issues", itens, { ref: 2 })),
       salvar(itens => enfileirar("issues", itens, { ref: 5 })),
     ]);
     expect([a.proxima.ref, b.proxima.ref].sort()).toEqual([3, 4]);
@@ -218,14 +293,22 @@ describe("arquivos e CLI", () => {
     expect(resumir(itens)).toMatchObject({ concluida: 2, despachada: 2, aguardando: 1 });
   });
 
-  it("conclui com cota fechada e preserva a próxima até despacho explícito", () => {
+  it("conclui com cota fechada e preserva a próxima até despacho explícito", async () => {
     for (const ref of ["1", "2"]) cli("issues", "enqueue", "--ref", ref);
-    cli("issues", "despachar");
-    expect(cli("issues", "concluir", "--ref", "1", "--segurar-proxima").out).toMatchObject({
+    // Sem --regulacao/--contrato a CLI barra: nenhum caminho contorna (#704).
+    expect(cli("issues", "despachar")).toMatchObject({
+      code: 2, out: { erro: expect.stringContaining("sem regulação") },
+    });
+    expect(cli("issues", "despachar", "--regulacao", await regulacaoCli(1)).out.proxima.ref).toBe(1);
+    expect(cli("issues", "concluir", "--ref", "1")).toMatchObject({
+      code: 2, out: { erro: expect.stringContaining("sem contrato") },
+    });
+    expect(cli("issues", "concluir", "--ref", "1", "--segurar-proxima",
+      "--contrato", await contratoCli(1)).out).toMatchObject({
       concluida: { ref: 1, estado: "concluida" }, proxima: null, filaVazia: false,
       resumo: { aguardando: 1, despachada: 0, concluida: 1 },
     });
-    expect(cli("issues", "despachar").out.proxima.ref).toBe(2);
+    expect(cli("issues", "despachar", "--regulacao", await regulacaoCli(2)).out.proxima.ref).toBe(2);
   });
 
   it.each(["enqueue", "concluir"])("recusa SHA em issues %s", acao => {
@@ -242,14 +325,142 @@ describe("arquivos e CLI", () => {
     expect(await ler(arquivos, "issues")).toHaveLength(1);
   });
 
-  it("CLI informa caminhos, próxima e códigos da auditoria e recusas", () => {
+  it("CLI informa caminhos, próxima e códigos da auditoria e recusas", async () => {
     expect(cli("paths").out).toEqual({ issues: path.join(dir, "issues.json"), merges: path.join(dir, "merges.json") });
     expect(cli("issues", "despachar").code).toBe(2);
     for (const ref of ["1", "2"]) expect(cli("issues", "enqueue", "--ref", ref).code).toBe(0);
-    expect(cli("issues", "despachar").out.proxima.ref).toBe(1);
-    expect(cli("issues", "concluir", "--ref", "1").out.proxima.ref).toBe(2);
+    expect(cli("issues", "despachar", "--regulacao", await regulacaoCli(1)).out.proxima.ref).toBe(1);
+    expect(cli("issues", "concluir", "--ref", "1", "--contrato", await contratoCli(1),
+      "--regulacao-proxima", await regulacaoCli(2)).out.proxima.ref).toBe(2);
     expect(cli("auditar", "--despachado", "issues:1", "--despachado", "issues:2").code).toBe(0);
     expect(cli("auditar", "--despachado", "merges:1").code).toBe(2);
     expect(cli("auditar").code).toBe(2);
+  });
+});
+
+describe("simulação ponta a ponta #704: filas × ciclo × contrato", () => {
+  it("barra sem regulação, sem contrato ou com divergência de ref/agente", () => {
+    const itens = montar("issues", 1);
+    expect(() => despachar("issues", itens)).toThrow(/sem regulação/);
+    expect(() => despachar("issues", itens, { regulacao: { leituras: [] } }))
+      .toThrow(/contrato\.despacho obrigatório/);
+    expect(() => despacharOk("issues", itens, { regulacao: regulacaoPara(2) }))
+      .toThrow(/issue divergente/);
+    expect(() => despacharOk("issues", itens, { agente: "outro" }))
+      .toThrow(/agente divergente do dono/);
+    expect(itens[0].estado).toBe("aguardando");
+  });
+
+  it("barra quando o ciclo nega por piso ou por frescor", () => {
+    const itens = montar("issues", 1);
+    expect(() => despacharOk("issues", itens, {
+      regulacao: regulacaoPara(1, { leitura: leituraLivre(agora, 40) }),
+    })).toThrow(/despacho barrado/);
+    const velha = leituraLivre(new Date(agora.getTime() - 16 * 60000));
+    expect(() => despacharOk("issues", itens, {
+      regulacao: regulacaoPara(1, { leitura: velha }),
+    })).toThrow(/frescor/);
+    expect(itens[0].estado).toBe("aguardando");
+  });
+
+  it("barra quando o contrato nega por DoR, dono exclusivo ou TTL", () => {
+    const itens = montar("issues", 1);
+    expect(() => despacharOk("issues", itens, {
+      regulacao: regulacaoPara(1, {
+        contrato: { despacho: despachoContrato(1, { aceite: [] }) },
+      }),
+    })).toThrow(/contrato:.*aceite/);
+    expect(() => despacharOk("issues", itens, {
+      regulacao: regulacaoPara(1, {
+        contrato: {
+          despacho: despachoContrato(1),
+          reservas: [{ id: "outra", dono: "agy-gemini", arquivos: ["scripts/mami"], ativa: true }],
+        },
+      }),
+    })).toThrow(/conflito de dono exclusivo/);
+    expect(() => despacharOk("issues", itens, {
+      regulacao: regulacaoPara(1, {
+        contrato: {
+          despacho: despachoContrato(1, {
+            porte: "pequena", despachadoEm: "2026-12-13T23:00:00.000Z",
+          }),
+          confirmacao: { id: "frente-1", dono, confirmadoEm: "2026-12-13T23:01:00.000Z" },
+        },
+      }),
+    })).toThrow(/circuit-breaker/);
+    expect(itens[0].estado).toBe("aguardando");
+  });
+
+  it("libera com os dois lados e concluir registra a evidência nos dois", () => {
+    const inicio = despacharOk("issues", montar("issues", 1, 2));
+    expect(inicio.proxima).toMatchObject({
+      ref: 1, estado: "despachada", agente: dono,
+      contrato: { id: "frente-1", dono, despachadoEm: agora.toISOString() },
+    });
+    expect(inicio.ciclo.decisao).toMatchObject({
+      permitido: true, contrato: { liberado: true, estado: "aguardando-confirmacao" },
+    });
+    expect(inicio.ciclo.estado.agentes[dono].ultimaLeitura.lidoEm).toBe(agora.toISOString());
+    const contrato = contratoConclusao(inicio.itens, 1, {
+      checkpoints: [{
+        id: "frente-1", dono, nota: "metade",
+        em: new Date(agora.getTime() + 5 * 60000).toISOString(),
+      }],
+    });
+    const fim = concluirOk("issues", inicio.itens, { ref: 1, contrato });
+    expect(fim.concluida.evidencias).toEqual([{ aceiteId: "A1", evidencia: "evidência de #1" }]);
+    expect(fim.contrato).toMatchObject({ estado: "fechado", podeFechar: true });
+    expect(fim.contrato.evidencias).toEqual(fim.concluida.evidencias);
+    const retorno = JSON.parse(fim.log.at(-2));
+    expect(retorno).toMatchObject({ tipo: "retorno", resultado: "concluido" });
+    expect(retorno.evidencias).toEqual(fim.concluida.evidencias);
+    // Log completo do contrato (despacho+início+checkpoint+retorno) é aceito
+    // pelo parseLog e a próxima já saiu despachada com contrato próprio.
+    expect(parseLog([...inicio.log, ...fim.log.slice(0, -1)].join("\n")).ok).toBe(true);
+    expect(fim.proxima).toMatchObject({ ref: 2, estado: "despachada", contrato: { id: "frente-2" } });
+    expect(JSON.parse(fim.log.at(-1))).toMatchObject({ tipo: "despacho", id: "frente-2" });
+  });
+
+  it("concluir sem evidência, sem confirmação, tardio ou divergente não fecha", () => {
+    const inicio = despacharOk("issues", montar("issues", 1));
+    const semEvidencia = contratoConclusao(inicio.itens, 1, { retorno: { evidencias: [] } });
+    expect(() => concluirOk("issues", inicio.itens, { ref: 1, contrato: semEvidencia }))
+      .toThrow(/conclusão barrada pelo contrato/);
+    const semConfirmacao = contratoConclusao(inicio.itens, 1);
+    delete semConfirmacao.confirmacao;
+    expect(() => concluirOk("issues", inicio.itens, { ref: 1, contrato: semConfirmacao }))
+      .toThrow(/conclusão barrada pelo contrato/);
+    expect(() => concluirOk("issues", inicio.itens, { ref: 1 },
+      new Date(agora.getTime() + 60 * 60000))).toThrow(/circuit-breaker/);
+    const divergente = contratoConclusao(inicio.itens, 1);
+    divergente.despacho = { ...divergente.despacho, id: "frente-outra" };
+    expect(() => concluirOk("issues", inicio.itens, { ref: 1, contrato: divergente }))
+      .toThrow(/divergente do registrado/);
+    expect(() => concluir("issues", inicio.itens, { ref: 1 })).toThrow(/sem contrato/);
+    expect(inicio.itens[0].estado).toBe("despachada");
+  });
+
+  it("próxima sem regulação ou com negativa fica segurada; liberada despacha", () => {
+    const inicio = despacharOk("issues", montar("issues", 1, 2));
+    const semRegulacao = concluir("issues", inicio.itens, {
+      ref: 1, contrato: contratoConclusao(inicio.itens, 1),
+    }, new Date(agora.getTime() + 10 * 60000));
+    expect(semRegulacao).toMatchObject({
+      proxima: null, filaVazia: false,
+      proximaSegurada: { ref: 2, motivo: expect.stringContaining("sem regulação") },
+    });
+    expect(resumir(semRegulacao.itens)).toMatchObject({ concluida: 1, aguardando: 1 });
+    const quando = new Date(agora.getTime() + 10 * 60000);
+    const negada = concluirOk("issues", inicio.itens, {
+      ref: 1,
+      regulacaoProxima: regulacaoPara(2, { em: quando, leitura: leituraLivre(quando, 40) }),
+    });
+    expect(negada.proxima).toBeNull();
+    expect(negada.proximaSegurada).toMatchObject({
+      ref: 2, motivo: expect.stringContaining("despacho barrado"),
+    });
+    const liberada = concluirOk("issues", inicio.itens, { ref: 1 });
+    expect(liberada.proxima).toMatchObject({ ref: 2, estado: "despachada" });
+    expect(liberada.proximaSegurada).toBeNull();
   });
 });

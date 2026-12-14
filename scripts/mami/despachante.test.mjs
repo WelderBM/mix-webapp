@@ -478,6 +478,93 @@ describe("regulação", () => {
   });
 });
 
+describe("contrato de despacho no ciclo (#704)", () => {
+  const despacho = (extra = {}) => ({
+    id: "fila", issue: 704, criterio: "ligar filas ao ciclo",
+    aceite: [{ id: "A1", descricao: "simulação ponta a ponta" }],
+    dono: "codex", arquivos: ["scripts/mami/filas.mjs"], porte: "media",
+    despachadoEm: agora, tentativa: 1, ...extra,
+  });
+  const comContrato = (contrato = { despacho: despacho() }, extra = {}) => ({
+    ...comum, custoEstimadoPct: 1, contrato, ...extra,
+  });
+  const ciclo = (tarefas, extra = {}) => regularCiclo({ ...base, tarefas, ...extra });
+
+  it("libera só quando cota e contrato liberam juntos", () => {
+    const [decisao] = ciclo([comContrato()]).despachos;
+    expect(decisao.permitido).toBe(true);
+    expect(decisao.motivo).toContain("contrato liberado (aguardando-confirmacao)");
+    expect(decisao.contrato).toMatchObject({ liberado: true, estado: "aguardando-confirmacao" });
+  });
+
+  it("barra por DoR, dono exclusivo e TTL mesmo com cota livre", () => {
+    const dor = ciclo([comContrato({ despacho: despacho({ aceite: [] }) })]).despachos[0];
+    expect(dor).toMatchObject({ permitido: false, contrato: { liberado: false, estado: "barrado-dor" } });
+    expect(dor.motivo).toContain("contrato:");
+    const dono = ciclo([comContrato({
+      despacho: despacho(),
+      reservas: [{ id: "outra", dono: "agy-gemini", arquivos: ["scripts/mami"], ativa: true }],
+    })]).despachos[0];
+    expect(dono.permitido).toBe(false);
+    expect(dono.motivo).toContain("conflito de dono exclusivo");
+    const ttl = ciclo([comContrato({
+      despacho: despacho({ porte: "pequena", despachadoEm: "2026-12-13T11:00:00.000Z" }),
+      confirmacao: { id: "fila", dono: "codex", confirmadoEm: "2026-12-13T11:01:00.000Z" },
+    })]).despachos[0];
+    expect(ttl).toMatchObject({ permitido: false, contrato: { estado: "escalonado" } });
+    expect(ttl.motivo).toContain("circuit-breaker");
+  });
+
+  it("barra dono ou id divergentes da tarefa e contrato já fechado", () => {
+    for (const contrato of [
+      { despacho: despacho({ dono: "outro" }) },
+      { despacho: despacho({ id: "outra" }) },
+    ]) {
+      expect(ciclo([comContrato(contrato)]).despachos[0].permitido).toBe(false);
+    }
+    const fechado = ciclo([comContrato({
+      despacho: despacho(),
+      confirmacao: { id: "fila", dono: "codex", confirmadoEm: agora },
+      retorno: {
+        id: "fila", dono: "codex", retornadoEm: agora, resultado: "concluido",
+        evidencias: [{ aceiteId: "A1", evidencia: "simulação verde" }],
+      },
+    })]).despachos[0];
+    expect(fechado).toMatchObject({
+      permitido: false, contrato: { estado: "fechado", podeFechar: true, liberado: false },
+    });
+    expect(fechado.motivo).toContain("já fechado");
+  });
+
+  it("exigirContrato barra sem contrato; sem exigir, consulta legada é só cota", () => {
+    const exigido = ciclo([comum], { exigirContrato: true }).despachos[0];
+    expect(exigido).toMatchObject({ permitido: false, contrato: { estado: "sem-contrato" } });
+    const legado = ciclo([comum]).despachos[0];
+    expect(legado).toMatchObject({ permitido: true, contrato: null });
+    expect(() => ciclo([comum], { exigirContrato: "sim" })).toThrow(/exigirContrato/);
+  });
+
+  it("contrato barrado não consome a margem do lote", () => {
+    const valida = (id) => comContrato(
+      { despacho: despacho({ id }) }, { id, custoEstimadoPct: 4 });
+    const barrada = comContrato(
+      { despacho: despacho({ aceite: [] }) }, { custoEstimadoPct: 4 });
+    const r = ciclo([barrada, valida("segunda"), valida("terceira")],
+      { leituras: [saldo(50)] });
+    expect(r.despachos.map((d) => d.permitido)).toEqual([false, true, true]);
+  });
+
+  it("cota barra por piso e por frescor mesmo com contrato liberado", () => {
+    const piso = ciclo([comContrato()], { leituras: [saldo(40)] }).despachos[0];
+    expect(piso.permitido).toBe(false);
+    expect(piso.contrato.liberado).toBe(true);
+    const velha = ciclo([comContrato()],
+      { leituras: [saldo(90, "2026-12-13T11:44Z")] }).despachos[0];
+    expect(velha.permitido).toBe(false);
+    expect(velha.motivo).toContain("frescor");
+  });
+});
+
 describe("CLI", () => {
   const script = fileURLToPath(new URL("./despachante.mjs", import.meta.url));
   const executar = (args, input) => spawnSync(process.execPath, [script, ...args], { input, encoding: "utf8", timeout: 5000 });

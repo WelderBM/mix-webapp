@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { avaliarCiclo } from "./contrato-despacho.mjs";
 import {
   ALERTA_MIN, RECUPERACAO_MIN, avaliarAgente, planejarDegradacao, podeDespachar, taxaConsumo, transicionar,
 } from "./travessao.mjs";
@@ -209,6 +210,39 @@ function medirFrescor(leitura, agora, limite, tarefas) {
   return { ok: motivo == null, idadeMin, motivo, estendidoPorDeclaracao };
 }
 
+// #704: contrato de despacho (#691) fiado no ciclo. Tarefa com `contrato`
+// só é liberada se DoR, dono exclusivo e TTL também liberarem, além da
+// cota. Com `exigirContrato`, tarefa sem contrato barra (fail-closed); é o
+// modo que filas.mjs sempre usa, para nenhum despacho da fila contornar o
+// contrato. Sem exigir e sem contrato, vale só a cota (consulta legada).
+function decidirContrato(tarefa, agente, agora, exigirContrato) {
+  if (tarefa.contrato === undefined) {
+    return exigirContrato
+      ? { liberado: false, estado: "sem-contrato", podeFechar: false,
+          motivos: ["contrato de despacho ausente: sem DoR não despacha"],
+          ttlMinutos: null, expiraEm: null, escalonar: false, destinoEscalonamento: null }
+      : null;
+  }
+  const contrato = objeto(tarefa.contrato) ? tarefa.contrato : {};
+  const despacho = objeto(contrato.despacho) ? contrato.despacho : null;
+  const motivos = [];
+  if (despacho?.dono !== agente) motivos.push("dono divergente do agente da tarefa");
+  if (despacho?.id !== tarefa.id) motivos.push("id divergente da tarefa");
+  const divergente = motivos.length > 0;
+  const ciclo = avaliarCiclo({
+    despacho, reservas: contrato.reservas, confirmacao: contrato.confirmacao,
+    checkpoints: contrato.checkpoints, retorno: contrato.retorno, agora,
+  });
+  motivos.push(...ciclo.motivos);
+  if (ciclo.estado === "fechado") motivos.push("contrato já fechado: redespacho exige despacho novo");
+  return {
+    liberado: !divergente && ciclo.podeDespachar && ciclo.estado !== "fechado",
+    estado: ciclo.estado, podeFechar: ciclo.podeFechar, motivos,
+    ttlMinutos: ciclo.ttlMinutos, expiraEm: ciclo.expiraEm,
+    escalonar: ciclo.escalonar, destinoEscalonamento: ciclo.destinoEscalonamento,
+  };
+}
+
 function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) {
   const { agora, idadeMaximaLeituraMin } = opcoes;
   const ultima = anterior.ultimaLeitura;
@@ -297,9 +331,19 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
       ...efetiva, restante5hPct: descontar(efetiva.restante5hPct),
       projecao: { ...efetiva.projecao, restanteNoReset5hPct: descontar(efetiva.projecao.restanteNoReset5hPct) },
     });
+    // Contrato barra por cima da cota e não consome margem do lote: a
+    // reserva só acontece com os dois lados liberando.
+    const contrato = decidirContrato(t, agente, agora, opcoes.exigirContrato);
+    if (contrato && !contrato.liberado) {
+      decisao.motivo = "contrato: " + (contrato.motivos.join("; ") || contrato.estado) +
+        " (cota: " + decisao.motivo + ")";
+      decisao.permitido = false;
+    } else if (contrato) {
+      decisao.motivo += " + contrato liberado (" + contrato.estado + ")";
+    }
     if (decisao.permitido) reservado += t.custoEstimadoPct ?? 0;
     if (!frescor.ok) decisao.motivo += " (frescor: " + frescor.motivo + ")";
-    return { agente, ...decisao };
+    return { agente, ...decisao, contrato };
   });
   const degradacao = estadoEfetivo === "livre" ? [] :
     planejarDegradacao(tarefas, efetiva).map((acao) => ({ agente, ...acao }));
@@ -318,9 +362,10 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
 }
 
 export function regularCiclo(entrada) {
-  const { leituras, tarefas = [], conversoes = {}, idadeMaximaLeituraMin = 15 } = entrada;
+  const { leituras, tarefas = [], conversoes = {}, idadeMaximaLeituraMin = 15, exigirContrato = false } = entrada;
   const agora = carimbo(entrada.agora, "agora");
   exigir(Array.isArray(leituras) && Array.isArray(tarefas) && objeto(conversoes), "leituras, tarefas ou conversoes inválidas");
+  exigir(typeof exigirContrato === "boolean", "exigirContrato deve ser booleano");
   exigir(Number.isFinite(idadeMaximaLeituraMin) && idadeMaximaLeituraMin >= 0, "idadeMaximaLeituraMin inválida");
   const anterior = validarEstado(entrada.estadoAnterior ?? vazio());
   const estado = { version: 1, agentes: Object.assign(Object.create(null), anterior.agentes) };
@@ -345,7 +390,7 @@ export function regularCiclo(entrada) {
   for (const [nome, g] of grupos) {
     const previo = Object.hasOwn(anterior.agentes, nome) ? anterior.agentes[nome] : {};
     const { resultado, memoria } = regularAgente(nome, g.leitura, g.tarefas, previo,
-      Object.hasOwn(conversoes, nome) ? conversoes[nome] : undefined, { agora, idadeMaximaLeituraMin });
+      Object.hasOwn(conversoes, nome) ? conversoes[nome] : undefined, { agora, idadeMaximaLeituraMin, exigirContrato });
     agentes[nome] = resultado;
     estado.agentes[nome] = memoria;
     g.indices.forEach((i, j) => { saida.despachos[i] = resultado.despachos[j]; });

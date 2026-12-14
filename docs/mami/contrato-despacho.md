@@ -12,7 +12,7 @@ Regra de ouro: **silêncio ou timeout nunca aprova**. Entrada inválida ou ausen
 
 | Peça | Responsabilidade | Relação com o contrato |
 |---|---|---|
-| Despachante (#698, PR #701: `scripts/mami/despachante.mjs`, `docs/mami/despachante.md`) | Decide se o **agente** pode receber trabalho (cota, travessão, frescor, degradação). | Complementar. O contrato não lê cota e não toca despachante nem travessão. |
+| Despachante (#698, PR #701: `scripts/mami/despachante.mjs`, `docs/mami/despachante.md`) | Decide se o **agente** pode receber trabalho (cota, travessão, frescor, degradação). | Complementar. O contrato não lê cota; desde #704 o `regularCiclo` fia o contrato na decisão (`tarefa.contrato`, `exigirContrato`) e `filas.mjs` despacha/conclui só com os dois lados liberando. |
 | Qualidade da frente (#699: manual §8, rubrica, `scripts/mami/frente-qualidade.mjs`) | Teto de 3 rodadas correção↔revisão, SLA de reconhecimento de 5 min, alerta de 15 min, veredito por head exato. | O contrato importa `SLA_RECONHECER_MIN` para a confirmação de início. Não reimplementa rodadas nem veredito. |
 | Frentes (`frentes.mjs`) | Registra frentes e detecta colisão de branch, worktree e alvos. | O contrato recebe reservas como entrada pura (`[{ id, dono, arquivos, ativa }]`) e não persiste nada. |
 | Parada (`parada.mjs`) | `LISTA_PARADA` e `itemParada`: quem autoriza cada item. | Importa `itemParada` para decidir se acorda Welder ou a dona. |
@@ -151,5 +151,5 @@ Qualquer erro deixa `ok = false`.
 
 ## Follow-ups nomeados
 
-1. **Fiação no despachante real (depois do merge do #698/#701):** chamar `validarDoR` antes de consultar a cota e `avaliarCiclo` a cada evento do ciclo, usando as reservas de `frentes.mjs`.
+1. ~~**Fiação no despachante real**~~ — feita em #704: `regularCiclo` avalia o contrato de cada tarefa junto da cota e `filas.mjs` (`despachar`/`concluir`, função e CLI) exige regulação e contrato, registrando a evidência no item da fila e no log. As reservas continuam vindo de quem chama (registro de frentes).
 2. **Persistência do log pelo coordenador:** gravar as linhas de `formatarLog` em JSONL por frente e validar com `parseLog` antes de fechar ou escalonar.
