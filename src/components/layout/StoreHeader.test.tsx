@@ -26,7 +26,12 @@ describe("StoreHeader (#670)", () => {
       ).split(/\s+/);
       expect(wrapperClasses).toContain("hidden");
       expect(wrapperClasses).toContain("md:block");
-      expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+      // querySelector (não queryByRole): display:none tiraria um h1 indevido
+      // da árvore acessível e o teste passaria falso (menor do cross-review).
+      expect(container.querySelector("h1")).toBeNull();
+      // A faixa continua no DOM para o desktop: foto e badge presentes.
+      expect(container.querySelector('[role="img"]')).toBeTruthy();
+      expect(screen.getByTestId("store-status")).toBeTruthy();
       expect(
         screen.queryByRole("link", { name: /Chamar no WhatsApp/i })
       ).toBeNull();
@@ -42,7 +47,9 @@ describe("StoreHeader (#670)", () => {
     ).split(/\s+/);
     expect(wrapperClasses).not.toContain("hidden");
     expect(wrapperClasses).not.toContain("md:block");
-    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Mix Novidades" })
+    ).toBeTruthy();
     expect(
       screen.getByRole("img", {
         name: "Fachada da loja de presentes Mix Novidades",
