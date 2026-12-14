@@ -1842,13 +1842,39 @@ function reduzirLinksMarkdownHeading(
     } else if (ch === ']' && pilhaColchetes.length > 0) {
       const posAbre = pilhaColchetes.pop();
       parColchete.set(posAbre, i);
+      // I73: depois do ']' o CommonMark lê destino/título de link inline e rótulo de referência
+      // completa como texto cru (sem código inline, tag ou autolink). Nenhum pareamento deste
+      // pré-passe pode atravessar essa fronteira: o trecho cru é pulado por inteiro aqui.
+      const prox = i + 1;
+      if (texto[prox] === '(') {
+        const fimDest = consumirDestinoLinkParenteses(texto, prox);
+        if (fimDest !== -1) {
+          i = fimDest - 1;
+          continue;
+        }
+      }
+      if (texto[prox] === '[') {
+        const posFechaRef = fimRotuloReferencia(texto, prox);
+        if (
+          posFechaRef !== -1 &&
+          posFechaRef > prox + 1 &&
+          ehRotuloReferenciaValido(texto, prox, posFechaRef) &&
+          temDefinicao(texto.slice(prox + 1, posFechaRef))
+        ) {
+          i = posFechaRef;
+          continue;
+        }
+      }
     }
   }
 
-  const temDefinicao = (rotuloBruto) =>
-    definicoesReferencia instanceof Set &&
-    definicoesReferencia.size > 0 &&
-    definicoesReferencia.has(normalizarRotuloReferencia(rotuloBruto));
+  function temDefinicao(rotuloBruto) {
+    return (
+      definicoesReferencia instanceof Set &&
+      definicoesReferencia.size > 0 &&
+      definicoesReferencia.has(normalizarRotuloReferencia(rotuloBruto))
+    );
+  }
 
   function extrair(inicio, fim) {
     let out = '';
@@ -2334,8 +2360,21 @@ function resolverContextoLinha(linha, pilhaAnterior) {
   }
 
   const pendente = pilhaAnterior[prefixoAtivo.length];
-  const itemNoNivelLista = pendente?.tipo === 'lista' &&
-    REGEX_MARCADOR_LISTA.test(expandirIndentacaoInicial(resto, col));
+  const textoPendente = expandirIndentacaoInicial(resto, col);
+  // S-chefe (CommonMark 0.31.2 §5.1, regra de preguiça): a linha sem '>' só é continuação
+  // preguiçosa se, com o '>' faltante restaurado, fosse texto de continuação de parágrafo. Se
+  // houver lista aberta dentro da citação faltante e o marcador não alcançar o recuo do item,
+  // no contrafactual o container casado é a citação (não o parágrafo) e o marcador abre lista
+  // nova (§5.2 só restringe o início ≠ 1 quando interrompe parágrafo) — logo não é preguiçosa.
+  const recuoPendente = /^ */.exec(textoPendente)[0].length;
+  const listaDentroDeCitacaoFaltante =
+    pendente?.tipo === 'citacao' &&
+    pilhaAnterior
+      .slice(prefixoAtivo.length + 1)
+      .some((frame) => frame.tipo === 'lista' && recuoPendente < frame.largura);
+  const itemNoNivelLista =
+    (pendente?.tipo === 'lista' || listaDentroDeCitacaoFaltante) &&
+    REGEX_MARCADOR_LISTA.test(textoPendente);
   return {
     prefixoAtivo,
     itemNoNivelLista,
@@ -2472,7 +2511,7 @@ function encontrarHeadingsHtml(
     let c = colAposNome;
     while (k < linhas.length) {
       const { texto: tk } = obterLinhaNoContexto(k);
-      if (k > linhaFecho && tk.trim() === '') {
+      if (k > linhaFecho && REGEX_BRANCO_ASCII.test(tk)) {
         return null;
       }
       while (c < tk.length) {
@@ -2508,8 +2547,8 @@ function encontrarHeadingsHtml(
         const infoK = obterLinhaNoContexto(k);
         const tk = infoK.texto;
         if (k > linhaInicio) {
-          if (tk.trim() === '') return null;
-          if (!infoK.correspondeuCitacao && /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|\[|$)/.test(tk)) {
+          if (REGEX_BRANCO_ASCII.test(tk)) return null;
+          if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(tk)) {
             return null;
           }
         }
@@ -2538,8 +2577,8 @@ function encontrarHeadingsHtml(
       const infoK = obterLinhaNoContexto(k);
       const tk = infoK.texto;
       if (k > linhaInicio) {
-        if (tk.trim() === '') return null;
-        if (!infoK.correspondeuCitacao && /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|\[|$)/.test(tk)) {
+        if (REGEX_BRANCO_ASCII.test(tk)) return null;
+        if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(tk)) {
           return null;
         }
       }
@@ -2741,7 +2780,7 @@ function encontrarHeadingsHtml(
 
     while (linhaTag < linhas.length) {
       const textoAtual = obterLinhaNoContexto(linhaTag).texto;
-      if (linhaTag > linhaInicioHeading && textoAtual.trim() === '') {
+      if (linhaTag > linhaInicioHeading && REGEX_BRANCO_ASCII.test(textoAtual)) {
         break;
       }
       for (let c = colBusca; c < textoAtual.length; c += 1) {
@@ -2859,8 +2898,8 @@ function encontrarHeadingsHtml(
         let infoLinha = obterLinhaNoContexto(j);
         let textoJ = infoLinha.texto;
         if (j > linhaTag) {
-          if (textoJ.trim() === '') break;
-          if (!infoLinha.correspondeuCitacao && /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|\[|$)/.test(textoJ)) {
+          if (REGEX_BRANCO_ASCII.test(textoJ)) break;
+          if (!infoLinha.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(textoJ)) {
             break;
           }
         }
@@ -2919,7 +2958,7 @@ function encontrarHeadingsHtml(
         partes.push(trechoLinha);
         ultimoIndice = j;
         if (j > linhaTag && !pararSemFecha) {
-          if (/^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|\[|$)/.test(textoJ)) {
+          if (/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(textoJ)) {
             pararSemFecha = true;
           } else {
             partesSemFecha.push(textoJ);
@@ -3414,8 +3453,12 @@ export function parsePadrao(markdown) {
     } else {
       pilhaContainers = [];
     }
+    // I74: definição de referência válida (já validada na coleta, que só a aceita fora de
+    // parágrafo/continuação) não abre parágrafo — a linha seguinte não é continuação.
     emParagrafo =
-      !REGEX_BRANCO_ASCII.test(textoLinha) && !(podeSerCodigoIndentado && /^ {4,}/.test(textoLinha));
+      !linhasDefinicao.has(i) &&
+      !REGEX_BRANCO_ASCII.test(textoLinha) &&
+      !(podeSerCodigoIndentado && /^ {4,}/.test(textoLinha));
 
     if (!emProximosPassos) continue;
 

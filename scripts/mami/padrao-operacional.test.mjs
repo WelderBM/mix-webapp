@@ -5335,8 +5335,12 @@ lazy
       }
       conferir('- item\n123456789) nova lista\n\n    ## Próximos passos', false);
       conferirTitulo('1. foo\n2. bar\n3) [r]: /x', '[[A][r]](/y "Próximos passos")', true);
-      for (const inicio of ['texto', '> - texto', '> 1. texto']) {
+      for (const inicio of ['texto', '> texto']) {
         conferirTitulo(inicio + '\n2. [Próximos passos]: /x', '[N][Próximos passos]', true);
+      }
+      // S-chefe (rodada 19): lista dentro de citação faltante — '2.' abre lista nova (§5.1/§5.2).
+      for (const inicio of ['> - texto', '> 1. texto']) {
+        conferirTitulo(inicio + '\n2. [Próximos passos]: /x', '[N][Próximos passos]', false);
       }
       conferir('1. item\n123456789. irmão\n\n    ## Próximos passos', false);
     });
@@ -5344,7 +5348,8 @@ lazy
     it('I62: sublinhado preguiçoso continua o texto, régua ainda interrompe', () => {
       for (const [prefixo, recuo] of [['> ', '> '], ['+ ', '  '], ['> - ', '>   ']]) {
         for (const linha of ['===', '=', '--', '-']) {
-          const novaLista = prefixo === '+ ' && linha === '-';
+          // S-chefe: '-' sem '>' após lista citada abre lista nova, como no item '+' fora de citação.
+          const novaLista = (prefixo === '+ ' || prefixo === '> - ') && linha === '-';
           conferirTitulo(`${prefixo}[r]:\n${linha}`, '[Próximos][r] passos', !novaLista);
           conferirTitulo(`${prefixo}[r]:\n${recuo}${linha}`, '[Próximos][r] passos', false);
           conferirTitulo(`${prefixo}texto\n${linha}\n[Próximos passos]: /x`, '[N][Próximos passos]', !novaLista);
@@ -5440,28 +5445,69 @@ lazy
 
     it('I55: conserva a lista citada apenas nas continuações preguiçosas', () => {
       for (const [linha, lazy] of [
-        ['2. texto', true], ['0) texto', true], ['123456789) texto', true],
-        ['*', true], ['+', true], ['-', true], ['1.', true], ['2)', true],
+        // S-chefe (rodada 19): com '>' restaurado o item não casa e o container casado é a
+        // citação, então marcador de lista nunca é continuação preguiçosa aqui (§5.1/§5.2).
+        ['texto', true], ['[x] texto', true], ['2.texto', true],
+        ['2. texto', false], ['0) texto', false], ['123456789) texto', false],
+        ['*', false], ['+', false], ['-', false], ['1.', false], ['2)', false],
         ['1. texto', false], ['01) texto', false], ['* texto', false], ['- texto', false],
       ]) {
         for (const titulo of ['## Próximos passos', 'Próximos passos\n>     ===']) {
           conferir(`> - item\n${linha}\n>\n>     ${titulo}`, lazy);
         }
       }
-      conferir('> > 1. item\n> 2) texto\n*\n> >\n> >     ## Próximos passos', true);
+      // S-chefe: '2)' e '*' caem em lista dentro de citação faltante e abrem lista nova.
+      conferir('> > 1. item\n> 2) texto\n*\n> >\n> >     ## Próximos passos', false);
+      conferir('> > 1. item\n> > texto\n> texto\n> >\n> >     ## Próximos passos', true);
     });
 
     it('I57: coleta a definição de item irmão e preserva o parágrafo do mesmo item', () => {
       for (const prefixo of [
         '1. texto\n2. ', '0) texto\n32) ', '- texto\n- ', '> 1. texto\n> 2. ',
         '- 1. texto\n  2. ', '> - > 1. texto\n>   > 3. ', '1. texto\n2.\n   ',
+        // S-chefe (rodada 19): sem '>' o item da citação não casa; com '>' restaurado o container
+        // casado é a citação, logo '2.' abre lista nova e não é continuação preguiçosa (§5.1/§5.2).
+        '> - texto\n2. ', '> - texto\n1. ', '> * texto\n3) ',
       ]) {
         conferirTitulo(prefixo + '[r]: /x', '[Próximos][r] passos', true);
         conferirTitulo(prefixo + '[Próximos passos]: /x', '[N][Próximos passos]', false);
       }
-      for (const prefixo of ['1. texto\n   ', '> 1. texto\n>    2. ', '> - texto\n2. ']) {
+      for (const prefixo of ['1. texto\n   ', '> 1. texto\n>    2. ', '> texto\n2. ', 'texto\n2. ']) {
         conferirTitulo(prefixo + '[Próximos passos]: /x', '[N][Próximos passos]', true);
       }
+    });
+
+    it('I72: linha só com espaço Unicode não é branco e não encerra heading HTML multilinha', () => {
+      for (const esp of [' ', '\f', ' ', '  \t']) {
+        conferir(`<h2>Próximos\n${esp}\npassos</h2>`, true);
+        conferir(`<h2\n${esp}\n>Próximos passos</h2>`, true);
+        conferir(`<h2>Próximos passos\n${esp}\n</h2>`, true);
+      }
+      // Negativo: linha realmente em branco (só espaço/tab ASCII) encerra o bloco HTML.
+      for (const esp of ['', ' ', '\t', '  \t ']) {
+        conferir(`<h2>Próximos\n${esp}\npassos</h2>`, false);
+        conferir(`<h2\n${esp}\n>Próximos passos</h2>`, false);
+      }
+    });
+
+    it('I73: código, tag e autolink não atravessam a fronteira do rótulo de referência', () => {
+      // Falso positivo: delimitador aberto no rótulo não casa com outro após o ']'.
+      conferir('[a `b]: /y\n\n## [N][a `b] [Notas](/z "Próximos passos") `', false);
+      conferir("[a <em title=']: /y\n\n## [N][a <em title='] [Notas](/z \"Próximos passos\") '>", false);
+      conferir('[a <b]: /y\n\n## [N][a <b] [Notas](/z "Próximos passos") <http://x>', false);
+      // Bypass: o code span depois do rótulo contém o título e precisa ser visto como seção.
+      conferir('[a `b]: /y\n\n## [N][a `b] ` [Notas](/z "Próximos passos") `', true);
+    });
+
+    it('I74: definição de referência não abre parágrafo para a linha seguinte', () => {
+      conferir('[r]: /x\n2. ## Próximos passos', true);
+      conferir('> [r]: /x\n> 2. ## Próximos passos', true);
+      conferir('- [r]: /x\n\n  [s]: /y\n  2. ## Próximos passos', true);
+      conferir('[r]: /x\n    <h2>Próximos passos</h2>', false);
+      conferir('[r]:\n/x\n    ## Próximos passos', false);
+      // Controle: definição dentro de parágrafo não vale, e '2.' segue como continuação.
+      conferir('texto\n[r]: /x\n2. ## Próximos passos', false);
+      conferir('texto\n[r]: /x\n    ## Próximos passos', false);
     });
 
     it('I58: blocos HTML 1–5 sobrevivem ao branco até o fecho ou EOF', () => {
