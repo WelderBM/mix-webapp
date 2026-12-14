@@ -14,7 +14,7 @@ const OFFSET_BOA_VISTA_MS = -4 * MS_POR_HORA;
 const ESTADOS_FILA = new Set(['aguardando', 'despachada', 'bloqueada', 'concluida']);
 const ESTADOS_ISSUE = new Set(['open', 'closed']);
 const ESTADOS_PR = new Set(['open', 'closed', 'merged']);
-const REGEX_DONO_MULTIPLO = /[,;+/]|\s+e\s+/i;
+const REGEX_DONO_MULTIPLO = /[,;+/&]|\s+e\s+/i;
 const REGEX_SHA40 = /^[0-9a-f]{40}$/i;
 
 function parseDataIso(valor) {
@@ -59,28 +59,26 @@ function parseInstanteMs(valor) {
   const texto = valor.trim();
   if (!texto) return null;
 
-  // Quando há horário, exige offset explícito (Z ou ±HH:MM) para não depender do fuso do host.
+  // Exige data, hora e offset explícito (Z ou ±HH:MM); data-only ou timestamp sem offset são inválidos.
   const match =
-    /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2}))?$/i.exec(
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})$/i.exec(
       texto,
     );
   if (!match) return null;
   if (!parseDataIso(match[1])) return null;
 
-  if (match[2] !== undefined) {
-    const hora = Number(match[2]);
-    const minuto = Number(match[3]);
-    const segundo = match[4] !== undefined ? Number(match[4]) : 0;
-    if (hora > 23 || minuto > 59 || segundo > 59) return null;
+  const hora = Number(match[2]);
+  const minuto = Number(match[3]);
+  const segundo = match[4] !== undefined ? Number(match[4]) : 0;
+  if (hora > 23 || minuto > 59 || segundo > 59) return null;
 
-    if (match[6].toUpperCase() !== 'Z') {
-      const offHora = Number(match[6].slice(1, 3));
-      const offMinuto = Number(match[6].slice(4, 6));
-      if (offHora > 23 || offMinuto > 59) return null;
-    }
+  if (match[6].toUpperCase() !== 'Z') {
+    const offHora = Number(match[6].slice(1, 3));
+    const offMinuto = Number(match[6].slice(4, 6));
+    if (offHora > 23 || offMinuto > 59) return null;
   }
 
-  const isoNormalizado = match[2] !== undefined ? texto.replace(' ', 'T') : texto;
+  const isoNormalizado = texto.replace(' ', 'T');
   const ms = Date.parse(isoNormalizado);
   return Number.isNaN(ms) ? null : ms;
 }
@@ -146,6 +144,9 @@ function validarEstruturaSnapshot(snapshot) {
   }
   if (!Array.isArray(snapshot.prs)) {
     throw new Error('Snapshot inválido: "prs" deve ser um array.');
+  }
+  if (snapshot.completo !== undefined && typeof snapshot.completo !== 'boolean') {
+    throw new Error('Snapshot inválido: "completo" deve ser booleano quando informado.');
   }
 
   for (const item of snapshot.filas.issues) {
@@ -253,9 +254,23 @@ export function parsePadrao(markdown) {
     }
   }
 
-  const temReleitura = /^##\s+Releitura\b/im.test(normalizado);
-
   const linhas = normalizado.split('\n');
+  let emReleitura = false;
+  let temReleitura = false;
+  for (const linha of linhas) {
+    const aparada = linha.trim();
+    if (/^##\s+Releitura\b/i.test(aparada)) {
+      emReleitura = true;
+      continue;
+    }
+    if (emReleitura && /^#{1,2}\s+/.test(aparada)) {
+      emReleitura = false;
+    }
+    if (emReleitura && /^\s*-\s+\[([ xX])\]\s+\S/.test(linha)) {
+      temReleitura = true;
+    }
+  }
+
   const passos = [];
   const passosMalformados = [];
   let emProximosPassos = false;
@@ -274,7 +289,7 @@ export function parsePadrao(markdown) {
 
     const matchItem = /^\s*-\s+\[([ xX])\]\s+(\S.*)$/.exec(linha);
     if (!matchItem) {
-      if (/^\s*[-*+](?:\s|\[)/.test(linha)) {
+      if (/^\s*(?:[-*+]|\d+[.)])(?:\s|\[|$)/.test(linha)) {
         passosMalformados.push(aparada);
       }
       continue;
@@ -376,7 +391,10 @@ export function validarPadrao(entrada, { hoje } = {}) {
   }
 
   if (!dados.temReleitura) {
-    registrar('releitura-ausente', 'Seção de releitura obrigatória no início de ciclo ausente.');
+    registrar(
+      'releitura-ausente',
+      'Seção de releitura obrigatória no início de ciclo ausente ou sem item de checklist (- [ ] / - [x]).',
+    );
   }
 
   if (Array.isArray(dados.passosMalformados)) {
@@ -393,6 +411,13 @@ export function validarPadrao(entrada, { hoje } = {}) {
   } else {
     dados.passos.forEach((passo, indice) => {
       const rotulo = passo?.texto ? `Passo #${indice + 1} ("${passo.texto}")` : `Passo #${indice + 1}`;
+
+      if (!passo?.texto || typeof passo.texto !== 'string' || !passo.texto.trim()) {
+        registrar(
+          'passo-sem-texto',
+          `${rotulo} não possui texto/descrição de ação (contém apenas metadados).`,
+        );
+      }
 
       if ((passo?.contagemDono ?? 0) > 1 || passo?.donoRepetido === true) {
         registrar(
@@ -442,38 +467,100 @@ export function validarPadrao(entrada, { hoje } = {}) {
   };
 }
 
-export function resolverCadencia(snapshot, markdown) {
-  if (ehObjetoPlano(snapshot) && snapshot.cadenciaHoras !== undefined && snapshot.cadenciaHoras !== null) {
+function resolverCadenciaDetalhada(snapshot, markdown) {
+  let cadenciaSnapshot = null;
+  if (
+    ehObjetoPlano(snapshot) &&
+    snapshot.cadenciaHoras !== undefined &&
+    snapshot.cadenciaHoras !== null
+  ) {
     if (!ehCadenciaValida(snapshot.cadenciaHoras)) {
       throw new Error(
         `Snapshot inválido: "cadenciaHoras" deve ser inteiro entre ${CADENCIA_MIN_HORAS} e ${CADENCIA_MAX_HORAS}.`,
       );
     }
-    return snapshot.cadenciaHoras;
+    cadenciaSnapshot = snapshot.cadenciaHoras;
   }
 
+  let cadenciaDocumento = null;
   if (markdown !== undefined && markdown !== null) {
     const dados = typeof markdown === 'string' ? parsePadrao(markdown) : markdown;
     if (!ehObjetoPlano(dados)) {
       throw new TypeError('markdown deve ser uma string ou objeto retornado por parsePadrao.');
     }
-    if (dados.cadenciaHoras !== undefined && dados.cadenciaHoras !== null) {
-      if (!ehCadenciaValida(dados.cadenciaHoras)) {
-        throw new Error(
-          `Cadência inválida no padrão operacional (${String(dados.cadenciaHoras)}); informe inteiro entre ${CADENCIA_MIN_HORAS} e ${CADENCIA_MAX_HORAS}.`,
-        );
-      }
-      return dados.cadenciaHoras;
+    if (
+      dados.cadenciaHoras === undefined ||
+      dados.cadenciaHoras === null ||
+      dados.cadenciaHoras === ''
+    ) {
+      throw new Error(
+        'Cadência ausente no padrão operacional; campo "Cadência de reconciliação (horas)" é obrigatório.',
+      );
     }
+    if (!ehCadenciaValida(dados.cadenciaHoras)) {
+      throw new Error(
+        `Cadência inválida no padrão operacional (${String(dados.cadenciaHoras)}); informe inteiro entre ${CADENCIA_MIN_HORAS} e ${CADENCIA_MAX_HORAS}.`,
+      );
+    }
+    cadenciaDocumento = dados.cadenciaHoras;
   }
 
-  return CADENCIA_PADRAO_HORAS;
+  if (cadenciaDocumento !== null) {
+    if (cadenciaSnapshot !== null) {
+      if (cadenciaSnapshot > cadenciaDocumento) {
+        return {
+          cadenciaHoras: cadenciaDocumento,
+          cadenciaOrigem: 'documento-teto',
+          cadenciaLimiteDocumental: cadenciaDocumento,
+        };
+      }
+      if (cadenciaSnapshot < cadenciaDocumento) {
+        return {
+          cadenciaHoras: cadenciaSnapshot,
+          cadenciaOrigem: 'snapshot',
+          cadenciaLimiteDocumental: cadenciaDocumento,
+        };
+      }
+      return {
+        cadenciaHoras: cadenciaDocumento,
+        cadenciaOrigem: 'documento',
+        cadenciaLimiteDocumental: cadenciaDocumento,
+      };
+    }
+    return {
+      cadenciaHoras: cadenciaDocumento,
+      cadenciaOrigem: 'documento',
+      cadenciaLimiteDocumental: cadenciaDocumento,
+    };
+  }
+
+  if (cadenciaSnapshot !== null) {
+    return {
+      cadenciaHoras: cadenciaSnapshot,
+      cadenciaOrigem: 'snapshot',
+      cadenciaLimiteDocumental: null,
+    };
+  }
+
+  return {
+    cadenciaHoras: CADENCIA_PADRAO_HORAS,
+    cadenciaOrigem: 'padrao-constante',
+    cadenciaLimiteDocumental: null,
+  };
+}
+
+export function resolverCadencia(snapshot, markdown) {
+  return resolverCadenciaDetalhada(snapshot, markdown).cadenciaHoras;
 }
 
 export function reconciliar(snapshot, { padrao } = {}) {
   const { issuesPorNumero, prsPorNumero } = validarEstruturaSnapshot(snapshot);
 
-  const cadenciaHoras = resolverCadencia(snapshot, padrao);
+  const { cadenciaHoras, cadenciaOrigem, cadenciaLimiteDocumental } = resolverCadenciaDetalhada(
+    snapshot,
+    padrao,
+  );
+  const snapshotCompleto = snapshot.completo === true;
 
   const agoraMs = snapshot.agora === undefined ? Date.now() : parseInstanteMs(snapshot.agora);
   if (agoraMs === null) {
@@ -551,13 +638,23 @@ export function reconciliar(snapshot, { padrao } = {}) {
     if (contagem === 1) {
       const issue = issuesPorNumero.get(item.ref);
       if (!issue) {
-        registrar(
-          'fila-issue-inexistente',
-          'erro',
-          item.ref,
-          `Issue #${item.ref} está ativa na fila (${item.estado}), mas não existe no estado real.`,
-          'Remover item ativo da fila de issues via corrigirFilas.',
-        );
+        if (snapshotCompleto) {
+          registrar(
+            'fila-issue-inexistente',
+            'erro',
+            item.ref,
+            `Issue #${item.ref} está ativa na fila (${item.estado}), mas não existe no estado real (snapshot completo).`,
+            'Remover item ativo da fila de issues via corrigirFilas.',
+          );
+        } else {
+          registrar(
+            'fila-issue-inexistente',
+            'erro',
+            item.ref,
+            `Issue #${item.ref} está ativa na fila (${item.estado}), mas não consta no snapshot (completude não comprovada: snapshot.completo !== true).`,
+            'Não corrigir automaticamente: confirmar com snapshot completo (completo: true, paginação esgotada) antes de remover da fila.',
+          );
+        }
       } else if (issue.state === 'closed') {
         registrar(
           'fila-issue-fechada-ativa',
@@ -577,7 +674,7 @@ export function reconciliar(snapshot, { padrao } = {}) {
         'erro',
         ref,
         `Issue #${ref} aparece ${qtd} vezes ativa na fila de issues.`,
-        'Remover duplicatas ativas mantendo a primeira ocorrência via corrigirFilas.',
+        'Remover duplicatas ativas via corrigirFilas somente quando todas as ocorrências tiverem o mesmo estado; caso contrário, fazer triagem manual.',
       );
     }
   }
@@ -595,13 +692,23 @@ export function reconciliar(snapshot, { padrao } = {}) {
     const pr = prsPorNumero.get(item.ref);
     if (contagem === 1) {
       if (!pr) {
-        registrar(
-          'fila-merge-inexistente',
-          'erro',
-          item.ref,
-          `PR #${item.ref} está ativo na fila de merges (${item.estado}), mas não existe no estado real.`,
-          'Remover item ativo da fila de merges via corrigirFilas.',
-        );
+        if (snapshotCompleto) {
+          registrar(
+            'fila-merge-inexistente',
+            'erro',
+            item.ref,
+            `PR #${item.ref} está ativo na fila de merges (${item.estado}), mas não existe no estado real (snapshot completo).`,
+            'Remover item ativo da fila de merges via corrigirFilas.',
+          );
+        } else {
+          registrar(
+            'fila-merge-inexistente',
+            'erro',
+            item.ref,
+            `PR #${item.ref} está ativo na fila de merges (${item.estado}), mas não consta no snapshot (completude não comprovada: snapshot.completo !== true).`,
+            'Não corrigir automaticamente: confirmar com snapshot completo (completo: true, paginação esgotada) antes de remover da fila.',
+          );
+        }
       } else if (pr.state === 'closed' || pr.state === 'merged') {
         registrar(
           'fila-merge-fechado-ativo',
@@ -647,7 +754,7 @@ export function reconciliar(snapshot, { padrao } = {}) {
         'erro',
         ref,
         `PR #${ref} aparece ${qtd} vezes ativo na fila de merges.`,
-        'Remover duplicatas ativas via corrigirFilas somente quando todos os headSha ativos forem válidos e idênticos ao do PR; caso contrário, fazer triagem manual.',
+        'Remover duplicatas ativas via corrigirFilas somente quando todas as ocorrências tiverem o mesmo estado e headSha válido idêntico ao do PR; caso contrário, fazer triagem manual.',
       );
     }
   }
@@ -706,11 +813,18 @@ export function reconciliar(snapshot, { padrao } = {}) {
     porCodigo[div.codigo] = (porCodigo[div.codigo] ?? 0) + 1;
   }
 
+  const okAntes = erros === 0;
+
   return {
     geradoEm,
     cadenciaHoras,
+    cadenciaOrigem,
+    cadenciaLimiteDocumental,
+    snapshotCompleto,
     devida,
-    ok: erros === 0,
+    // Mantido igual a okAntes por compatibilidade com consumidores anteriores.
+    ok: okAntes,
+    okAntes,
     divergencias,
     resumo: {
       total: divergencias.length,
@@ -723,6 +837,26 @@ export function reconciliar(snapshot, { padrao } = {}) {
 
 export function corrigirFilas(snapshot) {
   const { issuesPorNumero, prsPorNumero } = validarEstruturaSnapshot(snapshot);
+  const snapshotCompleto = snapshot.completo === true;
+
+  const issuesAtivasPorRef = new Map();
+  for (const item of snapshot.filas.issues) {
+    if (item.estado === 'concluida') continue;
+    const issue = issuesPorNumero.get(item.ref);
+    if (!issue || issue.state !== 'open') continue;
+    const lista = issuesAtivasPorRef.get(item.ref) ?? [];
+    lista.push(item);
+    issuesAtivasPorRef.set(item.ref, lista);
+  }
+
+  const refsIssueDeduplicaveis = new Set();
+  for (const [ref, itens] of issuesAtivasPorRef.entries()) {
+    if (itens.length < 2) continue;
+    const estadoBase = itens[0].estado;
+    if (itens.every((item) => item.estado === estadoBase)) {
+      refsIssueDeduplicaveis.add(ref);
+    }
+  }
 
   const corrigidas = [];
   const issuesCorrigidas = [];
@@ -736,12 +870,17 @@ export function corrigirFilas(snapshot) {
 
     const issue = issuesPorNumero.get(item.ref);
     if (!issue) {
-      corrigidas.push({
-        codigo: 'fila-issue-inexistente',
-        fila: 'issues',
-        ref: item.ref,
-        acao: 'removido-item-inexistente',
-      });
+      if (snapshotCompleto) {
+        corrigidas.push({
+          codigo: 'fila-issue-inexistente',
+          fila: 'issues',
+          ref: item.ref,
+          acao: 'removido-item-inexistente',
+        });
+        continue;
+      }
+      // Sem snapshot.completo === true, preserva o item para triagem manual.
+      issuesCorrigidas.push({ ...item });
       continue;
     }
 
@@ -756,12 +895,17 @@ export function corrigirFilas(snapshot) {
     }
 
     if (issuesAtivasVistas.has(item.ref)) {
-      corrigidas.push({
-        codigo: 'fila-duplicada',
-        fila: 'issues',
-        ref: item.ref,
-        acao: 'removida-duplicata-ativa',
-      });
+      if (refsIssueDeduplicaveis.has(item.ref)) {
+        corrigidas.push({
+          codigo: 'fila-duplicada',
+          fila: 'issues',
+          ref: item.ref,
+          acao: 'removida-duplicata-ativa',
+        });
+        continue;
+      }
+      // Duplicata com estados conflitantes é preservada para triagem manual.
+      issuesCorrigidas.push({ ...item });
       continue;
     }
 
@@ -786,6 +930,9 @@ export function corrigirFilas(snapshot) {
     const shaPrValido = normalizarShaValido(pr.headSha);
     if (!shaPrValido) continue;
 
+    const estadoBase = itens[0].estado;
+    if (!itens.every((item) => item.estado === estadoBase)) continue;
+
     const todosIguaisAoPr = itens.every((item) => {
       const shaItemValido = normalizarShaValido(item.headSha);
       return shaItemValido !== null && shaItemValido === shaPrValido;
@@ -807,12 +954,17 @@ export function corrigirFilas(snapshot) {
 
     const pr = prsPorNumero.get(item.ref);
     if (!pr) {
-      corrigidas.push({
-        codigo: 'fila-merge-inexistente',
-        fila: 'merges',
-        ref: item.ref,
-        acao: 'removido-item-inexistente',
-      });
+      if (snapshotCompleto) {
+        corrigidas.push({
+          codigo: 'fila-merge-inexistente',
+          fila: 'merges',
+          ref: item.ref,
+          acao: 'removido-item-inexistente',
+        });
+        continue;
+      }
+      // Sem snapshot.completo === true, preserva o item para triagem manual.
+      mergesCorrigidos.push({ ...item });
       continue;
     }
 
@@ -836,7 +988,7 @@ export function corrigirFilas(snapshot) {
         });
         continue;
       }
-      // Duplicata com headSha conflitante ou inválido é preservada para triagem manual.
+      // Duplicata com estados ou headSha conflitantes/inválidos é preservada para triagem manual.
       mergesCorrigidos.push({ ...item });
       continue;
     }
@@ -855,8 +1007,20 @@ export function corrigirFilas(snapshot) {
   };
 }
 
+const CODIGOS_CURADOS_PELA_RECONCILIACAO = new Set(['reconciliacao-atrasada']);
+
+export function filtrarPendenciasBloqueantes(divergencias) {
+  if (!Array.isArray(divergencias)) return [];
+  return divergencias.filter(
+    (div) => div?.severidade === 'erro' && !CODIGOS_CURADOS_PELA_RECONCILIACAO.has(div.codigo),
+  );
+}
+
 export function reconciliarECorrigir(snapshot, opcoes = {}) {
-  const relatorio = reconciliar(snapshot, opcoes);
+  const { padrao, aplicar = false } = opcoes;
+  const correcoesAplicadas = Boolean(aplicar);
+
+  const relatorio = reconciliar(snapshot, { padrao });
   const { filas: filasResultantes, corrigidas } = corrigirFilas(snapshot);
   const relatorioPos = reconciliar(
     {
@@ -864,13 +1028,31 @@ export function reconciliarECorrigir(snapshot, opcoes = {}) {
       filas: filasResultantes,
       agora: relatorio.geradoEm,
     },
-    opcoes,
+    { padrao },
   );
-  const pendencias = relatorioPos.divergencias.filter((div) => div.severidade === 'erro');
+  // Executar a reconciliação cura a própria reconciliacao-atrasada; só outras divergências erro bloqueiam.
+  const pendencias = filtrarPendenciasBloqueantes(relatorioPos.divergencias);
+  const okAntes = relatorio.ok;
+  const okDepois = pendencias.length === 0;
+  const corrigidasMarcadas = corrigidas.map((item) => ({
+    ...item,
+    aplicada: correcoesAplicadas,
+  }));
+  const relatorioCompleto = {
+    ...relatorio,
+    ok: okAntes,
+    okAntes,
+    okDepois,
+    correcoesAplicadas,
+  };
 
   return {
-    relatorio,
-    corrigidas,
+    relatorio: relatorioCompleto,
+    ok: okAntes,
+    okAntes,
+    okDepois,
+    correcoesAplicadas,
+    corrigidas: corrigidasMarcadas,
     filasResultantes,
     pendencias,
   };
@@ -903,18 +1085,62 @@ export function formatarRelatorio(entrada, opcoes = {}) {
         ? relatorio.pendencias
         : null;
 
+  const okAntes = typeof relatorio.okAntes === 'boolean' ? relatorio.okAntes : relatorio.ok;
+  const okDepois =
+    ehCombinado && typeof entrada.okDepois === 'boolean'
+      ? entrada.okDepois
+      : typeof relatorio.okDepois === 'boolean'
+        ? relatorio.okDepois
+        : pendencias !== null
+          ? pendencias.length === 0
+          : null;
+
+  const correcoesAplicadas =
+    ehCombinado && typeof entrada.correcoesAplicadas === 'boolean'
+      ? entrada.correcoesAplicadas
+      : typeof opcoes.aplicar === 'boolean'
+        ? opcoes.aplicar
+        : typeof relatorio.correcoesAplicadas === 'boolean'
+          ? relatorio.correcoesAplicadas
+          : Array.isArray(corrigidas) && corrigidas.length > 0
+            ? corrigidas.every((item) => item?.aplicada === true)
+            : false;
+
+  const detalheCadencia = [];
+  if (relatorio.cadenciaOrigem) {
+    detalheCadencia.push(`origem: ${relatorio.cadenciaOrigem}`);
+  }
+  if (relatorio.cadenciaLimiteDocumental !== undefined && relatorio.cadenciaLimiteDocumental !== null) {
+    detalheCadencia.push(`limite documental: ${relatorio.cadenciaLimiteDocumental}h`);
+  }
+  const linhaCadencia =
+    detalheCadencia.length > 0
+      ? `- Cadência (horas): ${relatorio.cadenciaHoras} (${detalheCadencia.join(', ')})`
+      : `- Cadência (horas): ${relatorio.cadenciaHoras}`;
+
   const linhas = [
     '# Relatório de reconciliação MAMI',
     '',
     `- Gerado em: ${relatorio.geradoEm}`,
-    `- Cadência (horas): ${relatorio.cadenciaHoras}`,
+    linhaCadencia,
     `- Devida: ${relatorio.devida ? 'sim' : 'não'}`,
-    `- OK: ${relatorio.ok ? 'sim' : 'não'}`,
-    `- Contagens: total=${relatorio.resumo.total}, erros=${relatorio.resumo.erros}, infos=${relatorio.resumo.infos}`,
+    `- OK inicial: ${okAntes ? 'sim' : 'não'}`,
   ];
 
+  if (okDepois !== null) {
+    linhas.push(`- OK final (após correções): ${okDepois ? 'sim' : 'não'}`);
+  }
+
+  linhas.push(
+    `- Contagens: total=${relatorio.resumo.total}, erros=${relatorio.resumo.erros}, infos=${relatorio.resumo.infos}`,
+  );
+
   if (corrigidas !== null) {
-    linhas.push(`- Correções automáticas realizadas: ${corrigidas.length}`);
+    if (correcoesAplicadas) {
+      linhas.push(`- Correções aplicadas: ${corrigidas.length}`);
+    } else {
+      linhas.push(`- Correções propostas (não aplicadas): ${corrigidas.length}`);
+    }
   }
   if (pendencias !== null) {
     linhas.push(`- Pendências manuais: ${pendencias.length}`);
@@ -935,14 +1161,27 @@ export function formatarRelatorio(entrada, opcoes = {}) {
   }
 
   if (corrigidas !== null) {
-    linhas.push('', '## Correções realizadas', '');
-    if (corrigidas.length === 0) {
-      linhas.push('- Nenhuma correção automática realizada.');
+    if (correcoesAplicadas) {
+      linhas.push('', '## Correções aplicadas', '');
+      if (corrigidas.length === 0) {
+        linhas.push('- Nenhuma correção automática aplicada.');
+      } else {
+        for (const item of corrigidas) {
+          linhas.push(
+            `- [APLICADA] \`${item.codigo}\` (fila: ${item.fila}, ref: #${item.ref}): ${item.acao}`,
+          );
+        }
+      }
     } else {
-      for (const item of corrigidas) {
-        linhas.push(
-          `- [CORRIGIDA] \`${item.codigo}\` (fila: ${item.fila}, ref: #${item.ref}): ${item.acao}`,
-        );
+      linhas.push('', '## Correções propostas (não aplicadas)', '');
+      if (corrigidas.length === 0) {
+        linhas.push('- Nenhuma correção automática proposta.');
+      } else {
+        for (const item of corrigidas) {
+          linhas.push(
+            `- [PROPOSTA] \`${item.codigo}\` (fila: ${item.fila}, ref: #${item.ref}): ${item.acao}`,
+          );
+        }
       }
     }
   }
@@ -998,29 +1237,35 @@ export function executarCli(args, ioOverrides = {}) {
   }
 
   if (comando === 'reconciliar') {
+    const usoReconciliar =
+      'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>] [--aplicar <caminho-filas.json>]';
     let caminhoSnapshot = null;
     let caminhoPadrao = null;
     let caminhoEstado = null;
+    let caminhoAplicar = null;
 
     for (let i = 0; i < resto.length; i += 1) {
       const arg = resto[i];
       if (arg === '--padrao') {
         if (i + 1 >= resto.length || !resto[i + 1] || resto[i + 1].startsWith('--')) {
-          io.stderr(
-            'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]',
-          );
+          io.stderr(usoReconciliar);
           return 2;
         }
         caminhoPadrao = resto[i + 1];
         i += 1;
       } else if (arg === '--estado') {
         if (i + 1 >= resto.length || !resto[i + 1] || resto[i + 1].startsWith('--')) {
-          io.stderr(
-            'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]',
-          );
+          io.stderr(usoReconciliar);
           return 2;
         }
         caminhoEstado = resto[i + 1];
+        i += 1;
+      } else if (arg === '--aplicar') {
+        if (i + 1 >= resto.length || !resto[i + 1] || resto[i + 1].startsWith('--')) {
+          io.stderr(usoReconciliar);
+          return 2;
+        }
+        caminhoAplicar = resto[i + 1];
         i += 1;
       } else if (arg.startsWith('--')) {
         io.stderr(`Opção desconhecida: "${arg}".`);
@@ -1034,23 +1279,16 @@ export function executarCli(args, ioOverrides = {}) {
     }
 
     if (!caminhoSnapshot) {
-      io.stderr(
-        'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]',
-      );
+      io.stderr(usoReconciliar);
       return 2;
     }
 
     try {
       const snapshot = JSON.parse(io.readFile(caminhoSnapshot));
 
-      let markdownPadrao = undefined;
-      const precisaLerPadrao =
-        caminhoPadrao !== null ||
-        (ehObjetoPlano(snapshot) &&
-          (snapshot.cadenciaHoras === undefined || snapshot.cadenciaHoras === null));
-      if (precisaLerPadrao) {
-        markdownPadrao = io.readFile(caminhoPadrao ?? CAMINHO_PADRAO_DEFAULT);
-      }
+      // A CLI sempre lê o padrão operacional; documento ilegível ou sem cadência válida falha sem fallback silencioso.
+      const caminhoPadraoEfetivo = caminhoPadrao ?? CAMINHO_PADRAO_DEFAULT;
+      const markdownPadrao = io.readFile(caminhoPadraoEfetivo);
 
       let estadoLido = null;
       if (caminhoEstado) {
@@ -1075,7 +1313,6 @@ export function executarCli(args, ioOverrides = {}) {
 
       let snapshotEfetivo = snapshot;
       if (ehObjetoPlano(snapshot)) {
-        const cadenciaResolvida = resolverCadencia(snapshot, markdownPadrao);
         const ultimaEfetiva =
           snapshot.ultimaReconciliacaoEm === undefined && estadoLido
             ? estadoLido.ultimaReconciliacaoEm
@@ -1085,15 +1322,34 @@ export function executarCli(args, ioOverrides = {}) {
 
         snapshotEfetivo = {
           ...snapshot,
-          cadenciaHoras: cadenciaResolvida,
           ...(ultimaEfetiva !== undefined ? { ultimaReconciliacaoEm: ultimaEfetiva } : {}),
           ...(agoraEfetivo !== undefined ? { agora: agoraEfetivo } : {}),
         };
       }
 
-      const resultado = reconciliarECorrigir(snapshotEfetivo);
+      let resultado = reconciliarECorrigir(snapshotEfetivo, {
+        padrao: markdownPadrao,
+        aplicar: false,
+      });
 
-      if (caminhoEstado) {
+      if (caminhoAplicar) {
+        io.writeFile(
+          caminhoAplicar,
+          `${JSON.stringify(resultado.filasResultantes, null, 2)}\n`,
+        );
+        resultado = reconciliarECorrigir(
+          { ...snapshotEfetivo, agora: resultado.relatorio.geradoEm },
+          {
+            padrao: markdownPadrao,
+            aplicar: true,
+          },
+        );
+      }
+
+      const pendenciasBloqueantes = filtrarPendenciasBloqueantes(resultado.pendencias);
+
+      // Executar a reconciliação cura reconciliacao-atrasada; grava ultimaReconciliacaoEm e sai 0 quando não restam outras pendências erro.
+      if (caminhoEstado && pendenciasBloqueantes.length === 0) {
         io.writeFile(
           caminhoEstado,
           `${JSON.stringify({ ultimaReconciliacaoEm: resultado.relatorio.geradoEm }, null, 2)}\n`,
@@ -1106,6 +1362,10 @@ export function executarCli(args, ioOverrides = {}) {
         JSON.stringify(
           {
             ...resultado.relatorio,
+            ok: resultado.okAntes,
+            okAntes: resultado.okAntes,
+            okDepois: resultado.okDepois,
+            correcoesAplicadas: resultado.correcoesAplicadas,
             corrigidas: resultado.corrigidas,
             filasResultantes: resultado.filasResultantes,
             pendencias: resultado.pendencias,
@@ -1114,7 +1374,7 @@ export function executarCli(args, ioOverrides = {}) {
           2,
         ),
       );
-      return resultado.pendencias.length === 0 ? 0 : 1;
+      return pendenciasBloqueantes.length === 0 ? 0 : 1;
     } catch (erro) {
       io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erro.message}`);
       return 1;
@@ -1122,7 +1382,7 @@ export function executarCli(args, ioOverrides = {}) {
   }
 
   io.stderr(
-    `Comando desconhecido: "${comando ?? ''}". Use "validar [caminho]" ou "reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>]".`,
+    `Comando desconhecido: "${comando ?? ''}". Use "validar [caminho]" ou "reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>] [--aplicar <caminho-filas.json>]".`,
   );
   return 2;
 }
