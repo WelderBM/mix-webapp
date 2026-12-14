@@ -235,7 +235,7 @@ const db=getFirestore();
 6. **Acompanhe o PR** (🅲 `subscribe_pr_activity`; em outra IA, `gh api` nos check-runs e comentários) e trate a revisão (seção 9). A reserva termina quando o PR entra no `dev`: tire a etiqueta `reservada`.
 7. **Merge:**
    - O `pr-gate` faz **merge automático** quando o PR é pequeno, de baixo risco e sem achado importante.
-   - Quando o PR ganha "precisa de você" só por **tamanho** ou **arquivo de alto risco**, com **CI verde e revisão aprovada**, **você faz o merge no `dev`** (método `merge`). Isso foi combinado com o dono.
+   - Quando o PR ganha "precisa de você" só por **tamanho** ou **arquivo de alto risco**, com **CI verde, revisão aprovada e veredito do revisor-chefe no head exato (#675)**, **você faz o merge no `dev`** (método `merge`). Isso foi combinado com o dono.
    - **Achado 🟡 importante** precisa ser corrigido antes. Depois de corrigir, ponha a label `revisar` para pedir nova revisão.
    - Merge pela API: `gh api -X PUT repos/WelderBM/mix-webapp/pulls/<N>/merge -f merge_method=merge`.
 8. **Nunca mexa no `master`.** A promoção `dev` → `master` é **sempre do dono**. A tag `promo-*` sai sozinha pelo workflow.
@@ -491,7 +491,7 @@ Quando o dono diz algo como *"vou deixar você trabalhando; resolva as issues; n
    - Se continuar travado, **separe a parte possível**, registre o motivo e passe para a próxima issue.
    - O conjunto todo nunca pode parar por causa de um bloqueio.
 4. **Ordem:** custo e segurança primeiro (P0); depois o que é independente e rápido; depois a base de uma frente (ex.: categoria antes de filtro antes de montador); por último o que depende dela.
-5. **Cada mudança num PR para o `dev`.** Faça o merge você mesmo quando o CI estiver verde e a revisão aprovada. Corrija 🟡 antes. Junte ⚪.
+5. **Cada mudança num PR para o `dev`.** Faça o merge você mesmo quando o CI estiver verde, a revisão aprovada e houver veredito do revisor-chefe no head exato (#675). Corrija 🟡 antes. Junte ⚪.
 6. **Não mexa no `master`, não gaste dinheiro, não crie contas.** O que for físico ou de conta vai para o checklist.
 7. **Banco só leitura.**
 8. **Pense como o dono:** visibilidade, celular, nada para a atendente, integridade.
@@ -670,7 +670,7 @@ gh api $R/pulls/<N>/ccr/
 # label e comentário
 gh api -X POST $R/issues/<N>/labels -f 'labels[]=revisar'
 gh api -X POST $R/issues/<N>/comments -F body=@comentario.md
-# merge (só no dev, com CI verde e revisão aprovada)
+# merge (só no dev, com CI verde, revisão aprovada e veredito do chefe no head exato)
 gh api -X PUT $R/pulls/<N>/merge -f merge_method=merge
 ```
 
@@ -682,7 +682,7 @@ gh api -X PUT $R/pulls/<N>/merge -f merge_method=merge
 2. Branch a partir de `origin/dev`, código e testes, ritual.
 3. Commit, push e PR (base `dev`) com `Agente:` e o registro do teste.
 4. 🅲 `subscribe_pr_activity` e encerrar o turno; os eventos acordam a sessão. Em outra IA: ler o PR pela API quando retomar.
-5. Revisão: corrigir o 🟡 (push e label `revisar`) ou fazer o merge quando estiver aprovado e verde. Tirar a etiqueta `reservada` depois do merge.
+5. Revisão: corrigir o 🟡 (push e label `revisar`) ou fazer o merge quando estiver aprovado, verde e com veredito do chefe no head exato. Tirar a etiqueta `reservada` depois do merge.
 
 ### 🅲 Atualizar o checklist
 
