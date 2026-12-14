@@ -4849,6 +4849,507 @@ ${bloco}
       problemas: [],
     });
   });
+
+  it('I51: gramática inline inválida em link/imagem/definição cai para texto literal visível (escape de não-pontuação, lixo após destino/título, título malformado, < > não escapado em destino angular; ATX, imagem e setext), preservando escapes de pontuação e formas legítimas', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo (regressão I51): gramática inline inválida NÃO oculta texto visível (incl. título).
+    const variantesPositivasI51 = [
+      '## [Notas](a\\ b "Próximos passos")',
+      '## [Notas](a\\\tb "Próximos passos")',
+      '## ![Notas](a\\ b "Próximos passos")',
+      '[Notas](a\\ b "Próximos passos")\n===',
+      '![Notas](a\\ b "Próximos passos")\n---',
+      '## [Notas](/x lixo "Próximos passos")',
+      '## [Notas](<a b>lixo "Próximos passos")',
+      '## [Notas](<a b> lixo "Próximos passos")',
+      '## [Notas](/x "Próximos passos)',
+      "## [Notas](/x 'Próximos passos)",
+      '## [Notas](/x "Próximos passos\\")',
+      '## [Notas](/x (a (b) Próximos passos))',
+      '## [Notas](/x (Próximos passos\\))',
+      '## [Notas](/x "a" "Próximos passos")',
+      '## [Notas](/x "Próximos passos" lixo)',
+      "## [Notas](/x 'Próximos passos' x)",
+      '## [Notas](/x (Próximos passos) x)',
+      '## [Notas](<a<b "Próximos passos">)',
+      '## [Notas](<a > b> "Próximos passos")',
+      '## [Notas](<a\\\\>b> "Próximos passos")',
+      '## [Notas](a(b "Próximos passos")',
+      '[Notas](<a\nb> "Próximos passos")\n===',
+      '[Próximos passos]: a\\ b\n\n## [Notas][Próximos passos]',
+    ];
+    for (const bloco of variantesPositivasI51) {
+      const md = `${baseComOutraSecao}
+${bloco}
+- [ ] Passo escondido I51 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos, `bloco: ${bloco}`).toBe(2);
+      expect(parsed.passos, `bloco: ${bloco}`).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok, `bloco: ${bloco}`).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: escape de pontuação no destino (a\)b), destino angular com espaços, título válido nas 3 formas.
+    const mdNegativoI51 = `${baseComOutraSecao}
+## [Notas](a\\)b "Próximos passos")
+- [ ] Escape de parêntese no destino
+
+## [Notas](a\\(b 'Próximos passos')
+- [ ] Escape de abre-parêntese no destino
+
+## [Notas](<a b> "Próximos passos")
+- [ ] Destino angular com espaço e título com aspas duplas
+
+## [Notas](<a\\>b> 'Próximos passos')
+- [ ] Destino angular com escape e título com aspas simples
+
+## ![Notas](a\\)b (Próximos passos))
+- [ ] Imagem com escape de pontuação e título em parênteses
+
+## [Notas](/x "Próximos \\"passos\\"")
+- [ ] Título com aspas escapadas
+
+## [Notas](/x (Próximos \\) passos))
+- [ ] Título em parênteses com escape
+
+[Notas](a\\)b "Próximos passos")
+===
+- [ ] Setext com escape de pontuação válido
+`;
+    expect(parsePadrao(mdNegativoI51).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoI51, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I52: link dentro de link (inline, referência completa/colapsada/atalho com definição, inclusive sob imagem) invalida o link externo em ATX e setext, preservando imagem dentro de link e colchetes sem link interno', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo (regressão I52): link interno vence e texto/destino/título externos permanecem visíveis.
+    const variantesPositivasI52 = [
+      '## [[A](/x)](/y "Próximos passos")',
+      '## [Prefixo [A](/x) sufixo](/y "Próximos passos")',
+      '## [[[A](/x)](/y "t")](/z "Próximos passos")',
+      '## [![[A](/x)](/img)](/y "Próximos passos")',
+      '[r]: /x\n\n## [[A][r]](/y "Próximos passos")',
+      '[r]: /x\n\n## [[r][]](/y "Próximos passos")',
+      '[r]: /x\n\n## [[r]](/y "Próximos passos")',
+      '[Próximos passos]: /y\n\n## [[A](/x)][Próximos passos]',
+      '[[A](/x)](/y "Próximos passos")\n===',
+      '[r]: /x\n\n[[r]](/y "Próximos passos")\n---',
+      '[r]: /x\n\n[[A][r]](/y "Próximos passos")\n===',
+    ];
+    for (const bloco of variantesPositivasI52) {
+      const md = `${baseComOutraSecao}
+${bloco}
+- [ ] Passo escondido I52 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos, `bloco: ${bloco}`).toBe(2);
+      expect(parsed.passos, `bloco: ${bloco}`).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok, `bloco: ${bloco}`).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: imagem dentro de link, link comum, colchetes escapados/aninhados sem link interno, código inline.
+    const mdNegativoI52 = `${baseComOutraSecao}
+[img]: /pic.png
+[refa]: /a
+
+## [![alt](/img)](/x "Próximos passos")
+- [ ] Imagem inline dentro de link
+
+## [![alt][img]](/x "Próximos passos")
+- [ ] Imagem de referência dentro de link
+
+## [Notas](/x "Próximos passos")
+- [ ] Link comum com título
+
+## [\\[A\\](/x)](/y "Próximos passos")
+- [ ] Colchetes escapados sem link interno
+
+## [[A]](/y "Próximos passos")
+- [ ] Colchetes aninhados sem definição (sem link interno)
+
+## [[refa][indefinido]](/y "Próximos passos")
+- [ ] Atalho seguido de rótulo indefinido não forma link interno
+
+## [\`[A](/x)\`](/y "Próximos passos")
+- [ ] Sintaxe de link dentro de código inline
+
+[![alt](/img)](/x "Próximos passos")
+===
+- [ ] Setext com imagem dentro de link
+`;
+    expect(parsePadrao(mdNegativoI52).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoI52, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I53: definição de referência nunca interrompe parágrafo em nenhum container (citação, citação aninhada, preguiçosa, lista e raiz), preservando definição após linha em branco ou como primeiro conteúdo do container', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo (regressão I53): continuação de parágrafo não fabrica definição, expondo [Próximos passos].
+    const variantesPositivasI53 = [
+      '> texto\n> [Próximos passos]: /x',
+      '> > texto\n> > [Próximos passos]: /x',
+      '> texto\n[Próximos passos]: /x',
+      '> > texto\n> [Próximos passos]: /x',
+      '- texto\n  [Próximos passos]: /x',
+      '- texto\n[Próximos passos]: /x',
+      '> - texto\n>   [Próximos passos]: /x',
+      '> - texto\n> [Próximos passos]: /x',
+      '> - texto\n[Próximos passos]: /x',
+      'texto\n[Próximos passos]: /x',
+      'texto\n2. [Próximos passos]: /x',
+      '> ```\n> [Próximos passos]: /x\n> ```',
+    ];
+    for (const defInvalida of variantesPositivasI53) {
+      const md = `${baseComOutraSecao}
+${defInvalida}
+
+## [Notas][Próximos passos]
+- [ ] Passo escondido I53 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos, `def: ${defInvalida}`).toBe(2);
+      expect(parsed.passos, `def: ${defInvalida}`).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok, `def: ${defInvalida}`).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: definições legítimas após branco no mesmo container, primeiro conteúdo do container e raiz.
+    const defsLegitimasI53 = [
+      '> texto\n>\n> [Próximos passos]: /x',
+      '> [Próximos passos]: /x',
+      'texto\n> [Próximos passos]: /x',
+      '> texto\n> > [Próximos passos]: /x',
+      '- [Próximos passos]: /x',
+      '- texto\n\n  [Próximos passos]: /x',
+      '[Próximos passos]: /x',
+    ];
+    for (const defValida of defsLegitimasI53) {
+      const md = `${baseComOutraSecao}
+${defValida}
+
+## [Notas][Próximos passos]
+- [ ] Referência legítima não fabrica seção
+`;
+      expect(parsePadrao(md).contagemSecaoProximosPassos, `def: ${defValida}`).toBe(1);
+      expect(validarPadrao(md, { hoje: '2026-12-14' }), `def: ${defValida}`).toEqual({
+        ok: true,
+        problemas: [],
+      });
+    }
+  });
+
+  it('I54: destino/título de definição na linha seguinte só vale em continuação simples (nunca em abertura de container/bloco: >, -, 1., #, cerca, régua, HTML), preservando continuação simples e definição em 1 linha', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo (regressão I54): linha seguinte que abre container ou bloco não é destino de definição.
+    const variantesPositivasI54 = [
+      '[Próximos passos]:\n- item',
+      '[Próximos passos]:\n- /u',
+      '[Próximos passos]:\n* /u',
+      '[Próximos passos]:\n+ /u',
+      '[Próximos passos]:\n1. /u',
+      '[Próximos passos]:\n1) /u',
+      '[Próximos passos]:\n> /u',
+      '[Próximos passos]:\n# /u',
+      '[Próximos passos]:\n```\n/u\n```',
+      '[Próximos passos]:\n~~~\n/u\n~~~',
+      '> [Próximos passos]:\n> ```\n> /u\n> ```',
+      '[Próximos passos]:\n---',
+      '[Próximos passos]:\n***',
+      '[Próximos passos]:\n===',
+      '[Próximos passos]:\n<div>',
+      '[Próximos passos]:\n<h2>x</h2>',
+      '[Próximos passos]:\n\n/u',
+      '> [Próximos passos]:\n> - item',
+      '> [Próximos passos]:\n> > /u',
+    ];
+    for (const defInvalida of variantesPositivasI54) {
+      const md = `${baseComOutraSecao}
+${defInvalida}
+
+## [Notas][Próximos passos]
+- [ ] Passo escondido I54 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos, `def: ${defInvalida}`).toBeGreaterThanOrEqual(2);
+      expect(parsed.passos, `def: ${defInvalida}`).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok, `def: ${defInvalida}`).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: destino na linha seguinte simples, título na linha seguinte simples, definição em uma linha.
+    const defsLegitimasI54 = [
+      '[Próximos passos]:\n/x',
+      '[Próximos passos]:\n  <https://example.com/a b>',
+      '[Próximos passos]:\n/x\n"título na linha seguinte"',
+      "[Próximos passos]: /x\n'título simples'",
+      '[Próximos passos]: /x "definição completa numa linha"',
+      '> [Próximos passos]:\n> /x',
+    ];
+    for (const defValida of defsLegitimasI54) {
+      const md = `${baseComOutraSecao}
+${defValida}
+
+## [Notas][Próximos passos]
+- [ ] Referência legítima não fabrica seção
+`;
+      expect(parsePadrao(md).contagemSecaoProximosPassos, `def: ${defValida}`).toBe(1);
+      expect(validarPadrao(md, { hoje: '2026-12-14' }), `def: ${defValida}`).toEqual({
+        ok: true,
+        problemas: [],
+      });
+    }
+  });
+
+  it('I55: pilha citação/lista retém contexto da lista através de continuação preguiçosa SEM ">" (ordenada/não ordenada, ATX e setext, múltiplas linhas lazy, com/sem branco citado) sem fabricar seção em prosa/outra seção', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo (regressão I55): lista preservada após continuação preguiçosa sem '>' (e parcial '>').
+    const variantesPositivasI55 = [
+      '> - item\nlazy\n>\n>     ## Próximos passos\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> - item\nlazy\n>     ## Próximos passos\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> - item\nlazy 1\nlazy 2\n>\n>     ## Próximos passos\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> 1. item\nlazy\n>\n>     ## Próximos passos\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> 10. item\nlazy 1\nlazy 2\n>\n>      ## Próximos passos\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> - item\nlazy\n>\n>     Próximos passos\n>     ===\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> - item\nlazy\n>     Próximos passos\n>     ---\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> 1. item\nlazy 1\nlazy 2\n>\n>     Próximos passos\n>     ===\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> > - item\nlazy\n> >\n> >     ## Próximos passos\n> > - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> > - item\n> lazy\n> >\n> >     ## Próximos passos\n> > - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+      '> - Próximos\npassos\n>   ===\n> - [ ] Passo escondido I55 — dono: TBD — prazo: 2020-01-01',
+    ];
+    for (const bloco of variantesPositivasI55) {
+      const md = `${baseComOutraSecao}\n${bloco}\n`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos, `bloco: ${bloco}`).toBe(2);
+      expect(parsed.passos, `bloco: ${bloco}`).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok, `bloco: ${bloco}`).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: heading de outra seção no mesmo contexto, prosa lazy comum e código indentado (+4 relativo) não fabricam seção.
+    const mdNegativoI55 = `${baseComOutraSecao}
+> - item
+lazy
+outra linha lazy
+>
+>     ## Outra seção
+>
+>     Outra setext
+>     ===
+
+> - item
+lazy
+>
+>       ## Próximos passos
+
+> - item
+lazy
+
+    ## Próximos passos
+
+> - item
+>
+lazy
+>
+>     ## Próximos passos
+`;
+    expect(parsePadrao(mdNegativoI55).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoI55, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I56: rótulo de definição de referência multilinha é reconhecido (quebra simples, indentação, espaços múltiplos) casando com uso em 1 linha, rejeitando linha em branco e colchete desbalanceado', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo (referências legítimas multilinha preservadas sem fabricar seção).
+    const defsMultilinhaValidasI56 = [
+      '[Próximos\npassos]: /x',
+      '[Próximos\n  passos]: /x',
+      '[Próximos\n    passos]: /x',
+      '[Próximos   \n\t   passos]: /x',
+      '[\nPróximos\npassos\n]: /x',
+      '[Próximos\npassos]:\n/x',
+      '> [Próximos\n> passos]: /x',
+      '- [Próximos\n  passos]: /x',
+    ];
+    for (const defValida of defsMultilinhaValidasI56) {
+      const md = `${baseComOutraSecao}
+${defValida}
+
+## [Notas][Próximos passos]
+- [ ] Referência multilinha legítima não fabrica seção
+`;
+      expect(parsePadrao(md).contagemSecaoProximosPassos, `def: ${defValida}`).toBe(1);
+      expect(validarPadrao(md, { hoje: '2026-12-14' }), `def: ${defValida}`).toEqual({
+        ok: true,
+        problemas: [],
+      });
+    }
+
+    // Negativo: rótulo cruzando linha em branco, colchete desbalanceado ou abertura de bloco NÃO define referência.
+    const defsMultilinhaInvalidasI56 = [
+      '[Próximos\n\npassos]: /x',
+      '[Próximos [\npassos]: /x',
+      '[[Próximos\npassos]]: /x',
+      '[Próximos]\npassos]: /x',
+      '[Próximos\n- passos]: /x',
+      '[Próximos\n> passos]: /x',
+      '[Próximos\n# passos]: /x',
+      '[Próximos\npassos]\n: /x',
+    ];
+    for (const defInvalida of defsMultilinhaInvalidasI56) {
+      const md = `${baseComOutraSecao}
+${defInvalida}
+
+## [Notas][Próximos passos]
+- [ ] Passo escondido I56 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos, `def: ${defInvalida}`).toBe(2);
+      expect(parsed.passos, `def: ${defInvalida}`).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok, `def: ${defInvalida}`).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+  });
 });
 
 describe('resolverCadencia', () => {
