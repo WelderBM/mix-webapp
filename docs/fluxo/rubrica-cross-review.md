@@ -13,10 +13,13 @@ do PR, confere item a item e cita a rubrica usada no veredito.
   hoje o pr-gate ainda não confere identidade do chefe nem head do veredito
   dele (lacuna #681); até lá é regra de processo, não trava mecânica.
   Chefe é nomeado na reserva da issue e nunca é o implementador — identidade
-  pelo campo `Agente:` da reserva/PR, porque os commits saem como WelderBM.
+  pelo campo `Agente:` da reserva/PR (família + sessão/modelo), porque os
+  commits saem como WelderBM; chefe de outra família, ou sessão diferente
+  registrada quando a família é a mesma.
 - **Profundidade proporcional ao risco e ao travessão**: risco baixo
-  (docs de processo, checklist de workflow) = checklist do tipo + CI;
-  risco alto (visual, dados, workflow, preço, texto que aparece ao
+  (docs de processo, usando o checklist de workflow sem tocar arquivo
+  restrito) = checklist do tipo + CI;
+  risco alto (visual, dados, arquivo restrito/workflow, preço, texto ao
   cliente) = checklist + rodada 2 ou prova extra do tipo
   (preview, teste de erro, fail-closed). E ao travessão (piso de bateria 5h que
   não se cruza, pra cota semanal durar até o reset). Cota apertada =
