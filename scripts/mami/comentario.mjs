@@ -18,7 +18,7 @@ export function parseComentario(texto){
   return {ok, campos, erros, evento};
 }
 export function reviewValeParaHead(textoOuCampos, headAtual){
-  const r = typeof textoOuCampos==='string' ? parseComentario(textoOuCampos) : {ok:true, campos:textoOuCampos};
+  const r = typeof textoOuCampos==='string' ? parseComentario(textoOuCampos) : (textoOuCampos?.campos ? textoOuCampos : {ok:false, campos:textoOuCampos});
   if(!r.ok) return false;
   const c=r.campos;
   // exige comentario completo valido
