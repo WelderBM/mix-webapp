@@ -71,7 +71,7 @@ describe("pacote único (#692)", () => {
       pendencia("b", "publicar", "2026-12-14T08:00:00-04:00"),
       pendencia("y", "producao", autorizacao.quando), pendencia("d", "politica-loja"),
     ];
-    const p = montarPacoteAssincrono([...entradas, pendencia("a", "politica-loja"),
+    const p = montarPacoteAssincrono([...entradas, pendencia("dup", "nova"), pendencia("dup", "politica-loja"),
       pendencia("x", "triagem"), null, {}, pendencia("v", "custo", "2026-02-30T12:00:00Z")]);
     expect(p.total).toBe(5);
     expect(p.erros).toHaveLength(5);
@@ -110,7 +110,8 @@ describe("fallback (#692)", () => {
     expect(r.executar).toEqual(["livre"]);
     expect(r.estacionar.map((t) => t.id)).toEqual(["a", "b", "c", "y"]);
     expect(r.estacionar[0].motivo).toMatch(/ciclo/);
-    expect(r.erros).toHaveLength(3);
+    expect(r.erros).toHaveLength(6);
+    expect(r.estacionar.every((t) => t.estado === "estacionada-erro")).toBe(true);
     expect(r.pacote).toEqual([]);
   });
 
@@ -135,5 +136,83 @@ describe("fallback (#692)", () => {
       { ...publicar, categoria: "nova" }, { id: "x", categoria: "publicar", autorizacao },
       { id: "d", categoria: "politica-loja", autorizacao: { ...autorizacao, escopo: "politica-loja" } },
     ], contexto).executar).toEqual([]);
+  });
+});
+
+describe("validação da proposta (#692)", () => {
+  it("rejeita listas inválidas nas duas entradas", () => {
+    const erros = [{ id: null, motivo: "lista inválida" }];
+    expect(montarPacoteAssincrono({})).toMatchObject({ total: 0, erros });
+    expect(fallbackAprovacaoExpirada({}, contexto)).toEqual({ executar: [], estacionar: [], pacote: [], erros });
+  });
+
+  it("valida metadados, prazo e head e preserva a numeração fixa", () => {
+    const item = { ...pendencia("x", "nova", agora), head };
+    const p = montarPacoteAssincrono([item], { geradoEm: agora });
+    expect(p.erros).toEqual([]);
+    expect(formatarPacote(p)).toMatch(/^Gerado em .*Z.*categoria não classificada.*Prazo.*Head/s);
+    expect(formatarPacote(p).includes(head)).toBe(true);
+    const dona = montarPacoteAssincrono([pendencia("d", "politica-loja")]);
+    expect(formatarPacote(dona)).toMatch(/^### 2 Dona\n\*\*2\.1\*\*/);
+    for (const fuso of ["-12:00", "+14:00"]) {
+      expect(montarPacoteAssincrono([{ ...item, prazo: agora.replace("Z", fuso) }]).total).toBe(1);
+    }
+    for (const fuso of ["", "-12:01", "+14:01", "-13:00"]) {
+      const prazo = agora.replace("Z", fuso);
+      const invalido = montarPacoteAssincrono([{ ...item, prazo }], { geradoEm: prazo });
+      expect(invalido.total).toBe(0);
+      expect(invalido.erros).toHaveLength(2);
+      expect(invalido.geradoEm).toBe(undefined);
+    }
+    expect(montarPacoteAssincrono([{ ...item, head: "g".repeat(40) }]).total).toBe(0);
+    for (const entrada of [null, {}, ...[null, {}, { ...item, head: "abc" }].map((i) =>
+      ({ grupos: { welder: [i], dona: [] } }))]) {
+      expect(formatarPacote(entrada)).toBe("Pacote inválido");
+    }
+  });
+
+  it("nega autorização extra inválida e exige vínculo completo quando há head", () => {
+    for (const categoria of ["destrutiva", "publicar", "dados-cliente", "governanca", "juridico", "produto"]) {
+      const a = { ...autorizacao, escopo: categoria };
+      const semHead = { ...a };
+      delete semHead.head;
+      const t = { id: "x", categoria, autorizacao: a };
+      const negada = { executar: [], pacote: ["x"], erros: [], estacionar: [
+        { id: "x", estado: "estacionada-aguardando-pacote", motivo: expect.stringMatching(/autorização|head/) },
+      ] };
+      for (const campos of [
+        { expiraEm: agora }, { expiraEm: "2026-12-14T11:00:00Z" }, { tipo: "silencio" },
+        { tipo: "timeout" }, { quando: a.expiraEm }, { quando: a.quando.slice(0, -1) },
+        { expiraEm: a.expiraEm.slice(0, -1) }, { quem: "Dona" }, { head: null },
+      ]) {
+        expect(fallbackAprovacaoExpirada([{ ...t, autorizacao: { ...a, ...campos } }], contexto)).toEqual(negada);
+      }
+      for (const [entrada, ctx] of [
+        [{ ...t, autorizacao: semHead }, contexto], [{ ...t, autorizacao: semHead, head }, { agora }],
+        [t, { agora }], [t, { agora, head: "abc" }], [{ ...t, head: "c".repeat(40) }, contexto],
+        [{ ...t, head: null }, contexto],
+      ]) expect(fallbackAprovacaoExpirada([entrada], ctx)).toEqual(negada);
+      expect(fallbackAprovacaoExpirada([{ ...t, head }], { head, agora: new Date(agora) }).executar).toEqual(["x"]);
+      expect(fallbackAprovacaoExpirada([{ ...t, autorizacao: semHead }], { agora }).executar).toEqual(["x"]);
+    }
+  });
+
+  it("separa erros de decisões e dá prioridade ao erro nos dependentes", () => {
+    const x = { id: "x", categoria: "publicar" };
+    for (const [entrada, ctx] of [
+      [{ id: "x" }, contexto], [{ ...x, itemParada: "custo" }, contexto],
+      [{ ...x, dependeDe: "a" }, contexto], [{ ...x, dependeDe: ["ausente"] }, contexto],
+      [{ ...x, dependeDe: ["x"] }, contexto], [x, undefined], [{ ...x, categoria: "nova" }, {}], [x, { agora: new Date(NaN) }],
+      [x, { agora: agora.slice(0, -1) }], [{ id: "x", itemParada: "custo" }, {}],
+    ]) {
+      const r = fallbackAprovacaoExpirada([entrada, tarefa("y", "x"), { ...x, id: "z", dependeDe: ["y"] }], ctx);
+      expect(r.executar).toEqual([]);
+      expect(r.pacote).toEqual([]);
+      expect(r.erros.map((e) => e.id)).toEqual(["x", "y", "z"]);
+      expect(r.estacionar).toEqual(r.erros.map((e) => ({ ...e, estado: "estacionada-erro" })));
+    }
+    const r = fallbackAprovacaoExpirada([{ ...x, categoria: "nova" }, tarefa("y", "x", "z"), { id: "z" }], contexto);
+    expect(r.pacote).toEqual(["x"]);
+    expect(r.erros.map((e) => e.id)).toEqual(["y", "z"]);
   });
 });
