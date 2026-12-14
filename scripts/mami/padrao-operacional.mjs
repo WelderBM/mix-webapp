@@ -72,6 +72,7 @@ const REGEX_LINHA_COM_CAMPO_PASSO =
 const REGEX_DONO_INLINE = /(?<![\p{L}\p{N}])[*_`~]*dono[*_`~]*\s*:/giu;
 const REGEX_PRAZO_INLINE = /(?<![\p{L}\p{N}])[*_`~]*prazo[*_`~]*\s*:/giu;
 const REGEX_CERCA_INDENTADA = /^[ \t]+(`{3,}|~{3,})/;
+const REGEX_ABERTURA_COMENTARIO_BLOCO = /^ {0,3}<!--/;
 
 function parseDataIso(valor) {
   if (typeof valor !== 'string') return null;
@@ -227,10 +228,19 @@ function normalizarDono(dono) {
     .trim();
 }
 
-function normalizarParaPlaceholder(texto) {
+function normalizarDonoParaMultiplo(texto) {
+  // Remove envolturas markdown de conjunções isoladas (ex.: *e*, _ou_, ~~and~~) sem quebrar nomes com hífen.
+  return texto.replace(/(^|\s)[*_~`]*(e|ou|and)[*_~`]*(?=\s|$)/gi, '$1$2');
+}
+
+function analisarPlaceholderDono(texto) {
   let atual = texto.trim();
+  let ehTemplateAngular = /^<[^<>]+>$/.test(atual);
   let mudou = true;
   while (mudou) {
+    if (/^<[^<>]+>$/.test(atual)) {
+      ehTemplateAngular = true;
+    }
     mudou = false;
     const semPontuacao = atual.replace(/^[.,;:!?…]+|[.,;:!?…]+$/g, '').trim();
     if (semPontuacao !== atual) {
@@ -253,13 +263,22 @@ function normalizarParaPlaceholder(texto) {
       ["'", "'"],
     ]) {
       if (atual.length >= 2 && atual.startsWith(abre) && atual.endsWith(fecha)) {
+        if (abre === '<' && /^<[^<>]+>$/.test(atual)) {
+          ehTemplateAngular = true;
+        }
         atual = atual.slice(1, -1).trim();
         mudou = true;
         break;
       }
     }
   }
-  return atual.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (/^<[^<>]+>$/.test(atual)) {
+    ehTemplateAngular = true;
+  }
+  return {
+    chave: atual.replace(/\s+/g, ' ').trim().toLowerCase(),
+    ehTemplateAngular,
+  };
 }
 
 function removerEnvolturaSimetrica(texto) {
@@ -314,10 +333,158 @@ function extrairRotuloCampoSegmento(segmento) {
   return { campo, valor: valor || null };
 }
 
+function tokenizarCodigoInline(linha) {
+  const segmentos = [];
+  let textoInicio = 0;
+  let i = 0;
+  while (i < linha.length) {
+    if (linha[i] !== '`') {
+      i += 1;
+      continue;
+    }
+    let fimAbre = i;
+    while (fimAbre < linha.length && linha[fimAbre] === '`') {
+      fimAbre += 1;
+    }
+    const tamanho = fimAbre - i;
+    let busca = fimAbre;
+    let achou = -1;
+    while (busca < linha.length) {
+      const prox = linha.indexOf('`', busca);
+      if (prox === -1) break;
+      let fimFecha = prox;
+      while (fimFecha < linha.length && linha[fimFecha] === '`') {
+        fimFecha += 1;
+      }
+      if (fimFecha - prox === tamanho) {
+        achou = fimFecha;
+        break;
+      }
+      busca = fimFecha;
+    }
+    if (achou !== -1) {
+      if (i > textoInicio) {
+        segmentos.push({
+          tipo: 'texto',
+          valor: linha.slice(textoInicio, i),
+          inicio: textoInicio,
+          fim: i,
+        });
+      }
+      segmentos.push({
+        tipo: 'codigo',
+        valor: linha.slice(i, achou),
+        inicio: i,
+        fim: achou,
+      });
+      i = achou;
+      textoInicio = achou;
+    } else {
+      i = fimAbre;
+    }
+  }
+  if (textoInicio < linha.length) {
+    segmentos.push({
+      tipo: 'texto',
+      valor: linha.slice(textoInicio),
+      inicio: textoInicio,
+      fim: linha.length,
+    });
+  }
+  return segmentos;
+}
+
+function encontrarFimComentarioEmSegmentos(segmentos, aPartirDe) {
+  for (const seg of segmentos) {
+    if (seg.fim <= aPartirDe) continue;
+    if (seg.tipo !== 'texto') continue;
+    const offsetLocal = Math.max(0, aPartirDe - seg.inicio);
+    const idx = seg.valor.indexOf('-->', offsetLocal);
+    if (idx !== -1) {
+      return seg.inicio + idx;
+    }
+  }
+  return -1;
+}
+
+function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
+  const segmentos = tokenizarCodigoInline(linha);
+  let emComentarioHtml = emComentarioHtmlInicial;
+  let pos = 0;
+  let textoVisivel = '';
+  let inlineAberto = false;
+
+  if (emComentarioHtml) {
+    const fim = encontrarFimComentarioEmSegmentos(segmentos, 0);
+    if (fim === -1) {
+      return { emComentarioHtml: true, textoVisivel: '', inlineAberto: false };
+    }
+    emComentarioHtml = false;
+    pos = fim + 3;
+  } else if (REGEX_ABERTURA_COMENTARIO_BLOCO.test(linha)) {
+    // Bloco HTML multilinha só abre com ^ {0,3}<!--.
+    const inicioBloco = linha.indexOf('<!--');
+    textoVisivel += linha.slice(0, inicioBloco);
+    const fim = encontrarFimComentarioEmSegmentos(segmentos, inicioBloco + 4);
+    if (fim === -1) {
+      return { emComentarioHtml: true, textoVisivel, inlineAberto: false };
+    }
+    pos = fim + 3;
+  }
+
+  let segIdx = 0;
+  while (segIdx < segmentos.length) {
+    const seg = segmentos[segIdx];
+    if (seg.fim <= pos) {
+      segIdx += 1;
+      continue;
+    }
+    if (seg.tipo === 'codigo') {
+      const trecho = seg.valor.slice(Math.max(0, pos - seg.inicio));
+      textoVisivel += trecho;
+      const ultimoAbre = trecho.lastIndexOf('<!--');
+      if (ultimoAbre !== -1) {
+        const posAbsAbre = Math.max(pos, seg.inicio) + ultimoAbre;
+        if (linha.indexOf('-->', posAbsAbre + 4) === -1) {
+          inlineAberto = true;
+        }
+      }
+      pos = seg.fim;
+      segIdx += 1;
+      continue;
+    }
+
+    const offsetLocal = Math.max(0, pos - seg.inicio);
+    const idxAbre = seg.valor.indexOf('<!--', offsetLocal);
+    if (idxAbre === -1) {
+      textoVisivel += seg.valor.slice(offsetLocal);
+      pos = seg.fim;
+      segIdx += 1;
+      continue;
+    }
+
+    const posAbsAbre = seg.inicio + idxAbre;
+    textoVisivel += seg.valor.slice(offsetLocal, idxAbre);
+    const fim = encontrarFimComentarioEmSegmentos(segmentos, posAbsAbre + 4);
+    if (fim === -1) {
+      // Fail-closed: <!-- no meio da linha sem --> na mesma linha reprova e não abre bloco multilinha.
+      inlineAberto = true;
+      textoVisivel += seg.valor.slice(idxAbre);
+      pos = seg.fim;
+      segIdx += 1;
+      continue;
+    }
+    pos = fim + 3;
+  }
+
+  return { emComentarioHtml, textoVisivel, inlineAberto };
+}
+
 function extrairLinhasForaDeCodigo(normalizado) {
   const linhas = normalizado.split('\n');
   const resultado = [];
   const cercasIndentadas = [];
+  const comentariosHtmlInlineAbertos = [];
   let cercaAtiva = null;
   let emComentarioHtml = false;
 
@@ -360,33 +527,14 @@ function extrairLinhasForaDeCodigo(normalizado) {
       continue;
     }
 
-    // Comentários HTML (single-line e multilinha) são ignorados até "-->" (aberto no EOF reprova fail-closed).
-    let pos = 0;
-    let textoVisivel = '';
-    while (pos < linha.length) {
-      if (emComentarioHtml) {
-        const fim = linha.indexOf('-->', pos);
-        if (fim === -1) {
-          pos = linha.length;
-        } else {
-          emComentarioHtml = false;
-          pos = fim + 3;
-        }
-      } else {
-        const inicio = linha.indexOf('<!--', pos);
-        if (inicio === -1) {
-          textoVisivel += linha.slice(pos);
-          pos = linha.length;
-        } else {
-          textoVisivel += linha.slice(pos, inicio);
-          emComentarioHtml = true;
-          pos = inicio + 4;
-        }
-      }
+    // Comentários HTML: bloco multilinha só abre com ^ {0,3}<!--; delimitadores em código inline não abrem/fecham comentário.
+    const estadoLinha = processarLinhaComentarioHtml(linha, emComentarioHtml);
+    emComentarioHtml = estadoLinha.emComentarioHtml;
+    if (estadoLinha.inlineAberto) {
+      comentariosHtmlInlineAbertos.push(linha);
     }
-
-    if (textoVisivel.trim() !== '') {
-      resultado.push(textoVisivel);
+    if (estadoLinha.textoVisivel.trim() !== '') {
+      resultado.push(estadoLinha.textoVisivel);
     }
   }
 
@@ -395,6 +543,7 @@ function extrairLinhasForaDeCodigo(normalizado) {
     blocoCodigoAberto: cercaAtiva !== null,
     cercasIndentadas,
     comentarioHtmlAberto: emComentarioHtml,
+    comentariosHtmlInlineAbertos,
   };
 }
 
@@ -737,8 +886,13 @@ export function parsePadrao(markdown) {
   }
 
   const normalizado = markdown.replace(/\r\n?/g, '\n');
-  const { linhas, blocoCodigoAberto, cercasIndentadas, comentarioHtmlAberto } =
-    extrairLinhasForaDeCodigo(normalizado);
+  const {
+    linhas,
+    blocoCodigoAberto,
+    cercasIndentadas,
+    comentarioHtmlAberto,
+    comentariosHtmlInlineAbertos,
+  } = extrairLinhasForaDeCodigo(normalizado);
   const textoForaDeCodigo = linhas.join('\n');
 
   const matchesReavaliacao = [
@@ -869,6 +1023,7 @@ export function parsePadrao(markdown) {
     blocoCodigoAberto,
     cercasIndentadas,
     comentarioHtmlAberto,
+    comentariosHtmlInlineAbertos,
   };
 }
 
@@ -910,6 +1065,23 @@ export function validarPadrao(entrada, { hoje } = {}) {
     registrar(
       'comentario-html-aberto',
       'Comentário HTML (<!--) aberto sem fechamento (-->) até o fim do documento.',
+    );
+  }
+
+  if (
+    Array.isArray(dados.comentariosHtmlInlineAbertos) &&
+    dados.comentariosHtmlInlineAbertos.length > 0
+  ) {
+    for (const linhaCom of dados.comentariosHtmlInlineAbertos) {
+      registrar(
+        'comentario-html-inline-aberto',
+        `Comentário HTML inline (<!--) sem fechamento (-->) na mesma linha não é permitido (bloco multilinha só abre com ^ {0,3}<!--): "${String(linhaCom).trim()}".`,
+      );
+    }
+  } else if (dados.comentarioHtmlInlineAberto === true) {
+    registrar(
+      'comentario-html-inline-aberto',
+      'Comentário HTML inline (<!--) sem fechamento (-->) na mesma linha não é permitido (bloco multilinha só abre com ^ {0,3}<!--).',
     );
   }
 
@@ -1033,11 +1205,9 @@ export function validarPadrao(entrada, { hoje } = {}) {
         const donoLimpo = passo.dono.trim();
         const donoSemMarkdown = normalizarDono(donoLimpo);
         const donoNormalizado = donoSemMarkdown.toLowerCase();
-        const chavePlaceholder = normalizarParaPlaceholder(donoSemMarkdown);
-        const donoSemPontuacaoExterna = donoSemMarkdown
-          .replace(/^[.,;:!?…*_~`]+|[.,;:!?…*_~`]+$/g, '')
-          .trim();
-        const ehTemplateAngular = /^<[^<>]+>$/.test(donoSemPontuacaoExterna);
+        const { chave: chavePlaceholder, ehTemplateAngular } =
+          analisarPlaceholderDono(donoSemMarkdown);
+        const donoParaMultiplo = normalizarDonoParaMultiplo(donoSemMarkdown);
         if (
           !donoSemMarkdown ||
           !chavePlaceholder ||
@@ -1050,7 +1220,7 @@ export function validarPadrao(entrada, { hoje } = {}) {
             'passo-sem-dono',
             `${rotulo} possui dono inválido ou genérico/placeholder ("${donoLimpo}"); informe um único responsável nominal com letras.`,
           );
-        } else if (REGEX_DONO_MULTIPLO.test(donoSemMarkdown)) {
+        } else if (REGEX_DONO_MULTIPLO.test(donoParaMultiplo)) {
           registrar(
             'passo-dono-multiplo',
             `${rotulo} define múltiplos donos ("${donoLimpo}"); cada passo exige dono único.`,
@@ -1120,6 +1290,15 @@ function resolverCadenciaDetalhada(snapshot, markdown) {
     if (dados.comentarioHtmlAberto === true) {
       throw new Error(
         'Comentário HTML aberto sem fechamento no padrão operacional (comentario-html-aberto).',
+      );
+    }
+    if (
+      (Array.isArray(dados.comentariosHtmlInlineAbertos) &&
+        dados.comentariosHtmlInlineAbertos.length > 0) ||
+      dados.comentarioHtmlInlineAberto === true
+    ) {
+      throw new Error(
+        'Comentário HTML inline aberto sem fechamento na mesma linha no padrão operacional (comentario-html-inline-aberto).',
       );
     }
     if ((dados.contagemReavaliacao ?? 0) > 1) {
@@ -1745,8 +1924,17 @@ export function formatarRelatorio(entrada, opcoes = {}) {
         ? relatorio.pendencias
         : null;
 
+  const destinoDivergente =
+    typeof opcoes.destinoDivergente === 'boolean'
+      ? opcoes.destinoDivergente
+      : ehCombinado && typeof entrada.destinoDivergente === 'boolean'
+        ? entrada.destinoDivergente
+        : typeof relatorio.destinoDivergente === 'boolean'
+          ? relatorio.destinoDivergente
+          : false;
+
   const okAntes = typeof relatorio.okAntes === 'boolean' ? relatorio.okAntes : relatorio.ok;
-  const okDepois =
+  const okDepoisBruto =
     ehCombinado && typeof entrada.okDepois === 'boolean'
       ? entrada.okDepois
       : typeof relatorio.okDepois === 'boolean'
@@ -1754,6 +1942,7 @@ export function formatarRelatorio(entrada, opcoes = {}) {
         : pendencias !== null
           ? pendencias.length === 0
           : null;
+  const okDepois = destinoDivergente ? false : okDepoisBruto;
   const okProjetado =
     ehCombinado && typeof entrada.okProjetado === 'boolean'
       ? entrada.okProjetado
@@ -1836,6 +2025,10 @@ export function formatarRelatorio(entrada, opcoes = {}) {
     linhas.push(`- ${rotuloOkDepois}: ${okDepois ? 'sim' : 'não'}`);
   }
 
+  if (destinoDivergente) {
+    linhas.push('- Estado real do destino (--aplicar): não verificado/divergente');
+  }
+
   if (okProjetado !== null) {
     linhas.push(`- OK projetado (projeção após correções): ${okProjetado ? 'sim' : 'não'}`);
   }
@@ -1893,7 +2086,11 @@ export function formatarRelatorio(entrada, opcoes = {}) {
     }
   }
   if (pendencias !== null) {
-    linhas.push(`- Pendências bloqueantes: ${pendencias.length}`);
+    const sufixoDestino =
+      destinoDivergente && pendencias.length === 0
+        ? ' (destino --aplicar não verificado/divergente)'
+        : '';
+    linhas.push(`- Pendências bloqueantes: ${pendencias.length}${sufixoDestino}`);
   }
 
   linhas.push('', '## Divergências detectadas', '');
@@ -1938,13 +2135,18 @@ export function formatarRelatorio(entrada, opcoes = {}) {
 
   if (pendencias !== null) {
     linhas.push('', '## Pendências bloqueantes', '');
-    if (pendencias.length === 0) {
+    if (pendencias.length === 0 && !destinoDivergente) {
       linhas.push('- Nenhuma pendência bloqueante.');
     } else {
       for (const pend of pendencias) {
         const refTexto = pend.ref === null || pend.ref === undefined ? 'geral' : `#${pend.ref}`;
         linhas.push(
           `- [PENDENTE] \`${pend.codigo}\` (ref: ${refTexto}): ${pend.detalhe} — Ação: ${pend.correcao}`,
+        );
+      }
+      if (destinoDivergente) {
+        linhas.push(
+          '- [PENDENTE] Estado real do destino (--aplicar) não verificado ou divergente das filas do snapshot.',
         );
       }
     }
@@ -2196,6 +2398,7 @@ export function executarCli(args, ioOverrides = {}) {
       const gravacoes = { filas: false, estado: false };
       let erroGravacao = null;
       let tipoErro = null;
+      let destinoDivergente = false;
       let erroLiberacaoLock = null;
       let erroInterno = null;
       let resultado = null;
@@ -2314,7 +2517,7 @@ export function executarCli(args, ioOverrides = {}) {
           aplicar: false,
         });
 
-        // Se --aplicar aponta para destino existente, exige igualdade profunda no destino canônico; divergência emite relatório com erro e zero persistência.
+        // Se --aplicar aponta para destino existente, exige igualdade profunda no destino canônico; divergência emite relatório com erro, okDepois=false e zero persistência.
         if (destinoAplicar) {
           let conteudoDestino = null;
           try {
@@ -2323,6 +2526,7 @@ export function executarCli(args, ioOverrides = {}) {
             if (erro && erro.code === 'ENOENT') {
               conteudoDestino = null;
             } else {
+              destinoDivergente = true;
               tipoErro = 'erro-leitura-destino';
               erroGravacao = `Falha ao ler destino de --aplicar (${destinoAplicar}): ${erro.message}`;
               io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
@@ -2333,6 +2537,7 @@ export function executarCli(args, ioOverrides = {}) {
             try {
               parsedDestino = JSON.parse(conteudoDestino);
             } catch (erroJson) {
+              destinoDivergente = true;
               tipoErro = 'recusa-pre-gravacao';
               erroGravacao = `Destino de --aplicar (${destinoAplicar}) contém JSON inválido: ${erroJson.message}`;
               io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
@@ -2343,11 +2548,24 @@ export function executarCli(args, ioOverrides = {}) {
                 merges: snapshotEfetivo.filas.merges,
               };
               if (!saoProfundamenteIguais(parsedDestino, filasEsperadas)) {
+                destinoDivergente = true;
                 tipoErro = 'recusa-pre-gravacao';
                 erroGravacao = `Destino de --aplicar (${destinoAplicar}) diverge das filas do snapshot; recusa sobrescrever sem novo snapshot.`;
                 io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
               }
             }
+          }
+          if (destinoDivergente) {
+            resultado = {
+              ...resultado,
+              okDepois: false,
+              destinoDivergente: true,
+              relatorio: {
+                ...resultado.relatorio,
+                okDepois: false,
+                destinoDivergente: true,
+              },
+            };
           }
         }
 
@@ -2454,6 +2672,7 @@ export function executarCli(args, ioOverrides = {}) {
           erro: erroGravacao,
           tipoErro,
           simulacao,
+          destinoDivergente,
         }),
       );
       io.stdout('');
@@ -2471,6 +2690,7 @@ export function executarCli(args, ioOverrides = {}) {
             filasResultantes: resultado.filasResultantes,
             pendencias: resultado.pendencias,
             gravacoes,
+            ...(destinoDivergente ? { destinoDivergente: true } : {}),
             ...(erroGravacao ? { erro: erroGravacao, tipoErro } : {}),
           },
           null,

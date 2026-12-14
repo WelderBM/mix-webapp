@@ -286,6 +286,36 @@ function criarIoMemoria(
   };
 }
 
+function criarIoEspiaoZeroEscrita(ioBase) {
+  let escreveu = false;
+  return {
+    obterEscreveu: () => escreveu,
+    io: {
+      ...ioBase,
+      writeFile: (caminho, conteudo, opcoes) => {
+        escreveu = true;
+        return ioBase.writeFile(caminho, conteudo, opcoes);
+      },
+      openExclusive: (caminho) => {
+        escreveu = true;
+        return ioBase.openExclusive(caminho);
+      },
+      writeFd: (fd, conteudo) => {
+        escreveu = true;
+        return ioBase.writeFd(fd, conteudo);
+      },
+      rename: (origem, destino) => {
+        escreveu = true;
+        return ioBase.rename(origem, destino);
+      },
+      unlink: (caminho) => {
+        escreveu = true;
+        return ioBase.unlink(caminho);
+      },
+    },
+  };
+}
+
 describe('parsePadrao', () => {
   it('extrai reavaliação, cadência, releitura, passos e passosMalformados', () => {
     const parsed = parsePadrao(FIXTURE_PADRAO_VALIDO);
@@ -631,6 +661,7 @@ Cadência de reconciliação (horas): 6
     expect(parsed.blocoCodigoAberto).toBe(false);
     expect(parsed.cercasIndentadas).toEqual([]);
     expect(parsed.comentarioHtmlAberto).toBe(false);
+    expect(parsed.comentariosHtmlInlineAbertos).toEqual([]);
     expect(parsed.temReleitura).toBe(true);
     expect(parsed.passos.length).toBeGreaterThanOrEqual(1);
     expect(parsed.passosMalformados).toEqual([]);
@@ -1340,6 +1371,258 @@ Cadência de reconciliação (horas): 6
     expect(parsedOk.passos[0].contagemDono).toBe(1);
     expect(parsedOk.passos[0].contagemPrazo).toBe(1);
     expect(validarPadrao(mdSemFalsoPositivo, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I22: conjunção formatada em markdown reprova dono múltiplo (*e*, _ou_, ~~and~~) sem quebrar nomes com hífen', () => {
+    const mdMultiplosFormatados = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Italico e — dono: Russell *e* Welder — prazo: 2026-12-20
+- [ ] Underline ou — dono: Russell _ou_ Welder — prazo: 2026-12-20
+- [ ] Tachado and — dono: Russell ~~and~~ Welder — prazo: 2026-12-20
+- [ ] Duplo underline e — dono: Russell __e__ Welder — prazo: 2026-12-20
+- [ ] Negrito italico e — dono: Russell ***e*** Welder — prazo: 2026-12-20
+- [ ] Combinado ou — dono: Russell *_ou_* Welder — prazo: 2026-12-20
+- [ ] Nomes em negrito com e italico — dono: **Russell** *e* **Welder** — prazo: 2026-12-20
+- [ ] Enfase assimetrica — dono: Russell *e Welder* — prazo: 2026-12-20
+- [ ] Nome com hifen valido — dono: Ana-Maria — prazo: 2026-12-20
+- [ ] Nome composto com hifen — dono: Jean-Luc Picard — prazo: 2026-12-20
+- [ ] Agente com hifen — dono: Claude-Code — prazo: 2026-12-20
+- [ ] Identificador hifenizado com e — dono: Equipe-e-Ops — prazo: 2026-12-20
+`;
+
+    const resMultiplos = validarPadrao(mdMultiplosFormatados, { hoje: '2026-12-14' });
+    const codigosMultiplos = resMultiplos.problemas.map((p) => p.codigo);
+    expect(resMultiplos.ok).toBe(false);
+    expect(codigosMultiplos.filter((c) => c === 'passo-dono-multiplo')).toHaveLength(8);
+    expect(codigosMultiplos).not.toContain('passo-sem-dono');
+    for (const nomeValido of ['Ana-Maria', 'Jean-Luc Picard', 'Claude-Code', 'Equipe-e-Ops']) {
+      expect(resMultiplos.problemas.some((p) => p.detalhe.includes(nomeValido))).toBe(false);
+    }
+
+    const mdNomesHifenValidos = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Dono Ana-Maria — dono: Ana-Maria — prazo: 2026-12-20
+- [ ] Dono Jean-Luc — dono: Jean-Luc Picard — prazo: 2026-12-20
+- [ ] Dono Claude-Code — dono: Claude-Code — prazo: 2026-12-20
+- [ ] Dono Equipe-e-Ops — dono: Equipe-e-Ops — prazo: 2026-12-20
+`;
+    expect(validarPadrao(mdNomesHifenValidos, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I-F: template angular em qualquer estado intermediário da normalização reprova ([<agente>], "<agente>", (<nome>))', () => {
+    const mdTemplates = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Colchete angular — dono: [<agente>] — prazo: 2026-12-20
+- [ ] Aspas duplas angular — dono: "<agente>" — prazo: 2026-12-20
+- [ ] Parenteses angular — dono: (<nome>) — prazo: 2026-12-20
+- [ ] Chaves angular — dono: {<responsavel>} — prazo: 2026-12-20
+- [ ] Aspas simples angular — dono: '<agente>' — prazo: 2026-12-20
+- [ ] Colchete italico ponto angular — dono: [*<agente>*]. — prazo: 2026-12-20
+- [ ] Aninhado tachado angular — dono: ([~~<nome>~~].). — prazo: 2026-12-20
+- [ ] Backtick colchete angular — dono: \`[<agente>]\` — prazo: 2026-12-20
+- [ ] Negrito angular — dono: **<agente>** — prazo: 2026-12-20
+- [ ] Duplo angular — dono: <<agente>> — prazo: 2026-12-20
+- [ ] Dono nominal valido — dono: João Jr. — prazo: 2026-12-20
+`;
+
+    const resTemplates = validarPadrao(mdTemplates, { hoje: '2026-12-14' });
+    const codigosTemplates = resTemplates.problemas.map((p) => p.codigo);
+    expect(resTemplates.ok).toBe(false);
+    expect(codigosTemplates.filter((c) => c === 'passo-sem-dono')).toHaveLength(10);
+    expect(resTemplates.problemas.some((p) => p.detalhe.includes('João Jr.'))).toBe(false);
+  });
+
+  it('I23/I-E: comentário HTML fail-closed (bloco só abre com ^ {0,3}<!--; inline/código inline sem --> reprova; delimitador em código inline não abre/fecha)', () => {
+    const baseValida = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+`;
+
+    // 1) Bloco aberto com 0 a 3 espaços (ex.: 3 espaços) e fechado com --> real é válido.
+    const mdBloco3Espacos = `${baseValida}
+   <!--
+   - [ ] Passo comentado com 3 espaços — dono: TBD — prazo: 2020-01-01
+   -->
+`;
+    const parsed3Esp = parsePadrao(mdBloco3Espacos);
+    expect(parsed3Esp.comentarioHtmlAberto).toBe(false);
+    expect(parsed3Esp.comentariosHtmlInlineAbertos).toEqual([]);
+    expect(validarPadrao(mdBloco3Espacos, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+
+    // 2) Exemplo chefe+voto: 4 espaços ou tab antes de <!-- NÃO abre bloco multilinha -> reprova comentario-html-inline-aberto e passo vencido segue visível.
+    for (const indentInvalido of ['    ', '\t']) {
+      const mdIndentInvalido = `${baseValida}
+${indentInvalido}<!-- tenta abrir bloco com indentação inválida
+- [ ] Passo escondido vencido — dono: TBD — prazo: 2020-01-01
+-->
+`;
+      const parsedInd = parsePadrao(mdIndentInvalido);
+      expect(parsedInd.comentarioHtmlAberto).toBe(false);
+      expect(parsedInd.comentariosHtmlInlineAbertos).toHaveLength(1);
+      const resInd = validarPadrao(mdIndentInvalido, { hoje: '2026-12-14' });
+      expect(resInd.ok).toBe(false);
+      expect(resInd.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining(['comentario-html-inline-aberto', 'passo-sem-dono', 'passo-vencido']),
+      );
+      expect(() => resolverCadencia({}, mdIndentInvalido)).toThrow(/comentario-html-inline-aberto/i);
+    }
+
+    // 3) Exemplo chefe+voto: <!-- no meio da linha sem --> na mesma linha NÃO abre bloco multilinha -> passo vencido segue visível e reprova.
+    const mdMeioLinhaComPasso = `${baseValida}
+Texto no meio da linha <!-- tenta abrir bloco
+- [ ] Passo escondido vencido — dono: TBD — prazo: 2020-01-01
+-->
+`;
+    const parsedMeio = parsePadrao(mdMeioLinhaComPasso);
+    expect(parsedMeio.comentarioHtmlAberto).toBe(false);
+    expect(parsedMeio.comentariosHtmlInlineAbertos).toHaveLength(1);
+    const resMeio = validarPadrao(mdMeioLinhaComPasso, { hoje: '2026-12-14' });
+    expect(resMeio.ok).toBe(false);
+    expect(resMeio.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['comentario-html-inline-aberto', 'passo-sem-dono', 'passo-vencido']),
+    );
+    expect(() => resolverCadencia({}, mdMeioLinhaComPasso)).toThrow(/comentario-html-inline-aberto/i);
+
+    // Mesmo sem passo vencido depois, <!-- no meio da linha sem --> na mesma linha reprova fail-closed.
+    const mdMeioLinhaSoTexto = `${baseValida}
+Nota qualquer <!-- aberto no meio da linha
+-->
+`;
+    const resMeioTexto = validarPadrao(mdMeioLinhaSoTexto, { hoje: '2026-12-14' });
+    expect(resMeioTexto.ok).toBe(false);
+    expect(resMeioTexto.problemas.map((p) => p.codigo)).toContain('comentario-html-inline-aberto');
+    expect(() => resolverCadencia({}, mdMeioLinhaSoTexto)).toThrow(/comentario-html-inline-aberto/i);
+
+    // 4) Exemplo chefe+voto: `<!--` em código inline sem --> na mesma linha NÃO abre bloco, NÃO esconde passo vencido e reprova fail-closed.
+    const mdCodigoInlineAbertoComPasso = `${baseValida}
+Prosa explicando que \`<!--\` abre comentário HTML.
+- [ ] Passo escondido vencido — dono: TBD — prazo: 2020-01-01
+Prosa explicando que \`-->\` fecha comentário HTML.
+`;
+    const parsedCodAberto = parsePadrao(mdCodigoInlineAbertoComPasso);
+    expect(parsedCodAberto.comentarioHtmlAberto).toBe(false);
+    expect(parsedCodAberto.comentariosHtmlInlineAbertos).toHaveLength(1);
+    const resCodAberto = validarPadrao(mdCodigoInlineAbertoComPasso, { hoje: '2026-12-14' });
+    expect(resCodAberto.ok).toBe(false);
+    expect(resCodAberto.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['comentario-html-inline-aberto', 'passo-sem-dono', 'passo-vencido']),
+    );
+    expect(() => resolverCadencia({}, mdCodigoInlineAbertoComPasso)).toThrow(
+      /comentario-html-inline-aberto/i,
+    );
+
+    // Mesmo só prosa com `<!--` sem `-->` na mesma linha reprova fail-closed.
+    const mdCodigoInlineSoProsa = `${baseValida}
+Evite deixar \`<!--\` aberto no documento.
+`;
+    const resCodProsa = validarPadrao(mdCodigoInlineSoProsa, { hoje: '2026-12-14' });
+    expect(resCodProsa.ok).toBe(false);
+    expect(resCodProsa.problemas.map((p) => p.codigo)).toContain('comentario-html-inline-aberto');
+    expect(() => resolverCadencia({}, mdCodigoInlineSoProsa)).toThrow(
+      /comentario-html-inline-aberto/i,
+    );
+
+    // 5) Delimitador em código inline na mesma linha NÃO abre comentário nem oculta campos entre `<!--` e `-->`.
+    const mdCodigoInlineMesmaLinhaOcultando = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo com codigo inline — dono: Russell — prazo: 2026-12-20 \`<!--\` — dono: Welder \`-->\`
+`;
+    const parsedCodMesma = parsePadrao(mdCodigoInlineMesmaLinhaOcultando);
+    expect(parsedCodMesma.comentariosHtmlInlineAbertos).toEqual([]);
+    expect(parsedCodMesma.passos[0].contagemDono).toBe(2);
+    const resCodMesma = validarPadrao(mdCodigoInlineMesmaLinhaOcultando, { hoje: '2026-12-14' });
+    expect(resCodMesma.ok).toBe(false);
+    expect(resCodMesma.problemas.map((p) => p.codigo)).toContain('passo-campo-repetido');
+
+    // Prosa válida mencionando `<!-- ... -->` (ou `<!--` e `-->`) na mesma linha continua ok.
+    const mdProsaCodigoInlineValida = `${baseValida}
+Comentários HTML usam \`<!-- ... -->\` (delimitadores \`<!--\` e \`-->\` na mesma linha).
+`;
+    expect(validarPadrao(mdProsaCodigoInlineValida, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+
+    // 6) Delimitador `-->` em código inline NÃO fecha comentário (nem de bloco nem inline).
+    const mdBlocoNaoFechaEmCodigoInline = `${baseValida}
+<!--
+exemplo com \`-->\` em código inline não fecha bloco
+`;
+    const parsedNaoFechaBloco = parsePadrao(mdBlocoNaoFechaEmCodigoInline);
+    expect(parsedNaoFechaBloco.comentarioHtmlAberto).toBe(true);
+    const resNaoFechaBloco = validarPadrao(mdBlocoNaoFechaEmCodigoInline, { hoje: '2026-12-14' });
+    expect(resNaoFechaBloco.ok).toBe(false);
+    expect(resNaoFechaBloco.problemas.map((p) => p.codigo)).toContain('comentario-html-aberto');
+    expect(() => resolverCadencia({}, mdBlocoNaoFechaEmCodigoInline)).toThrow(
+      /comentario-html-aberto/i,
+    );
+
+    const mdInlineNaoFechaEmCodigoInline = `${baseValida}
+Texto <!-- comentário inline com \`-->\` em código inline
+`;
+    const parsedNaoFechaInline = parsePadrao(mdInlineNaoFechaEmCodigoInline);
+    expect(parsedNaoFechaInline.comentarioHtmlAberto).toBe(false);
+    expect(parsedNaoFechaInline.comentariosHtmlInlineAbertos).toHaveLength(1);
+    const resNaoFechaInline = validarPadrao(mdInlineNaoFechaEmCodigoInline, { hoje: '2026-12-14' });
+    expect(resNaoFechaInline.ok).toBe(false);
+    expect(resNaoFechaInline.problemas.map((p) => p.codigo)).toContain(
+      'comentario-html-inline-aberto',
+    );
+    expect(() => resolverCadencia({}, mdInlineNaoFechaEmCodigoInline)).toThrow(
+      /comentario-html-inline-aberto/i,
+    );
+
+    // Bloco com `-->` em código inline fechado depois por --> real passa.
+    const mdBlocoComCodigoInlineFechado = `${baseValida}
+<!--
+exemplo com \`-->\` em código inline ignorado até o fechamento real
+-->
+`;
+    expect(validarPadrao(mdBlocoComCodigoInlineFechado, { hoje: '2026-12-14' })).toEqual({
       ok: true,
       problemas: [],
     });
@@ -2742,18 +3025,11 @@ describe('executarCli', () => {
         },
         { symlinks: cenario.symlinks },
       );
-      let escreveu = false;
-      const ioEspiao = {
-        ...mem.io,
-        writeFile: (caminho, conteudo, opcoes) => {
-          escreveu = true;
-          mem.io.writeFile(caminho, conteudo, opcoes);
-        },
-      };
+      const espiao = criarIoEspiaoZeroEscrita(mem.io);
 
-      const code = executarCli(cenario.args, ioEspiao);
+      const code = executarCli(cenario.args, espiao.io);
       expect(code, cenario.nome).toBe(1);
-      expect(escreveu, cenario.nome).toBe(false);
+      expect(espiao.obterEscreveu(), cenario.nome).toBe(false);
       expect(mem.saidas, cenario.nome).toEqual([]);
       expect(mem.erros.join('\n'), cenario.nome).toMatch(/Colisão de caminhos/i);
       expect(mem.arquivos.get('snap.json'), cenario.nome).toBe(snapStr);
@@ -3207,17 +3483,10 @@ describe('executarCli', () => {
         },
         { symlinks: caso.symlinks, hardlinks: caso.hardlinks },
       );
-      let escreveu = false;
-      const ioEspiao = {
-        ...mem.io,
-        writeFile: (caminho, conteudo, opcoes) => {
-          escreveu = true;
-          mem.io.writeFile(caminho, conteudo, opcoes);
-        },
-      };
-      const code = executarCli(caso.args, ioEspiao);
+      const espiao = criarIoEspiaoZeroEscrita(mem.io);
+      const code = executarCli(caso.args, espiao.io);
       expect(code, caso.nome).toBe(1);
-      expect(escreveu, caso.nome).toBe(false);
+      expect(espiao.obterEscreveu(), caso.nome).toBe(false);
       expect(mem.saidas, caso.nome).toEqual([]);
       expect(mem.erros.join('\n'), caso.nome).toMatch(/Colisão de caminhos|Symlink/i);
     }
@@ -3550,18 +3819,11 @@ describe('executarCli', () => {
           'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
           'snap.json': JSON.stringify(caso.snap),
         });
-        let escreveu = false;
-        const ioEspiao = {
-          ...mem.io,
-          writeFile: (caminho, conteudo, opcoes) => {
-            escreveu = true;
-            mem.io.writeFile(caminho, conteudo, opcoes);
-          },
-        };
+        const espiao = criarIoEspiaoZeroEscrita(mem.io);
 
-        const code = executarCli(modo.args, ioEspiao);
+        const code = executarCli(modo.args, espiao.io);
         expect(code, `${caso.nome} (${modo.rotulo})`).toBe(1);
-        expect(escreveu, `${caso.nome} (${modo.rotulo})`).toBe(false);
+        expect(espiao.obterEscreveu(), `${caso.nome} (${modo.rotulo})`).toBe(false);
         expect(mem.saidas, `${caso.nome} (${modo.rotulo})`).toEqual([]);
         expect(mem.erros.join('\n'), `${caso.nome} (${modo.rotulo})`).toMatch(/agora/i);
         expect(mem.arquivos.has('filas.json')).toBe(false);
@@ -3782,16 +4044,10 @@ describe('executarCli', () => {
         },
         { hardlinks: caso.hardlinks },
       );
-      let escreveu = false;
-      const codeHard = executarCli(caso.args, {
-        ...memHard.io,
-        writeFile: (c, v, o) => {
-          escreveu = true;
-          memHard.io.writeFile(c, v, o);
-        },
-      });
+      const espiaoHard = criarIoEspiaoZeroEscrita(memHard.io);
+      const codeHard = executarCli(caso.args, espiaoHard.io);
       expect(codeHard, caso.nome).toBe(1);
-      expect(escreveu, caso.nome).toBe(false);
+      expect(espiaoHard.obterEscreveu(), caso.nome).toBe(false);
       expect(memHard.saidas, caso.nome).toEqual([]);
       expect(memHard.erros.join('\n'), caso.nome).toMatch(/hardlink|nlink/i);
     }
@@ -3982,6 +4238,116 @@ describe('executarCli', () => {
     const payloadPathPos = JSON.parse(jsonPathPos);
     expect(payloadPathPos.tipoErro).toBe('erro-gravacao');
     expect(payloadPathPos.gravacoes).toEqual({ filas: true, estado: false });
+  });
+
+  it('I24: destino --aplicar divergente, JSON inválido ou ilegível retorna okDepois:false e markdown não declara OK final sim mesmo com snapshot limpo', () => {
+    const snapLimpo = criarSnapshotBase();
+
+    // 1) Snapshot limpo + destino --aplicar divergente.
+    const destinoDivergenteStr = JSON.stringify({
+      issues: [
+        { ref: 694, estado: 'despachada' },
+        { ref: 999, estado: 'aguardando' },
+      ],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+    });
+    const memDiv = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapLimpo),
+      'filas.json': destinoDivergenteStr,
+    });
+    const codeDiv = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+      memDiv.io,
+    );
+    expect(codeDiv).toBe(1);
+    expect(memDiv.arquivos.get('filas.json')).toBe(destinoDivergenteStr);
+    expect(memDiv.arquivos.has('estado.json')).toBe(false);
+    const [mdDiv, , jsonDiv] = memDiv.saidas;
+    expect(mdDiv).toContain('OK inicial: sim');
+    expect(mdDiv).toContain('OK final (estado real): não');
+    expect(mdDiv).not.toMatch(/OK final[^:\n]*:\s*sim/i);
+    expect(mdDiv).toContain('Estado real do destino (--aplicar): não verificado/divergente');
+    expect(mdDiv).not.toContain('Nenhuma pendência bloqueante.');
+    expect(mdDiv).toContain('Status de gravação: recusada pré-gravação');
+    expect(mdDiv).toContain('Recusa pré-gravação:');
+    const payloadDiv = JSON.parse(jsonDiv);
+    expect(payloadDiv.okAntes).toBe(true);
+    expect(payloadDiv.okDepois).toBe(false);
+    expect(payloadDiv.okProjetado).toBe(true);
+    expect(payloadDiv.destinoDivergente).toBe(true);
+    expect(payloadDiv.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadDiv.tipoErro).toBe('recusa-pre-gravacao');
+    expect(payloadDiv.erro).toMatch(/diverge/i);
+
+    // 2) Snapshot limpo + destino --aplicar com JSON inválido.
+    const memJsonInv = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapLimpo),
+      'filas.json': '{invalido',
+    });
+    const codeJsonInv = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+      memJsonInv.io,
+    );
+    expect(codeJsonInv).toBe(1);
+    expect(memJsonInv.arquivos.get('filas.json')).toBe('{invalido');
+    expect(memJsonInv.arquivos.has('estado.json')).toBe(false);
+    const [mdJsonInv, , jsonJsonInv] = memJsonInv.saidas;
+    expect(mdJsonInv).toContain('OK inicial: sim');
+    expect(mdJsonInv).toContain('OK final (estado real): não');
+    expect(mdJsonInv).not.toMatch(/OK final[^:\n]*:\s*sim/i);
+    expect(mdJsonInv).toContain('Estado real do destino (--aplicar): não verificado/divergente');
+    expect(mdJsonInv).not.toContain('Nenhuma pendência bloqueante.');
+    expect(mdJsonInv).toContain('Status de gravação: recusada pré-gravação');
+    expect(mdJsonInv).toContain('Recusa pré-gravação:');
+    const payloadJsonInv = JSON.parse(jsonJsonInv);
+    expect(payloadJsonInv.okAntes).toBe(true);
+    expect(payloadJsonInv.okDepois).toBe(false);
+    expect(payloadJsonInv.okProjetado).toBe(true);
+    expect(payloadJsonInv.destinoDivergente).toBe(true);
+    expect(payloadJsonInv.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadJsonInv.tipoErro).toBe('recusa-pre-gravacao');
+    expect(payloadJsonInv.erro).toMatch(/JSON inválido/i);
+
+    // 3) Snapshot limpo + destino --aplicar ilegível (EACCES).
+    const memIlegivel = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapLimpo),
+      'filas.json': JSON.stringify(snapLimpo.filas),
+    });
+    const codeIlegivel = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+      {
+        ...memIlegivel.io,
+        readFile: (caminho) => {
+          if (path.resolve(caminho) === path.resolve('filas.json')) {
+            const erro = new Error('EACCES: permissão negada ao ler filas.json');
+            erro.code = 'EACCES';
+            throw erro;
+          }
+          return memIlegivel.io.readFile(caminho);
+        },
+      },
+    );
+    expect(codeIlegivel).toBe(1);
+    expect(memIlegivel.arquivos.has('estado.json')).toBe(false);
+    const [mdIlegivel, , jsonIlegivel] = memIlegivel.saidas;
+    expect(mdIlegivel).toContain('OK inicial: sim');
+    expect(mdIlegivel).toContain('OK final (estado real): não');
+    expect(mdIlegivel).not.toMatch(/OK final[^:\n]*:\s*sim/i);
+    expect(mdIlegivel).toContain('Estado real do destino (--aplicar): não verificado/divergente');
+    expect(mdIlegivel).not.toContain('Nenhuma pendência bloqueante.');
+    expect(mdIlegivel).toContain('Status de gravação: recusada pré-gravação (erro de leitura)');
+    expect(mdIlegivel).toContain('Erro de leitura pré-gravação:');
+    const payloadIlegivel = JSON.parse(jsonIlegivel);
+    expect(payloadIlegivel.okAntes).toBe(true);
+    expect(payloadIlegivel.okDepois).toBe(false);
+    expect(payloadIlegivel.okProjetado).toBe(true);
+    expect(payloadIlegivel.destinoDivergente).toBe(true);
+    expect(payloadIlegivel.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadIlegivel.tipoErro).toBe('erro-leitura-destino');
+    expect(payloadIlegivel.erro).toMatch(/Falha ao ler destino de --aplicar/i);
   });
 });
 
