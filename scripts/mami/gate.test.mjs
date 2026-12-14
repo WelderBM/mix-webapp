@@ -56,6 +56,56 @@ describe("mami/gate estados", () => {
 
 import { TRANSICOES, ESTADOS, normalizarEstado, validarTransicao } from "./gate.mjs";
 const base = { sha, checks: { ci: "success" }, veredito: { bloqueantes: 0, sha } };
+describe("mami/gate revisor-chefe (#681)", () => {
+  const implementador = "codex 1";
+  const vereditoChefe = { chefe: "agy-gemini", rubrica: "workflow", bloqueantes: 0, importantes: 0, sha };
+  const entrada = { ...base, implementador, vereditoChefe };
+  const revisar = (campos) => avaliar({ ...entrada, vereditoChefe: { ...vereditoChefe, ...campos } });
+
+  it("libera com chefe válido no head e mantém compatibilidade sem os dois campos", () => {
+    expect(avaliar(base).estado).toBe("liberado");
+    expect(avaliar(entrada).estado).toBe("liberado");
+    expect(revisar({ chefe: "codex 2", sha: sha.toUpperCase() }).estado).toBe("liberado");
+  });
+  it("aguarda veredito nulo ou ausente sem vermelho", () => {
+    for (const dados of [{ ...entrada, vereditoChefe: null }, { ...base, implementador }]) {
+      expect(formatarSaida(avaliar(dados))).toBe("pendente: aguardando veredito do revisor-chefe");
+    }
+  });
+  it("bloqueia outro SHA, o próprio implementador e Russell", () => {
+    expect(formatarSaida(revisar({ sha: "b".repeat(40) }))).toBe("bloqueado: veredito do chefe de outro SHA");
+    for (const chefe of [implementador, "  CoDeX   1 ", "russell", " Russell-sessão ", "RUSSELL_2"])
+      expect(revisar({ chefe }).estado).toBe("bloqueado");
+  });
+  it("aceita acentos, aliases e combinações só de rubricas conhecidas", () => {
+    for (const rubrica of ["PREÇO", "visual + dados, workflow / texto",
+      ["dados-firestore", "firestore", "texto-editorial", "editorial", "permissão", "workflow-permissao"]])
+      expect(revisar({ rubrica }).estado).toBe("liberado");
+    for (const rubrica of [undefined, " ", [], "outra", "visual+", "dados/fora", ["texto", 1]])
+      expect(revisar({ rubrica }).estado).toBe("bloqueado");
+  });
+  it("exige zero bloqueantes e zero importantes", () => {
+    for (const campo of ["bloqueantes", "importantes"])
+      for (const valor of [1, -1, 0.5, "0", undefined])
+        expect(revisar({ [campo]: valor }).estado).toBe("bloqueado");
+  });
+  it("bloqueia veredito malformado e identidade ausente ou inválida", () => {
+    for (const valor of [[], "ok", 0])
+      expect(avaliar({ ...entrada, vereditoChefe: valor }).estado).toBe("bloqueado");
+    for (const valor of [undefined, " ", 42]) {
+      expect(revisar({ chefe: valor }).estado).toBe("bloqueado");
+      expect(avaliar({ ...entrada, implementador: valor }).estado).toBe("bloqueado");
+    }
+    expect(revisar({ sha: "aaaaaaa" }).estado).toBe("bloqueado");
+  });
+  it("chefe válido não dispensa CI, veredito genérico, autorização nem transição válida", () => {
+    for (const campos of [
+      { checks: { ci: "failure" } }, { veredito: { bloqueantes: 1, sha } },
+      { restrito: true }, { transicao: { de: "pronta", para: "liberada" } },
+    ]) expect(avaliar({ ...entrada, ...campos }).estado).toBe("bloqueado");
+  });
+});
+
 describe("mami/gate máquina de estado das labels (#673)", () => {
   it("mapa explícito cobre o caminho feliz e mergeada é terminal", () => {
     expect(ESTADOS).toEqual(["pronta", "em-dev", "em-review", "liberada", "mergeada"]);

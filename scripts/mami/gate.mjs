@@ -9,6 +9,16 @@
 // extraído pelo workflow para autorizacao:{sha}; só libera restrito naquele SHA,
 // nunca dispensa CI verde nem veredito 0 bloqueantes.
 //
+// Revisor-chefe (#681, rubrica #675): sem os dois campos o workflow
+// atual segue compatível. A fiação futura DEVE extrair a identidade
+// declarada do implementador (família + sessão) e o comentário estruturado
+// do chefe e sempre enviar implementador e vereditoChefe. Sem comentário,
+// enviar vereditoChefe:null (pendente). Com qualquer campo a regra liga.
+// vereditoChefe:{chefe,rubrica,bloqueantes,importantes,sha} exige chefe
+// independente, rubrica conhecida (string ou lista), ambos os contadores
+// zerados e head SHA exato. A fiação em .github/workflows é restrita e
+// exige autorização do Welder no head SHA exato.
+//
 // Máquina de estado das labels (#673): o estado da frente é UMA label
 // estado:* por vez, e só anda pelas transições do mapa abaixo. O gate
 // recebe a transição tentada em transicao:{de,para} (label completa
@@ -87,6 +97,43 @@ export function validarTransicao(deBruto, paraBruto, excecao, shaHead) {
   };
 }
 
+const RUBRICAS = new Set([
+  "visual", "dados", "workflow", "preco", "texto",
+  "dados-firestore", "firestore", "texto-editorial", "editorial",
+  "permissao", "workflow-permissao",
+]);
+const identidade = (valor) =>
+  typeof valor === "string" ? valor.trim().toLowerCase().replace(/\s+/g, " ") : "";
+const rubricaConhecida = (item) => typeof item === "string"
+  && item.split(/[+,/]/).every((token) =>
+    RUBRICAS.has(token.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")));
+
+export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
+  const v = vereditoChefe;
+  if (v == null) return { ok: false, pendente: true, motivo: "aguardando veredito do revisor-chefe" };
+  const bloquear = (motivo) => ({ ok: false, pendente: false, motivo });
+  if (typeof v !== "object" || Array.isArray(v)) return bloquear("veredito do chefe malformado");
+  const chefe = identidade(v.chefe);
+  const autor = identidade(implementador);
+  if (!chefe) return bloquear("revisor-chefe ausente ou inválido");
+  if (!autor) return bloquear("implementador ausente ou inválido");
+  if (chefe === autor) return bloquear("chefe=implementador");
+  if (/^russell($|[^\p{L}\p{N}])/u.test(chefe)) return bloquear("Russell não pode ser revisor-chefe");
+  const rubricas = Array.isArray(v.rubrica) ? v.rubrica : [v.rubrica];
+  if (!rubricas.length || !rubricas.every(rubricaConhecida)) {
+    return bloquear("rubrica do chefe ausente ou desconhecida");
+  }
+  if (typeof v.sha !== "string" || !/^[0-9a-f]{40}$/i.test(v.sha)) return bloquear("veredito do chefe sem SHA válido");
+  if (typeof shaHead !== "string" || !/^[0-9a-f]{40}$/i.test(shaHead)) return bloquear("head SHA inválido");
+  if (v.sha.toLowerCase() !== shaHead.toLowerCase()) return bloquear("veredito do chefe de outro SHA");
+  for (const campo of ["bloqueantes", "importantes"]) {
+    if (!Number.isInteger(v[campo]) || v[campo] < 0)
+      return bloquear(`veredito do chefe exige inteiro não negativo em ${campo}`);
+    if (v[campo] > 0) return bloquear(`veredito do chefe: ${v[campo]} ${campo}`);
+  }
+  return { ok: true, pendente: false, motivo: null };
+}
+
 export function avaliar(d) {
   const bloqueios = [], pendencias = [], excecoes = [];
   const shaOk = typeof d?.sha === "string" && /^[0-9a-f]{40}$/i.test(d.sha);
@@ -101,6 +148,11 @@ export function avaliar(d) {
     else if (v.bloqueantes > 0) bloqueios.push(`${v.bloqueantes} bloqueantes`);
     if (typeof v.sha !== "string" || !/^[0-9a-f]{40}$/i.test(v.sha)) bloqueios.push("veredito sem sha obrigatório");
     else if (shaOk && v.sha.toLowerCase() !== d.sha.toLowerCase()) bloqueios.push("veredito de outro SHA");
+  }
+  if (d?.vereditoChefe !== undefined || d?.implementador !== undefined) {
+    const chefe = validarVereditoChefe(d.vereditoChefe, d.implementador, d.sha);
+    if (chefe.pendente) pendencias.push(chefe.motivo);
+    else if (!chefe.ok) bloqueios.push(chefe.motivo);
   }
   if (d?.restrito) {
     const a = d?.autorizacao;
