@@ -4,20 +4,29 @@ export const ESTADOS = ['claim','status','review','blocker','done'];
 export function parseComentario(texto){
   const campos={}; const erros=[];
   for(const linha of String(texto).split(/\r?\n/)){
-    const m=linha.match(/^([a-z]+):\s*(.+)$/); if(m) campos[m[1]]=m[2].trim();
+    const m=linha.match(/^([a-z]+):\s*(.+)$/); if(!m) continue;
+    if(campos[m[1]]!==undefined) erros.push(`campo duplicado: ${m[1]}`);
+    else campos[m[1]]=m[2].trim();
   }
   for(const c of CAMPOS) if(!campos[c]) erros.push(`campo ausente: ${c}`);
   if(campos.estado && !ESTADOS.includes(campos.estado)) erros.push(`estado invalido: ${campos.estado}`);
   if(campos.head && !/^[0-9a-f]{40}$/i.test(campos.head)) erros.push('head deve ser SHA de 40 hex');
   if(campos.bloqueantes && !/^\d+$/.test(campos.bloqueantes)) erros.push('bloqueantes deve ser numero');
-  return {ok:erros.length===0, campos, erros};
+  const ok=erros.length===0;
+  // Blocker novo gera evento; demais estados sao registro silencioso.
+  const evento = ok && campos.estado==='blocker' ? {tipo:'blocker', frente:campos.frente, head:campos.head, dono:campos.dono} : null;
+  return {ok, campos, erros, evento};
 }
-export function reviewValeParaHead(campos, headAtual){
-  return campos?.estado==='review' && campos.head?.toLowerCase()===String(headAtual).toLowerCase();
+export function reviewValeParaHead(textoOuCampos, headAtual){
+  const r = typeof textoOuCampos==='string' ? parseComentario(textoOuCampos) : {ok:true, campos:textoOuCampos};
+  if(!r.ok) return false;
+  const c=r.campos;
+  // exige comentario completo valido
+  if(CAMPOS.some(k=>!c?.[k])) return false;
+  return c.estado==='review' && c.head.toLowerCase()===String(headAtual).toLowerCase();
 }
 if(import.meta.url===`file://${process.argv[1]}`){
-  const texto=process.argv.slice(2).join('\n');
-  const r=parseComentario(texto);
+  const r=parseComentario(process.argv.slice(2).join('\n'));
   console.log(JSON.stringify(r,null,2));
   process.exit(r.ok?0:1);
 }
