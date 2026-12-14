@@ -68,6 +68,7 @@ const REGEX_SECAO_RELEITURA_EXATA = /^##\s+Releitura\s+obrigatória\s+no\s+iníc
 const REGEX_ITEM_RELEITURA_RELER = /^\s*-\s+\[([ xX])\]\s+.*\breler\b/i;
 const REGEX_SECAO_PROXIMOS_PASSOS = /^##\s+Pr[oó]ximos\s+passos\s*$/i;
 const REGEX_TEXTO_PROXIMOS_PASSOS = /\bpr[oó]ximos\s+passos\b/i;
+const REGEX_BRANCO_ASCII = /^[ \t]*$/;
 const REGEX_MARCADOR_LISTA = /^ {0,3}([-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 const REGEX_SUBLINHADO_SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
 const REGEX_THEMATIC_BREAK = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
@@ -1385,7 +1386,7 @@ function ehInicioBlocoInterrompendoContinuacao(texto, preguicosa) {
 
 function ehMarcadorListaInterrompendoParagrafo(texto) {
   if (REGEX_THEMATIC_BREAK.test(texto)) return false;
-  const match = /^ {0,3}([-*+]|\d{1,9}[.)])(?:([ \t]+)(\S.*)|[ \t]*)$/.exec(texto);
+  const match = /^ {0,3}([-*+]|\d{1,9}[.)])(?:([ \t]+)([^ \t].*)|[ \t]*)$/.exec(texto);
   if (!match) return false;
   const marcador = match[1];
   const conteudo = match[3] ?? '';
@@ -1398,8 +1399,8 @@ function obterContinuacaoSimplesDefinicao(linhas, indice, estrutura) {
   if (indice >= linhas.length) return null;
   const contexto = resolverContextoLinha(linhas[indice], estrutura);
   const texto = expandirIndentacaoInicial(contexto.resto, contexto.col);
-  if (texto.trim() === '') return null;
-  if (contexto.itemIrmao) return null;
+  if (REGEX_BRANCO_ASCII.test(texto)) return null;
+  if (contexto.itemNoNivelLista) return null;
   if (ehInicioBlocoInterrompendoContinuacao(texto, contexto.faltouContainerPendente)) {
     return null;
   }
@@ -1433,7 +1434,7 @@ function consumirTituloDefinicaoMultilinha(
         return -1;
       }
       if (ch === fechaDelim) {
-        if (textoAtual.slice(c + 1).trim() === '') {
+        if (REGEX_BRANCO_ASCII.test(textoAtual.slice(c + 1))) {
           return j;
         }
         return -1;
@@ -1454,6 +1455,7 @@ function consumirTituloDefinicaoMultilinha(
 
 function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) {
   const definicoes = new Set();
+  const linhasDefinicao = new Set();
   let pilhaContainers = [];
   let emParagrafo = false;
   let cercaContainer = null;
@@ -1496,7 +1498,7 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
     }
 
     const resPilha = resolverContextoLinha(linha, pilhaContainers);
-    if (resPilha.resto.trim() === '') {
+    if (REGEX_BRANCO_ASCII.test(resPilha.resto)) {
       pilhaContainers = resPilha.prefixoAtivo;
       emParagrafo = false;
       continue;
@@ -1568,7 +1570,7 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
     // Tipo 1 tem precedência (inclusive com atributos). <pre/> não abre tipo 1 nem 7.
     const tipo7 = tagIsolada &&
       (tagIsolada.ehFecho || !/^(?:pre|script|style|textarea)$/i.test(tagIsolada.nome)) &&
-      !textoLinha.slice(tagIsolada.fim).trim();
+      REGEX_BRANCO_ASCII.test(textoLinha.slice(tagIsolada.fim));
     if (ehInicioBlocoHtml(textoLinha) || tipo7) {
       // Tipos 6 e 7 terminam no primeiro branco relativo ao container.
       if (!fecho || !fecho(textoLinha)) {
@@ -1713,6 +1715,7 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
                 }
                 if (valida) {
                   definicoes.add(rotulo);
+                  for (let j = i; j <= ultimaLinhaConsumida; j += 1) linhasDefinicao.add(j);
                   pilhaContainers = emContainerLinha ? estruturaLinha : [];
                   emParagrafo = false;
                   i = ultimaLinhaConsumida;
@@ -1733,9 +1736,19 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
       pilhaContainers = [];
     }
     emParagrafo =
-      textoLinha.trim() !== '' && !(podeIniciarDefinicao && /^ {4,}/.test(textoLinha));
+      !REGEX_BRANCO_ASCII.test(textoLinha) && !(podeIniciarDefinicao && /^ {4,}/.test(textoLinha));
   }
-  return definicoes;
+  return { definicoesReferencia: definicoes, linhasDefinicao };
+}
+
+// O rótulo explícito é texto bruto, sem tokens de código, HTML ou autolink.
+function fimRotuloReferencia(texto, abre) {
+  for (let i = abre + 1; i < texto.length && i <= abre + 1000; i += 1) {
+    if (texto[i] === '\\' && i + 1 < texto.length && ehPontuacaoAscii(texto[i + 1])) i += 1;
+    else if (texto[i] === '[') break;
+    else if (texto[i] === ']') return i;
+  }
+  return -1;
 }
 
 function ehRotuloReferenciaValido(texto, posAbre, posFecha) {
@@ -1766,7 +1779,7 @@ function reduzirLinksMarkdownHeading(
   const fimTokenAngular = new Map();
   const inicioAutolink = new Set();
   // CommonMark §6.5. A leitura é ancorada no '<' e consome também colchetes da URI.
-  const uri = /<[a-zA-Z][a-zA-Z0-9+.\-]{1,31}:[^<>\x00-\x20]*>/y;
+  const uri = /<[a-zA-Z][a-zA-Z0-9+.\-]{1,31}:[^<>\x00-\x20\x7f]*>/y;
   const email = /<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@([a-zA-Z0-9.-]+)>/y;
   const pilhaColchetes = [];
 
@@ -1880,9 +1893,9 @@ function reduzirLinksMarkdownHeading(
           }
 
           if (!ehLinkOuImg && proxPos < fim && texto[proxPos] === '[') {
-            const posFechaRef = parColchete.get(proxPos);
+            const posFechaRef = fimRotuloReferencia(texto, proxPos);
             if (
-              posFechaRef !== undefined &&
+              posFechaRef !== -1 &&
               posFechaRef < fim &&
               ehRotuloReferenciaValido(texto, proxPos, posFechaRef)
             ) {
@@ -2199,8 +2212,7 @@ function analisarContextoContainer(linha, colInicial = 0) {
           larguraEspacosConsumidos = larguraEspacos;
         }
       }
-      // O último caractere distingue os três bullets e os dois delimitadores ordenados.
-      estrutura.push({ tipo: 'lista', largura, delimitador: marcador.at(-1) });
+      estrutura.push({ tipo: 'lista', largura });
       viuLista = true;
       nivelLista += 1;
       if (espacosDepois) {
@@ -2289,7 +2301,7 @@ function resolverContextoLinha(linha, pilhaAnterior) {
     if (frame.tipo === 'citacao') {
       const resCit = consumirPrefixoCitacaoComColuna(resto, col);
       if (!resCit) {
-        if (resto.trim() !== '') {
+        if (!REGEX_BRANCO_ASCII.test(resto)) {
           faltouContainerPendente = true;
         }
         break;
@@ -2298,7 +2310,7 @@ function resolverContextoLinha(linha, pilhaAnterior) {
       col = resCit.col;
       prefixoAtivo.push({ tipo: 'citacao' });
     } else if (frame.tipo === 'lista') {
-      if (resto.trim() === '') {
+      if (REGEX_BRANCO_ASCII.test(resto)) {
         // Linha em branco dentro do nível da lista: mantém a lista aberta com viuLinhaEmBranco = true,
         // enquanto qualquer citação mais interna falhará no match '>' e será fechada.
         prefixoAtivo.push({ ...frame, viuLinhaEmBranco: true });
@@ -2322,12 +2334,11 @@ function resolverContextoLinha(linha, pilhaAnterior) {
   }
 
   const pendente = pilhaAnterior[prefixoAtivo.length];
-  const marcador = pendente?.tipo === 'lista'
-    ? REGEX_MARCADOR_LISTA.exec(expandirIndentacaoInicial(resto, col))
-    : null;
+  const itemNoNivelLista = pendente?.tipo === 'lista' &&
+    REGEX_MARCADOR_LISTA.test(expandirIndentacaoInicial(resto, col));
   return {
     prefixoAtivo,
-    itemIrmao: marcador !== null && marcador[1].at(-1) === pendente.delimitador,
+    itemNoNivelLista,
     resto,
     col,
     temListaPendenteSemBranco,
@@ -2335,12 +2346,12 @@ function resolverContextoLinha(linha, pilhaAnterior) {
   };
 }
 
-function analisarRestoContainer({ resto, col, itemIrmao }, emParagrafo) {
-  // Só o primeiro nível sem prefixo pode receber um item irmão. Se faltou
+function analisarRestoContainer({ resto, col, itemNoNivelLista }, emParagrafo) {
+  // Só o primeiro nível sem prefixo pode receber outro item (inclusive de nova lista). Se faltou
   // uma citação, a lista dentro dela não autoriza abrir outra lista fora.
   const texto = expandirIndentacaoInicial(resto, col);
   if (
-    emParagrafo && !itemIrmao &&
+    emParagrafo && !itemNoNivelLista &&
     REGEX_MARCADOR_LISTA.test(texto) &&
     !ehMarcadorListaInterrompendoParagrafo(texto)
   ) {
@@ -2393,7 +2404,7 @@ function obterTipoSublinhadoSetextContainer(linhasOriginaisSemComentario, indice
 }
 
 function ehInicioParagrafoSetext(textoLinha) {
-  if (!textoLinha || textoLinha.trim() === '') return false;
+  if (!textoLinha || REGEX_BRANCO_ASCII.test(textoLinha)) return false;
   if (/^(?: {4,}|\t)/.test(textoLinha)) return false;
   const aparada = textoLinha.trim();
   if (/^#{1,6}(?:\s|$)/.test(aparada)) return false;
@@ -2404,11 +2415,11 @@ function ehInicioParagrafoSetext(textoLinha) {
 }
 
 function ehContinuacaoParagrafoSetext(textoLinha) {
-  if (!textoLinha || textoLinha.trim() === '') return false;
+  if (!textoLinha || REGEX_BRANCO_ASCII.test(textoLinha)) return false;
   const aparada = textoLinha.trim();
   if (/^ {0,3}#{1,6}(?:\s|$)/.test(textoLinha)) return false;
   if (/^ {0,3}>/.test(textoLinha)) return false;
-  if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|\[|$)/.test(textoLinha)) return false;
+  if (ehMarcadorListaInterrompendoParagrafo(textoLinha)) return false;
   if (/^ {0,3}(?:`{3,}[^`]*$|~{3,})/.test(textoLinha)) return false;
   if (/^\[[ xX]?\](?:\s|$)/.test(aparada)) return false;
   return true;
@@ -2962,10 +2973,11 @@ function detectarSetext(
   linhas,
   linhasOriginaisSemComentario,
   indice,
-  { incluirLista = false, estruturaBase = [], definicoesReferencia = null } = {},
+  { linhasDefinicao, incluirLista = false, estruturaBase = [], definicoesReferencia = null } = {},
 ) {
   let estrutura = [];
   let textoInicial = '';
+  if (linhasDefinicao.has(indice)) return null;
 
   if (estruturaBase.length > 0) {
     const contBase = removerContextoContinuacao(linhas[indice], estruturaBase, {
@@ -2998,6 +3010,7 @@ function detectarSetext(
   let temLinhaCampoPasso = REGEX_LINHA_COM_CAMPO_PASSO.test(textoInicial.trim());
 
   for (let j = indice + 1; j < linhas.length; j += 1) {
+    if (linhasDefinicao.has(j)) break;
     const tipoSublinhado = obterTipoSublinhadoSetextContainer(
       linhasOriginaisSemComentario,
       j,
@@ -3102,6 +3115,11 @@ export function parsePadrao(markdown) {
     }
   }
 
+  // A coleta controla suas próprias cercas e precisa dos delimitadores HTML brutos.
+  const { definicoesReferencia, linhasDefinicao } = extrairDefinicoesReferencia(
+    normalizado.split('\n'),
+    linhasOriginaisSemComentario,
+  );
   let emReleituraValida = false;
   let temReleitura = false;
   let contagemSecaoReleitura = 0;
@@ -3182,6 +3200,7 @@ export function parsePadrao(markdown) {
     if (!emContinuacaoPreguicosaRel) {
       const setextRel = detectarSetext(linhas, linhasOriginaisSemComentario, i, {
         incluirLista: false,
+        linhasDefinicao,
       });
       if (setextRel) {
         const dentroDeItemIndentado =
@@ -3213,11 +3232,6 @@ export function parsePadrao(markdown) {
     }
   }
 
-  // A coleta controla suas próprias cercas e precisa dos delimitadores HTML brutos.
-  const definicoesReferencia = extrairDefinicoesReferencia(
-    normalizado.split('\n'),
-    linhasOriginaisSemComentario,
-  );
   const passos = [];
   const passosMalformados = [];
   const secoesProximosPassosInvalidas = [];
@@ -3231,7 +3245,7 @@ export function parsePadrao(markdown) {
     const aparada = linha.trim();
     const resPilha = resolverContextoLinha(linha, pilhaContainers);
 
-    if (resPilha.resto.trim() === '') {
+    if (REGEX_BRANCO_ASCII.test(resPilha.resto)) {
       pilhaContainers = resPilha.prefixoAtivo;
       emParagrafo = false;
       continue;
@@ -3360,6 +3374,7 @@ export function parsePadrao(markdown) {
     if (!emContinuacaoPreguicosa) {
       const setext = detectarSetext(linhas, linhasOriginaisSemComentario, i, {
         incluirLista: true,
+        linhasDefinicao,
         estruturaBase: resPilha.prefixoAtivo,
         definicoesReferencia,
       });
@@ -3400,7 +3415,7 @@ export function parsePadrao(markdown) {
       pilhaContainers = [];
     }
     emParagrafo =
-      textoLinha.trim() !== '' && !(podeSerCodigoIndentado && /^ {4,}/.test(textoLinha));
+      !REGEX_BRANCO_ASCII.test(textoLinha) && !(podeSerCodigoIndentado && /^ {4,}/.test(textoLinha));
 
     if (!emProximosPassos) continue;
 

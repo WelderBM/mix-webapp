@@ -5296,7 +5296,7 @@ lazy
     });
   });
 
-  describe('Rodadas 16 e 17 — referências e containers nos headings', () => {
+  describe('Rodadas 16 a 18 — referências e containers nos headings', () => {
     function conferir(bloco, detecta, sufixo = '') {
       const passo = detecta ? '\n- [ ] Passo escondido — dono: Russell — prazo: 2020-01-01' : '';
       const md = `${FIXTURE_PADRAO_VALIDO}\n## Outra\n\n${bloco}${passo}${sufixo}\n`;
@@ -5326,24 +5326,28 @@ lazy
       conferir('<!-->\n## Próximos passos', true, '\n-->');
     });
 
-    it('I61: só o mesmo delimitador admite irmão sem interromper o parágrafo', () => {
+    it('I61/I66: a troca de marcador abre outra lista apenas no nível ativo', () => {
       for (const inicio of ['-', '*', '+', '1.', '1)']) {
         for (const outro of ['-', '*', '+', '2.', '2)']) {
-          const irmao = inicio.at(-1) === outro.at(-1);
-          conferirTitulo(`${inicio} texto\n${outro} [Próximos passos]: /x`, '[N][Próximos passos]', !irmao && outro.length > 1);
-          conferirTitulo(`> ${inicio} [r]: /x "a\n> ${outro}\n> b"`, '[Próximos][r] passos', !irmao);
+          conferirTitulo(`${inicio} texto\n${outro} [Próximos passos]: /x`, '[N][Próximos passos]', false);
+          conferirTitulo(`> ${inicio} [r]: /x "a\n> ${outro}\n> b"`, '[Próximos][r] passos', false);
         }
       }
-      conferir('- item\n123456789) lazy\n\n    ## Próximos passos', true);
+      conferir('- item\n123456789) nova lista\n\n    ## Próximos passos', false);
+      conferirTitulo('1. foo\n2. bar\n3) [r]: /x', '[[A][r]](/y "Próximos passos")', true);
+      for (const inicio of ['texto', '> - texto', '> 1. texto']) {
+        conferirTitulo(inicio + '\n2. [Próximos passos]: /x', '[N][Próximos passos]', true);
+      }
       conferir('1. item\n123456789. irmão\n\n    ## Próximos passos', false);
     });
 
     it('I62: sublinhado preguiçoso continua o texto, régua ainda interrompe', () => {
       for (const [prefixo, recuo] of [['> ', '> '], ['+ ', '  '], ['> - ', '>   ']]) {
         for (const linha of ['===', '=', '--', '-']) {
-          conferirTitulo(`${prefixo}[r]:\n${linha}`, '[Próximos][r] passos', true);
+          const novaLista = prefixo === '+ ' && linha === '-';
+          conferirTitulo(`${prefixo}[r]:\n${linha}`, '[Próximos][r] passos', !novaLista);
           conferirTitulo(`${prefixo}[r]:\n${recuo}${linha}`, '[Próximos][r] passos', false);
-          conferirTitulo(`${prefixo}texto\n${linha}\n[Próximos passos]: /x`, '[N][Próximos passos]', true);
+          conferirTitulo(`${prefixo}texto\n${linha}\n[Próximos passos]: /x`, '[N][Próximos passos]', !novaLista);
         }
         conferirTitulo(`${prefixo}[r]: /x "a\n===\nb"`, '[Próximos][r] passos', true);
         conferirTitulo(`${prefixo}[a\n===\nb]: /x`, '[Próximos][a === b] passos', true);
@@ -5364,6 +5368,8 @@ lazy
 
     it('I64: exclui as aberturas especiais do tipo 7 e conserva a precedência do tipo 1', () => {
       for (const nome of ['pre', 'SCRIPT', 'Style', 'textarea']) {
+        conferirTitulo(`<${nome}/>\n[Próximos passos]: /x`, '[N][Próximos passos]', true);
+        conferirTitulo(`<${nome}/>\n\n[Próximos passos]: /x`, '[N][Próximos passos]', false);
         const fim = '\n---\n[Próximos passos]: /x';
         conferirTitulo(`<${nome}/>${fim}`, '[N][Próximos passos]', false);
         for (const attrs of [' ', ' class="x" ', '\t']) {
@@ -5372,6 +5378,42 @@ lazy
         conferirTitulo(`</${nome}>${fim}`, '[N][Próximos passos]', true);
         conferirTitulo(`<${nome}-x/>${fim}`, '[N][Próximos passos]', true);
       }
+    });
+
+    it('I67: só o texto fora da definição pode formar setext', () => {
+      conferir('[Próximos passos]: /x\n===', false);
+      conferir('[r]: /x\n"Próximos passos"\n===', false);
+      conferir('[r]: /x\nPróximos passos\n===', true);
+      const md = `${FIXTURE_PADRAO_VALIDO}\n[nota]: /x\n===\n\n- [ ] Atrasado — dono: Russell — prazo: 2020-01-01\n`;
+      expect(validarPadrao(md, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo)).toContain('passo-vencido');
+    });
+
+    it('I68: só marcadores que interrompem parágrafo quebram o setext', () => {
+      conferir('Nota\n2. Próximos passos\n===', true);
+      conferir('Próximos\n*\npassos\n===', true);
+      for (const marcador of ['1.', '+', '1)']) {
+        conferir(`Próximos\n${marcador} passos\n===`, false);
+      }
+    });
+
+    it('I69: o rótulo termina no primeiro colchete sem escape', () => {
+      conferirTitulo('[a `b]: /y', '[[N][a `b] `]](/z "Próximos passos")', true);
+      conferirTitulo('[a <em title="]: /y', '[[N][a <em title="]">]](/z "Próximos passos")', true);
+      conferirTitulo('[Próximos passos <https://x/a]: /y', '[N][Próximos passos <https://x/a]b>', false);
+      conferirTitulo('[Próximos passos\\]b]: /y', '[N][Próximos passos\\]b]', false);
+    });
+
+    it('I70: só espaço e tab completam a linha da tag ou do título', () => {
+      for (const fim of [' ', '\t', '\u00a0', '\u2003']) {
+        const ascii = fim === ' ' || fim === '\t';
+        conferirTitulo(`<span>${fim}\n---\n[r]: /x`, '[[A][r]](/y "Próximos passos")', !ascii);
+        conferirTitulo(`[Próximos passos]: /x "t"${fim}`, '[N][Próximos passos]', !ascii);
+      }
+    });
+
+    it('I71: DEL invalida a URI, til continua válido', () => {
+      conferirTitulo('', '[<ab:\x7f>](/x "Próximos passos")', false);
+      conferirTitulo('', '[<ab:~>](/x "Próximos passos")', true);
     });
 
     it('I65: autolink interno deixa visível o título ou rótulo externo', () => {
