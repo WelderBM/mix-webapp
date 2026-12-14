@@ -220,9 +220,16 @@ function criarIoMemoria(
       stat: (caminho) => {
         const { entrada } = seguirSymlinks(caminho, { exigirExistencia: true });
         const inode = inodes.get(entrada.ino);
+        let nlink = 0;
+        for (const item of entradas.values()) {
+          if (item.tipo === 'arquivo' && item.ino === entrada.ino) {
+            nlink += 1;
+          }
+        }
         return {
           dev: inode.dev,
           ino: inode.ino,
+          nlink,
           isSymbolicLink: () => false,
         };
       },
@@ -862,6 +869,174 @@ Cadência de reconciliação (horas): 6
     expect(codigosFase2).toContain('secao-duplicada');
     expect(codigosFase2).toContain('secao-malformada');
     expect(codigosFase2).toContain('passo-vencido');
+  });
+
+  it('I19: normaliza placeholders iterativamente até estabilizar ([TBD]., (pendente)., [a definir].) preservando João Jr.', () => {
+    const md = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Caso colchete ponto — dono: [TBD]. — prazo: 2026-12-20
+- [ ] Caso parentese ponto — dono: (pendente). — prazo: 2026-12-20
+- [ ] Caso a definir ponto — dono: [a definir]. — prazo: 2026-12-20
+- [ ] Caso aninhado — dono: ([TBD].). — prazo: 2026-12-20
+- [ ] Caso aspas colchete — dono: "[N/A.]" — prazo: 2026-12-20
+- [ ] Caso angular ponto — dono: <agente>. — prazo: 2026-12-20
+- [ ] Nome abreviado válido — dono: João Jr. — prazo: 2026-12-20
+`;
+
+    const res = validarPadrao(md, { hoje: '2026-12-14' });
+    const codigos = res.problemas.map((p) => p.codigo);
+    expect(res.ok).toBe(false);
+    expect(codigos.filter((c) => c === 'passo-sem-dono')).toHaveLength(6);
+    expect(res.problemas.some((p) => p.detalhe.includes('João Jr.'))).toBe(false);
+
+    const mdJoaoJr = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Nome abreviado válido — dono: João Jr. — prazo: 2026-12-20
+`;
+    expect(validarPadrao(mdJoaoJr, { hoje: '2026-12-14' })).toEqual({ ok: true, problemas: [] });
+  });
+
+  it('I-D cerca fail-closed: cerca aberta no EOF reprova (bloco-codigo-aberto), cerca indentada (>=1 espaço) não oculta passo visível e coluna 0 continua ok', () => {
+    // Cerca aberta no EOF com ``` e com ~~~ reprova com bloco-codigo-aberto.
+    for (const cerca of ['```markdown', '~~~md']) {
+      const mdAberta = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+${cerca}
+- [ ] Passo escondido vencido — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(mdAberta);
+      expect(parsed.blocoCodigoAberto).toBe(true);
+      const res = validarPadrao(mdAberta, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toContain('bloco-codigo-aberto');
+      expect(() => resolverCadencia({}, mdAberta)).toThrow(/bloco-codigo-aberto|fechamento/i);
+    }
+
+    // Fechamento indentado não fecha cerca aberta na coluna 0 -> fail-closed (bloco-codigo-aberto).
+    const mdFechamentoIndentado = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+\`\`\`
+exemplo
+  \`\`\`
+`;
+    expect(parsePadrao(mdFechamentoIndentado).blocoCodigoAberto).toBe(true);
+    expect(
+      validarPadrao(mdFechamentoIndentado, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo),
+    ).toContain('bloco-codigo-aberto');
+
+    // Exemplo do voto: abertura de cerca com indentação >= 1 espaço (1, 2 ou 4 espaços) NÃO é cerca; passo visível continua validado.
+    for (const indent of [' ', '  ', '    ']) {
+      const mdIndentado = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+${indent}\`\`\`
+- [ ] Passo visível vencido — dono: TBD — prazo: 2020-01-01
+${indent}\`\`\`
+`;
+      const parsedInd = parsePadrao(mdIndentado);
+      expect(parsedInd.blocoCodigoAberto).toBe(false);
+      expect(parsedInd.passos).toHaveLength(2);
+      const resInd = validarPadrao(mdIndentado, { hoje: '2026-12-14' });
+      expect(resInd.ok).toBe(false);
+      const codigosInd = resInd.problemas.map((p) => p.codigo);
+      expect(codigosInd).toContain('passo-sem-dono');
+      expect(codigosInd).toContain('passo-vencido');
+    }
+
+    // Fixture coluna 0 continua ok.
+    const mdColunaZero = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+\`\`\`markdown
+- [ ] Exemplo em código — dono: TBD — prazo: 2020-01-01
+\`\`\`
+- [ ] Passo real — dono: Russell — prazo: 2026-12-20
+`;
+    expect(parsePadrao(mdColunaZero).blocoCodigoAberto).toBe(false);
+    expect(validarPadrao(mdColunaZero, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('fronteira regex dono/prazo inline inclui [, ", \', / e > (segundo dono entre colchetes/aspas reprova)', () => {
+    const md = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Segundo dono colchete — dono: Russell [dono: Welder] — prazo: 2026-12-20
+- [ ] Segundo dono aspas duplas — dono: Russell "dono: Welder" — prazo: 2026-12-20
+- [ ] Segundo dono aspas simples — dono: Russell 'dono: Welder' — prazo: 2026-12-20
+- [ ] Segundo dono barra — dono: Russell/dono: Welder — prazo: 2026-12-20
+- [ ] Segundo dono maior — dono: Russell >dono: Welder — prazo: 2026-12-20
+- [ ] Segundo prazo colchete — dono: Russell — prazo: 2026-12-20 [prazo: 2026-12-25]
+>dono: Russell — prazo: 2026-12-20
+`;
+
+    const parsed = parsePadrao(md);
+    expect(parsed.passos[0].contagemDono).toBe(2);
+    expect(parsed.passos[1].contagemDono).toBe(2);
+    expect(parsed.passos[2].contagemDono).toBe(2);
+    expect(parsed.passos[3].contagemDono).toBe(2);
+    expect(parsed.passos[4].contagemDono).toBe(2);
+    expect(parsed.passos[5].contagemPrazo).toBe(2);
+    expect(parsed.passosMalformados).toEqual(['>dono: Russell — prazo: 2026-12-20']);
+
+    const res = validarPadrao(md, { hoje: '2026-12-14' });
+    const codigos = res.problemas.map((p) => p.codigo);
+    expect(res.ok).toBe(false);
+    expect(codigos.filter((c) => c === 'passo-campo-repetido')).toHaveLength(6);
+    expect(codigos.filter((c) => c === 'passo-malformado')).toHaveLength(1);
   });
 });
 
@@ -1775,6 +1950,22 @@ describe('formatarRelatorio', () => {
     expect(textoPosGravacao).toContain('Erro pós-gravação:');
     expect(textoPosGravacao).not.toContain('falha ao gravar');
     expect(textoPosGravacao).not.toContain('Erro de gravação:');
+
+    // Identifica simulação no markdown e usa rótulo "Recusa pré-gravação" para destino divergente.
+    const textoSimulacao = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }), {
+      simulacao: true,
+    });
+    expect(textoSimulacao).toContain('- Simulação: sim');
+
+    const textoRecusa = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }), {
+      simulacao: false,
+      gravacoes: { filas: false, estado: false },
+      erro: 'Destino de --aplicar (filas.json) diverge das filas do snapshot; recusa sobrescrever sem novo snapshot.',
+    });
+    expect(textoRecusa).toContain('- Simulação: não');
+    expect(textoRecusa).toContain('Status de gravação: recusada pré-gravação');
+    expect(textoRecusa).toContain('Recusa pré-gravação:');
+    expect(textoRecusa).not.toContain('Erro de gravação:');
   });
 });
 
@@ -2028,7 +2219,9 @@ describe('executarCli', () => {
     expect(mdDiv).toContain('[PROPOSTA] `fila-issue-fechada-ativa`');
     expect(mdDiv).toContain('## Pendências bloqueantes');
     expect(mdDiv).toContain('Gravações: filas=não, estado=não');
-    expect(mdDiv).toContain('Erro de gravação:');
+    expect(mdDiv).toContain('Status de gravação: recusada pré-gravação');
+    expect(mdDiv).toContain('Recusa pré-gravação:');
+    expect(mdDiv).not.toContain('Erro de gravação:');
     expect(mdDiv).toMatch(/diverge/i);
     const payloadDiv = JSON.parse(jsonDiv);
     expect(payloadDiv.divergencias.map((d) => d.codigo)).toEqual(['fila-issue-fechada-ativa']);
@@ -3124,6 +3317,185 @@ describe('executarCli', () => {
     expect(payloadAborta.gravacoes).toEqual({ filas: false, estado: false });
     expect(payloadAborta.erro).toMatch(/EEXIST/i);
   });
+
+  it('I18: --aplicar aplica correções seguras parciais mesmo com pendência bloqueante restante; estado não avança e exit 1', () => {
+    const snapParcial = criarSnapshotBase({
+      filas: {
+        issues: [
+          { ref: 694, estado: 'despachada' },
+          { ref: 695, estado: 'aguardando' }, // fechada -> correção segura aplicada
+        ],
+        merges: [
+          { ref: 700, estado: 'aguardando', headSha: SHA_C }, // head divergente -> pendência bloqueante mantida
+        ],
+      },
+      issues: [
+        { number: 694, state: 'open' },
+        { number: 695, state: 'closed' },
+      ],
+      prs: [{ number: 700, state: 'open', headSha: SHA_D }],
+    });
+    const estadoInicial = JSON.stringify({ ultimaReconciliacaoEm: '2026-12-14T09:00:00.000Z' });
+    const mem = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapParcial),
+      'filas.json': JSON.stringify(snapParcial.filas),
+      'estado.json': estadoInicial,
+    });
+
+    const code = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+      mem.io,
+    );
+
+    expect(code).toBe(1);
+    // Correção segura aplicada em filas.json (695 removida), mas head divergente (#700) preservado.
+    expect(JSON.parse(mem.arquivos.get('filas.json'))).toEqual({
+      issues: [{ ref: 694, estado: 'despachada' }],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_C }],
+    });
+    // Estado NÃO avança.
+    expect(mem.arquivos.get('estado.json')).toBe(estadoInicial);
+
+    const [md, , jsonStr] = mem.saidas;
+    expect(md).toContain('- Simulação: não');
+    expect(md).toContain('Gravações: filas=sim, estado=não');
+    expect(md).toContain('## Correções aplicadas');
+    expect(md).toContain('[APLICADA] `fila-issue-fechada-ativa`');
+    expect(md).toContain('## Pendências bloqueantes');
+    expect(md).toContain('[PENDENTE] `fila-merge-head-divergente`');
+
+    const payload = JSON.parse(jsonStr);
+    expect(payload.simulacao).toBe(false);
+    expect(payload.gravacoes).toEqual({ filas: true, estado: false });
+    expect(payload.correcoesAplicadas).toBe(true);
+    expect(payload.corrigidas).toEqual([
+      {
+        codigo: 'fila-issue-fechada-ativa',
+        fila: 'issues',
+        ref: 695,
+        acao: 'removido-item-fechado',
+        aplicada: true,
+      },
+    ]);
+    expect(payload.pendencias.map((p) => p.codigo)).toEqual(['fila-merge-head-divergente']);
+    expect(payload.okDepois).toBe(false);
+    expect(payload.okProjetado).toBe(false);
+    expect(payload.erro).toBeUndefined();
+  });
+
+  it('menores CLI: simulacao boolean JSON+md, --simulacao agora:null = omitido, nlink>1 recusado, lock parcial limpo e erro liberação lock agregado em throw', () => {
+    // 1) --simulacao com agora: null equivale a omitido e relatório identifica simulacao: true em JSON + markdown.
+    const snapAgoraNull = criarSnapshotBase({ agora: null });
+    const memSimNull = criarIoMemoria(
+      {
+        'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+        'snap.json': JSON.stringify(snapAgoraNull),
+      },
+      { agora: '2026-12-14T12:00:00Z' },
+    );
+    expect(executarCli(['reconciliar', 'snap.json', '--simulacao'], memSimNull.io)).toBe(0);
+    const [mdSimNull, , jsonSimNull] = memSimNull.saidas;
+    expect(mdSimNull).toContain('- Simulação: sim');
+    const payloadSimNull = JSON.parse(jsonSimNull);
+    expect(payloadSimNull.simulacao).toBe(true);
+    expect(payloadSimNull.geradoEm).toBe('2026-12-14T12:00:00.000Z');
+
+    // Execução normal identifica simulacao: false em JSON + markdown.
+    const memNormal = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(criarSnapshotBase()),
+    });
+    expect(executarCli(['reconciliar', 'snap.json'], memNormal.io)).toBe(0);
+    expect(memNormal.saidas[0]).toContain('- Simulação: não');
+    expect(JSON.parse(memNormal.saidas[2]).simulacao).toBe(false);
+
+    // 2) Destino --aplicar ou --estado com múltiplos hardlinks (nlink > 1) é recusado pré-lock com zero escrita.
+    const snapStr = JSON.stringify(criarSnapshotBase());
+    const estadoValido = JSON.stringify({ ultimaReconciliacaoEm: '2026-12-14T09:00:00.000Z' });
+    for (const caso of [
+      {
+        nome: '--aplicar com hardlink externo',
+        args: ['reconciliar', 'snap.json', '--aplicar', 'filas.json'],
+        hardlinks: { 'filas-alias.json': 'filas.json' },
+      },
+      {
+        nome: '--estado com hardlink externo',
+        args: ['reconciliar', 'snap.json', '--estado', 'estado.json'],
+        hardlinks: { 'estado-alias.json': 'estado.json' },
+      },
+    ]) {
+      const memHard = criarIoMemoria(
+        {
+          'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+          'snap.json': snapStr,
+          'filas.json': JSON.stringify(criarSnapshotBase().filas),
+          'estado.json': estadoValido,
+        },
+        { hardlinks: caso.hardlinks },
+      );
+      let escreveu = false;
+      const codeHard = executarCli(caso.args, {
+        ...memHard.io,
+        writeFile: (c, v, o) => {
+          escreveu = true;
+          memHard.io.writeFile(c, v, o);
+        },
+      });
+      expect(codeHard, caso.nome).toBe(1);
+      expect(escreveu, caso.nome).toBe(false);
+      expect(memHard.saidas, caso.nome).toEqual([]);
+      expect(memHard.erros.join('\n'), caso.nome).toMatch(/hardlink|nlink/i);
+    }
+
+    // 3) Lock criado mas escrita falhou (ex.: ENOSPC pós-criação): registrado antes de escrever -> limpo no finally.
+    const memLockParcial = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': snapStr,
+    });
+    const codeLockParcial = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json'],
+      {
+        ...memLockParcial.io,
+        writeFile: (caminho, conteudo, opcoes) => {
+          if (caminho.endsWith('filas.json.lock')) {
+            // Simula criação do arquivo de lock seguida de falha ao gravar o conteúdo.
+            memLockParcial.io.writeFile(caminho, '', opcoes);
+            throw new Error('ENOSPC: falha ao escrever conteúdo do lock');
+          }
+          memLockParcial.io.writeFile(caminho, conteudo, opcoes);
+        },
+      },
+    );
+    expect(codeLockParcial).toBe(1);
+    expect(memLockParcial.erros.join('\n')).toMatch(/ENOSPC/i);
+    expect(memLockParcial.arquivos.hasEntradaDireta('filas.json.lock')).toBe(false);
+
+    // 4) Erro de liberação de lock é agregado também quando o bloco interno lança throw (ex.: --estado inválido).
+    const memThrowLock = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': snapStr,
+      'estado.json': '{"chaveInvalida": 1}',
+    });
+    const codeThrowLock = executarCli(
+      ['reconciliar', 'snap.json', '--estado', 'estado.json'],
+      {
+        ...memThrowLock.io,
+        unlink: (caminho) => {
+          if (caminho.endsWith('estado.json.lock')) {
+            throw new Error('EPERM: falha ao liberar lock durante throw');
+          }
+          memThrowLock.io.unlink(caminho);
+        },
+      },
+    );
+    expect(codeThrowLock).toBe(1);
+    expect(memThrowLock.saidas).toEqual([]);
+    const stderrAgregado = memThrowLock.erros.join('\n');
+    expect(stderrAgregado).toMatch(/Arquivo de estado inválido/i);
+    expect(stderrAgregado).toMatch(/Erro ao liberar lock/i);
+    expect(stderrAgregado).toMatch(/EPERM/i);
+  });
 });
 
 describe('I14: integração filesystem real (tmpdir)', () => {
@@ -3610,6 +3982,51 @@ describe('I14: integração filesystem real (tmpdir)', () => {
       ).toEqual([]);
       expect(
         readdirSync(alvosDir).filter((nome) => nome.endsWith('.lock') || nome.includes('.tmp.')),
+      ).toEqual([]);
+    });
+  });
+
+  it('real fs nlink>1: recusa destino --aplicar e --estado com múltiplos hardlinks pré-lock sem escrever', () => {
+    comTmpDir((dir) => {
+      const padraoPath = path.join(dir, 'padrao.md');
+      const snapPath = path.join(dir, 'snap.json');
+      const filasPath = path.join(dir, 'filas.json');
+      const filasAlias = path.join(dir, 'filas-alias.json');
+      const estadoPath = path.join(dir, 'estado.json');
+      const estadoAlias = path.join(dir, 'estado-alias.json');
+
+      const snap = criarSnapshotBase();
+      const filasConteudo = JSON.stringify(snap.filas);
+      const estadoConteudo = JSON.stringify({ ultimaReconciliacaoEm: '2026-12-14T09:00:00.000Z' });
+
+      writeFileSync(padraoPath, FIXTURE_PADRAO_VALIDO, 'utf8');
+      writeFileSync(snapPath, JSON.stringify(snap), 'utf8');
+      writeFileSync(filasPath, filasConteudo, 'utf8');
+      linkSync(filasPath, filasAlias);
+      writeFileSync(estadoPath, estadoConteudo, 'utf8');
+      linkSync(estadoPath, estadoAlias);
+
+      const errosFilas = [];
+      expect(
+        executarCli(
+          ['reconciliar', snapPath, '--padrao', padraoPath, '--aplicar', filasPath],
+          { stdout: () => {}, stderr: (t) => errosFilas.push(t), agora: '2026-12-14T12:00:00Z' },
+        ),
+      ).toBe(1);
+      expect(errosFilas.join('\n')).toMatch(/hardlink|nlink/i);
+      expect(readFileSync(filasPath, 'utf8')).toBe(filasConteudo);
+
+      const errosEstado = [];
+      expect(
+        executarCli(
+          ['reconciliar', snapPath, '--padrao', padraoPath, '--estado', estadoPath],
+          { stdout: () => {}, stderr: (t) => errosEstado.push(t), agora: '2026-12-14T12:00:00Z' },
+        ),
+      ).toBe(1);
+      expect(errosEstado.join('\n')).toMatch(/hardlink|nlink/i);
+      expect(readFileSync(estadoPath, 'utf8')).toBe(estadoConteudo);
+      expect(
+        readdirSync(dir).filter((nome) => nome.endsWith('.lock') || nome.includes('.tmp.')),
       ).toEqual([]);
     });
   });
