@@ -1,6 +1,9 @@
 # Mapa de skills — onde cada uma entra no fluxo
 
-> **Data:** 23/10/2026 · rascunho para integrarmos juntos
+> **Data:** 23/10/2026 · atualizado em 13/12/2026 (#564)
+> **Entrada e passagem:** valem o [AGENTS.md](../../AGENTS.md) §6 (abertura em dois
+> níveis: primeira sessão × retomada de tarefa) e o §7 (passagem de bastão na
+> issue); este mapa só diz onde cada skill entra, sem duplicar essas regras.
 > **Regra geral:** cada skill tem **um** momento certo. Duas skills no mesmo
 > momento só se fizerem coisas diferentes (uma cria, outra confere).
 
