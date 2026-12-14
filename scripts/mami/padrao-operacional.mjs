@@ -65,7 +65,7 @@ const REGEX_TEM_LETRA = /\p{L}/u;
 const REGEX_SHA40 = /^[0-9a-f]{40}$/i;
 const REGEX_SECAO_RELEITURA_GERAL = /^##[ \t]+Releitura\b/i;
 const REGEX_SECAO_RELEITURA_EXATA = /^##[ \t]+Releitura\s+obrigatória\s+no\s+início\s+de\s+ciclo\s*$/i;
-const REGEX_ITEM_RELEITURA_RELER = /^\s*-\s+\[([ xX])\]\s+.*\breler\b/i;
+const REGEX_ITEM_RELEITURA_RELER = /^[ \t]*-[ \t]+\[([ xX])\][ \t]+.*\breler\b/i;
 const REGEX_SECAO_PROXIMOS_PASSOS = /^##[ \t]+Pr[oó]ximos\s+passos\s*$/i;
 const REGEX_TEXTO_PROXIMOS_PASSOS = /\bpr[oó]ximos\s+passos\b/i;
 const REGEX_BRANCO_ASCII = /^[ \t]*$/;
@@ -558,8 +558,7 @@ function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
   return { emComentarioHtml, textoVisivel, inlineAberto };
 }
 
-function extrairLinhasForaDeCodigo(normalizado) {
-  const linhas = normalizado.split('\n');
+function extrairLinhasForaDeCodigo(linhas, linhasDefinicao) {
   const resultado = [];
   const linhasOriginaisSemComentario = [];
   const cercasIndentadas = [];
@@ -567,7 +566,13 @@ function extrairLinhasForaDeCodigo(normalizado) {
   let cercaAtiva = null;
   let emComentarioHtml = false;
 
-  for (const linha of linhas) {
+  for (const [i, linha] of linhas.entries()) {
+    // I80: títulos e rótulos não abrem cercas ou comentários nem fornecem campos ou headings.
+    if (linhasDefinicao.has(i)) {
+      resultado.push('');
+      linhasOriginaisSemComentario.push('');
+      continue;
+    }
     // Qualquer linha cerca indentada reprova em qualquer estado (fora/dentro de cerca ou comentário).
     if (REGEX_CERCA_INDENTADA.test(linha)) {
       cercasIndentadas.push(linha);
@@ -617,13 +622,11 @@ function extrairLinhasForaDeCodigo(normalizado) {
     if (estadoLinha.inlineAberto) {
       comentariosHtmlInlineAbertos.push(linha);
     }
-    // I78: só linha em branco ASCII vira linha vazia; NBSP/FF/U+2003 restantes do comentário são
-    // conteúdo (a linha não é branca e não encerra parágrafo nem bloco HTML tipo 6/7).
-    if (!REGEX_BRANCO_ASCII.test(estadoLinha.textoVisivel)) {
-      resultado.push(estadoLinha.textoVisivel);
-    } else {
-      resultado.push('');
-    }
+    // I79: null preserva o índice de uma linha só de comentário sem criar um branco.
+    // Um branco real, inclusive dentro de comentário multilinha, continua encerrando o bloco.
+    const ocultada =
+      !REGEX_BRANCO_ASCII.test(linha) && /^[ \t>]*$/.test(estadoLinha.textoVisivel);
+    resultado.push(ocultada ? null : estadoLinha.textoVisivel);
     // Linha tocada por comentário HTML não pode fabricar sublinhado setext nem thematic break puro (CommonMark).
     linhasOriginaisSemComentario.push('');
   }
@@ -1462,7 +1465,7 @@ function consumirTituloDefinicaoMultilinha(
   }
 }
 
-function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) {
+function extrairDefinicoesReferencia(linhas) {
   const definicoes = new Set();
   const linhasDefinicao = new Set();
   const continuacoesDefinicao = new Set();
@@ -1549,15 +1552,13 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
       continue;
     }
 
-    const origLinha = linhasOriginaisSemComentario[i];
-    const origTexto = origLinha
-      ? estruturaLinha.length > 0
-        ? (removerContextoContinuacao(origLinha, estruturaLinha, {
-            exigirListaMinimo: true,
-            exigirCitacao: true,
-          })?.texto ?? '')
-        : expandirIndentacaoInicial(origLinha, 0)
-      : '';
+    // A linha bruta já impede que remover um comentário fabrique régua ou sublinhado.
+    const origTexto = estruturaLinha.length > 0
+      ? (removerContextoContinuacao(linha, estruturaLinha, {
+          exigirListaMinimo: true,
+          exigirCitacao: true,
+        })?.texto ?? '')
+      : expandirIndentacaoInicial(linha, 0);
     if (
       (origTexto && REGEX_THEMATIC_BREAK.test(origTexto)) ||
       (emParagrafo && !emContinuacaoPreguicosa && !abriuNovoContainer && origTexto && REGEX_SUBLINHADO_SETEXT.test(origTexto))
@@ -2497,7 +2498,7 @@ function obterTipoSublinhadoSetextContainer(linhasOriginaisSemComentario, indice
   });
   if (!cont) return null;
   if (!REGEX_SUBLINHADO_SETEXT.test(cont.texto)) return null;
-  return cont.texto.trim()[0] === '=' ? '===' : '---';
+  return aparaBrancoAscii(cont.texto)[0] === '=' ? '===' : '---';
 }
 
 function ehInicioParagrafoSetext(textoLinha) {
@@ -2507,7 +2508,7 @@ function ehInicioParagrafoSetext(textoLinha) {
   const aparada = aparaBrancoAscii(textoLinha);
   if (/^#{1,6}(?:[ \t]|$)/.test(aparada)) return false;
   if (/^>/.test(aparada)) return false;
-  if (/^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(aparada)) return false;
+  if (REGEX_MARCADOR_LISTA.test(aparada)) return false;
   if (REGEX_THEMATIC_BREAK.test(textoLinha)) return false;
   return true;
 }
@@ -2559,6 +2560,9 @@ function encontrarHeadingsHtml(
     if (j === indice) {
       return { texto: textoLinhaInicial, correspondeuCitacao: true, correspondeuLista: true };
     }
+    if (linhas[j] === null) {
+      return { texto: '', correspondeuCitacao: true, correspondeuLista: true };
+    }
     return removerContextoContinuacao(linhas[j], estrutura, {
       exigirListaMinimo: false,
       exigirCitacao: false,
@@ -2570,7 +2574,7 @@ function encontrarHeadingsHtml(
     let c = colAposNome;
     while (k < linhas.length) {
       const { texto: tk } = obterLinhaNoContexto(k);
-      if (k > linhaFecho && REGEX_BRANCO_ASCII.test(tk)) {
+      if (k > linhaFecho && linhas[k] !== null && REGEX_BRANCO_ASCII.test(tk)) {
         return null;
       }
       while (c < tk.length) {
@@ -2606,8 +2610,8 @@ function encontrarHeadingsHtml(
         const infoK = obterLinhaNoContexto(k);
         const tk = infoK.texto;
         if (k > linhaInicio) {
-          if (REGEX_BRANCO_ASCII.test(tk)) return null;
-          if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(tk)) {
+          if (linhas[k] !== null && REGEX_BRANCO_ASCII.test(tk)) return null;
+          if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(tk)) {
             return null;
           }
         }
@@ -2636,8 +2640,8 @@ function encontrarHeadingsHtml(
       const infoK = obterLinhaNoContexto(k);
       const tk = infoK.texto;
       if (k > linhaInicio) {
-        if (REGEX_BRANCO_ASCII.test(tk)) return null;
-        if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(tk)) {
+        if (linhas[k] !== null && REGEX_BRANCO_ASCII.test(tk)) return null;
+        if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(tk)) {
           return null;
         }
       }
@@ -2841,7 +2845,7 @@ function encontrarHeadingsHtml(
 
     while (linhaTag < linhas.length) {
       const textoAtual = obterLinhaNoContexto(linhaTag).texto;
-      if (linhaTag > linhaInicioHeading && REGEX_BRANCO_ASCII.test(textoAtual)) {
+      if (linhaTag > linhaInicioHeading && linhas[linhaTag] !== null && REGEX_BRANCO_ASCII.test(textoAtual)) {
         break;
       }
       for (let c = colBusca; c < textoAtual.length; c += 1) {
@@ -2959,8 +2963,8 @@ function encontrarHeadingsHtml(
         let infoLinha = obterLinhaNoContexto(j);
         let textoJ = infoLinha.texto;
         if (j > linhaTag) {
-          if (REGEX_BRANCO_ASCII.test(textoJ)) break;
-          if (!infoLinha.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(textoJ)) {
+          if (linhas[j] !== null && REGEX_BRANCO_ASCII.test(textoJ)) break;
+          if (!infoLinha.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(textoJ)) {
             break;
           }
         }
@@ -3019,7 +3023,7 @@ function encontrarHeadingsHtml(
         partes.push(trechoLinha);
         ultimoIndice = j;
         if (j > linhaTag && !pararSemFecha) {
-          if (/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(textoJ)) {
+          if (/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(textoJ)) {
             pararSemFecha = true;
           } else {
             partesSemFecha.push(textoJ);
@@ -3106,10 +3110,11 @@ function detectarSetext(
 
   if (!ehInicioParagrafoSetext(textoInicial)) return null;
 
-  const linhasTexto = [textoInicial.trim()];
-  let temLinhaCampoPasso = REGEX_LINHA_COM_CAMPO_PASSO.test(textoInicial.trim());
+  const linhasTexto = [aparaBrancoAscii(textoInicial)];
+  let temLinhaCampoPasso = REGEX_LINHA_COM_CAMPO_PASSO.test(linhasTexto[0]);
 
   for (let j = indice + 1; j < linhas.length; j += 1) {
+    if (linhas[j] === null) continue;
     if (linhasDefinicao.has(j)) break;
     const tipoSublinhado = obterTipoSublinhadoSetextContainer(
       linhasOriginaisSemComentario,
@@ -3168,8 +3173,9 @@ function detectarSetext(
     if (!ehContinuacaoParagrafoSetext(textoProx)) {
       break;
     }
-    linhasTexto.push(textoProx.trim());
-    if (REGEX_LINHA_COM_CAMPO_PASSO.test(textoProx.trim())) {
+    const trecho = aparaBrancoAscii(textoProx);
+    linhasTexto.push(trecho);
+    if (REGEX_LINHA_COM_CAMPO_PASSO.test(trecho)) {
       temLinhaCampoPasso = true;
     }
   }
@@ -3182,7 +3188,10 @@ export function parsePadrao(markdown) {
     throw new TypeError('markdown deve ser uma string.');
   }
 
-  const normalizado = markdown.replace(/\r\n?/g, '\n');
+  const fonte = markdown.replace(/\r\n?/g, '\n').split('\n');
+  // A coleta controla suas próprias cercas e precisa dos delimitadores HTML brutos.
+  const { definicoesReferencia, linhasDefinicao, continuacoesDefinicao } =
+    extrairDefinicoesReferencia(fonte);
   const {
     linhas,
     linhasOriginaisSemComentario,
@@ -3190,7 +3199,7 @@ export function parsePadrao(markdown) {
     cercasIndentadas,
     comentarioHtmlAberto,
     comentariosHtmlInlineAbertos,
-  } = extrairLinhasForaDeCodigo(normalizado);
+  } = extrairLinhasForaDeCodigo(fonte, linhasDefinicao);
   const textoForaDeCodigo = linhas.join('\n');
 
   const matchesReavaliacao = [
@@ -3215,16 +3224,12 @@ export function parsePadrao(markdown) {
     }
   }
 
-  // A coleta controla suas próprias cercas e precisa dos delimitadores HTML brutos.
-  const { definicoesReferencia, linhasDefinicao, continuacoesDefinicao } = extrairDefinicoesReferencia(
-    normalizado.split('\n'),
-    linhasOriginaisSemComentario,
-  );
   let emReleituraValida = false;
   let temReleitura = false;
   let contagemSecaoReleitura = 0;
   let itemListaReleitura = null;
   for (let i = 0; i < linhas.length; i += 1) {
+    if (linhasDefinicao.has(i) || linhas[i] === null) continue;
     const linha = linhas[i];
     // I78: linha só com NBSP/U+2003/FF não é branca e `\u00a0## Releitura` é parágrafo, não seção.
     const aparada = aparaBrancoAscii(linha);
@@ -3345,8 +3350,8 @@ export function parsePadrao(markdown) {
     // I76: continuação de definição multilinha (destino ou título em aspas/parênteses) pertence à
     // definição aberta na linha inicial — que já fixou pilhaContainers como na coleta e não abriu
     // parágrafo. Não abre/fecha container nem vira heading, item de lista ou passo próprio.
-    if (continuacoesDefinicao.has(i)) continue;
-    const linha = linhas[i];
+    if (continuacoesDefinicao.has(i) || linhas[i] === null) continue;
+    const linha = linhasDefinicao.has(i) ? fonte[i] : linhas[i];
     const aparada = linha.trim();
     const resPilha = resolverContextoLinha(linha, pilhaContainers);
 
@@ -3371,6 +3376,13 @@ export function parsePadrao(markdown) {
     const emContinuacaoPreguicosa =
       emParagrafo && !abriuNovoContainer && resPilha.faltouContainerPendente;
     const podeSerCodigoIndentado = !emParagrafo || abriuNovoContainer;
+
+    // Só o prefixo da definição inicial estabelece o contexto da próxima linha.
+    if (linhasDefinicao.has(i)) {
+      pilhaContainers = estruturaLinha;
+      emParagrafo = false;
+      continue;
+    }
 
     // 1) ATX headings (fora ou dentro de citação, item de lista ou continuação indentada relativa ao container;
     //    normaliza links/imagens, tags HTML válidas, entidades, espaços visuais/invisíveis, NFD e ênfase).
@@ -3519,10 +3531,7 @@ export function parsePadrao(markdown) {
     } else {
       pilhaContainers = [];
     }
-    // I74: definição de referência válida (já validada na coleta, que só a aceita fora de
-    // parágrafo/continuação) não abre parágrafo — a linha seguinte não é continuação.
     emParagrafo =
-      !linhasDefinicao.has(i) &&
       !REGEX_BRANCO_ASCII.test(textoLinha) &&
       !(podeSerCodigoIndentado && /^ {4,}/.test(textoLinha));
 
@@ -3530,7 +3539,7 @@ export function parsePadrao(markdown) {
 
     // 6) Coleta passos (inclusive sob citação quando seção em citação/lista foi aberta) e linhas malformadas.
     const linhaItem = /^[ \t]*>/.test(linha) ? removerPrefixoCitacaoFlexivel(linha) : linha;
-    const matchItem = /^\s*-\s+\[([ xX])\]\s+(\S.*)$/.exec(linhaItem);
+    const matchItem = /^[ \t]*-[ \t]+\[([ xX])\][ \t]+(\S.*)$/.exec(linhaItem);
     if (!matchItem) {
       if (
         /^\s*(?:(?:[-*+]|\d+[.)])(?:\s|\[|$)|\[[ xX]?\](?:\s|$))/.test(linhaItem) ||

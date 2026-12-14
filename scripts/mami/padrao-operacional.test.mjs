@@ -5596,6 +5596,62 @@ lazy
       conferir('<h2>Próximos <h2 x> passos</h2>', false);
     });
 
+    const reler = '- [ ] Reler antes de despachar.';
+    const validarItem = (item) =>
+      validarPadrao(FIXTURE_PADRAO_VALIDO.replace(reler, item), { hoje: '2026-12-14' });
+
+    it.each(['<!-- a -->', '<!-- a --> ', '<!-- a -->\t', '  <!-- a -->', '<!-- a --> <!-- b -->',
+      '<!-- a\nb -->', '', '   ', '\t'])('I79: branco do fonte em %j', (linha) => {
+      const comentario = linha.includes('<!--');
+      conferir(`<h2>Próximos\n${linha}\npassos</h2>`, comentario,
+        comentario ? '' : '\n- [ ] Oculto — dono: Russell — prazo: 2020-01-01');
+      conferir(`Próximos\n${linha}\npassos\n===`, comentario);
+    });
+
+    it('I79: preserva a citação através do comentário e respeita branco relativo real', () => {
+      conferir('> <h2>Próximos\n> <!-- nota -->\n> passos</h2>', true);
+      conferir('> <h2>Próximos\n>   \n> passos</h2>', false);
+    });
+
+    it.each([
+      '[r]: /x "a <!-- nota\nb"',
+      '[r]: /x "a\n    ```\nb"',
+      '[r]: /x "<h2>Próximos passos</h2>"',
+      '[r]: /x "<h2>Próximos passos</h2>\nb"',
+      '[<h2>Próximos passos</h2>]: /x',
+      '[r]: /x "a\n    ## Releitura obrigatória no início de ciclo\nb"',
+      '[r]: /x "a\nReavaliação: 2020-01-01\nCadência de reconciliação (horas): 8\nb"',
+      '[r]: /x "a\n    <h2>Próximos passos</h2>\nb"',
+    ])('I80: definição invisível %j', (def) => conferir(def, false));
+
+    it('I80: título não fornece releitura e referência permanece disponível', () => {
+      expect(validarItem(`[r]: /x "a\n    ${reler}\nb"`).problemas.map((p) => p.codigo))
+        .toContain('releitura-ausente');
+      conferir('[r]: /x "a\nb"\n\n## [N][r] [Notas](/x "Próximos passos")', false);
+    });
+
+    it.each(['\u00a0', '\f', '\u2003', ' ', '\t'])('I81: separador %j nos checklists', (esp) => {
+      const ascii = esp === ' ' || esp === '\t';
+      for (const item of [`-${esp}[ ] Reler guia`, `- [ ]${esp}Reler guia`, `${esp}- [ ] Reler guia`]) {
+        expect(validarItem(item).ok).toBe(ascii);
+        const md = FIXTURE_PADRAO_VALIDO.replace('- [ ] Executar', item.replace('Reler guia', 'Executar'));
+        expect(validarPadrao(md, { hoje: '2026-12-14' }).ok).toBe(ascii);
+      }
+    });
+
+    it.each(['-', '+', '*', '1.', '1)', '23.', '23)'])('I82: marcador %s antes de link', (m) => {
+      conferir(`${m}[Próximos passos](/x)\n===`, true);
+      conferir(`${m} [Próximos passos](/x)\n${' '.repeat(m.length + 1)}===`, true);
+    });
+
+    it.each(['\u00a0', '\f', '\u2003', ' ', '\t'])('I83: rótulo setext com %j', (esp) => {
+      for (const quebra of [esp + '\n', '\n' + esp, esp + '\n' + esp]) {
+        const titulo = `[N][Próximos${quebra}passos]\n===`;
+        conferir(`[Próximos passos]: /x\n\n${titulo}`, esp !== ' ' && esp !== '\t');
+        conferir(`[Próximos${quebra.replace('\n', ' ')}passos]: /x\n\n${titulo}`, false);
+      }
+    });
+
     it('I58: blocos HTML 1–5 sobrevivem ao branco até o fecho ou EOF', () => {
       const def = '[Próximos passos]: /x';
       const titulo = '[N][Próximos passos]';
