@@ -8,10 +8,15 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 
 - **Revisor-chefe único, nunca o Russell e nunca quem implementou.** Ele
   decide sobre os achados (confirma, descarta com motivo) e posta o veredito:
-  `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive
-  o automático do pr-gate, que só libera com o veredito postado no head exato.
+  `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive o automático: quem despacha só deixa o
+  pr-gate mergear depois do veredito postado no head exato. Honestidade:
+  hoje o pr-gate ainda não confere identidade do chefe nem head do veredito
+  dele (lacuna #681); até lá é regra de processo, não trava mecânica.
   Chefe é nomeado na reserva da issue e nunca é o autor dos commits do PR.
-- **Profundidade proporcional ao risco e ao travessão** (piso de bateria 5h que
+- **Profundidade proporcional ao risco e ao travessão**: risco baixo
+  (docs/texto) = checklist do tipo + CI; risco alto (visual, dados,
+  workflow, preço) = checklist + rodada 2 ou prova extra do tipo
+  (preview, teste de erro, fail-closed). E ao travessão (piso de bateria 5h que
   não se cruza, pra cota semanal durar até o reset). Cota apertada =
   menos frentes, mesma qualidade: nunca encurtar os itens da rubrica do tipo de risco
   da fatia; o que encolhe é a quantidade de frentes/PRs, não o rigor.
@@ -49,7 +54,9 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 
 ## 3. Workflow / permissão / secret
 
-- [ ] Arquivo restrito só mergeia com autorização do dono no head exato;
+- [ ] Arquivo restrito (workflow/secret/permissão; diferente de "alto
+      risco" da lista do pr-gate, que é merge manual do agente com veredito)
+      só mergeia com autorização do dono no head exato;
       silêncio nunca aprova.
 - [ ] Permissão mínima: escopo novo é o menor possível, só neste repo,
       sem produção/master.
