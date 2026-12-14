@@ -143,11 +143,13 @@ describe("regulação", () => {
 
   it.each([[2, 4], [30, 15]])("limita a variação a partir de %i", (valor, esperado) => {
     const estadoAnterior = regularCiclo(base).estado;
+    delete estadoAnterior.agentes.codex.referenciaRecalibracao; // Estado legado.
     estadoAnterior.agentes.codex.conversaoRecalibrada = valor;
     const leitura = saldo(70, "2026-12-13T12:15Z");
     const r = regularCiclo({ estadoAnterior, agora: leitura.lidoEm, leituras: [leitura] });
     expect(r.agentes.codex.conversao.usada).toBe(esperado);
     expect(r.estado.agentes.codex.conversaoRecalibrada).toBe(esperado);
+    expect(r.estado.agentes.codex.referenciaRecalibracao).toBe(valor);
   });
 
   it.each([["12:05", "livre"], ["12:20", "desconhecido"]])("ignora atraso às %s sem falsa retomada", (hora, esperado) => {
@@ -197,7 +199,8 @@ describe("regulação", () => {
     primeira.semanal.restantePct = 3;
     leitura.semanal.restantePct = 1;
     const r = regularCiclo({ agora: leitura.lidoEm, leituras: [leitura],
-      estadoAnterior: regularCiclo({ ...base, leituras: [primeira] }).estado, conversoes: { codex: semente } });
+      estadoAnterior: regularCiclo({ ...base, leituras: [primeira], conversoes: { codex: semente } }).estado,
+      conversoes: { codex: semente } });
     expect(r.agentes.codex.conversao).toMatchObject({ usada, origem: "recalibracao" });
     expect(r.agentes.codex.avaliacao.pisoPct).toBe(pisoPct);
   });
@@ -231,6 +234,31 @@ describe("regulação", () => {
       expect(r.agentes.codex.estadoEfetivo).toBe("bloqueado");
       expect(r.eventos).toEqual([]);
     }
+  });
+
+  it("ancora o limite na base mesmo com coleta nova e outra queda", () => {
+    const ciclo = (estadoAnterior, leitura, semanal) => {
+      leitura.semanal.restantePct = semanal;
+      return regularCiclo({ ...base, estadoAnterior, agora: leitura.lidoEm, conversoes: { codex: 20 },
+        leituras: [{ ...leitura, taxaConsumoPctPorHora: 0 }] });
+    };
+    const a = ciclo(undefined, saldo(100), 26);
+    const b = ciclo(a.estado, saldo(60, "2026-12-13T12:05Z"), 24);
+    const c = ciclo(b.estado, saldo(60, "2026-12-13T12:06Z"), 24);
+    const d = ciclo(c.estado, saldo(59, "2026-12-13T12:07Z"), 24);
+    for (const r of [b, c, d]) {
+      expect(r.estado.agentes.codex.referenciaRecalibracao).toBe(20);
+      expect(r.agentes.codex).toMatchObject({ conversao: { usada: 10 }, estadoEfetivo: "bloqueado" });
+      expect(r.despachos[0].permitido).toBe(false);
+    }
+    expect(b.agentes.codex.avaliacao.pisoPct).toBe(72);
+    expect(c.agentes.codex.conversao.origem).toBe("persistida");
+    expect(d.agentes.codex.conversao.origem).toBe("recalibracao");
+    for (const r of [c, d]) expect(r).toMatchObject({ eventos: [], log: [] });
+    const e = ciclo(d.estado, saldo(100, reset, "2026-12-13T18:00Z"), 24);
+    expect(e.estado.agentes.codex.referenciaRecalibracao).toBe(10);
+    const f = ciclo(e.estado, saldo(60, "2026-12-13T13:05Z", "2026-12-13T18:00Z"), 22);
+    expect(f.agentes.codex.conversao.usada).toBe(5);
   });
 
   it("ignora a declaração de ociosidade quando há tarefa rodando", () => {
@@ -285,6 +313,21 @@ describe("regulação", () => {
       expect(r.agentes.codex.avaliacao.restante5hPct).toBe(90);
     });
 
+  it("retoma P2 após reset ocioso sem projetar a taxa da janela vencida", () => {
+    const ciclo = (estadoAnterior, leitura, em = leitura.lidoEm) => regularCiclo({
+      ...base, estadoAnterior, agora: em, leituras: [leitura], tarefas: [comum],
+    });
+    const a = ciclo(undefined, saldo(80, "2026-12-13T10:00Z"));
+    const leitura = saldo(40, "2026-12-13T11:00Z");
+    const b = ciclo(a.estado, leitura);
+    expect(b.agentes.codex).toMatchObject({ estadoEfetivo: "bloqueado", avaliacao: { taxaConsumoPctPorHora: 40 } });
+    const c = ciclo(b.estado, { ...leitura, semAtividadeDesde: leitura.lidoEm }, "2026-12-13T13:10Z");
+    expect(c.log[0]).toContain("retomada-automatica");
+    expect(c.despachos[0].permitido).toBe(true);
+    expect(c.estado.agentes.codex.amostras).toHaveLength(2);
+    expect(c.estado.agentes.codex.amostras).toEqual(b.estado.agentes.codex.amostras);
+  });
+
   it("estima os dois resets vencidos durante ociosidade declarada", () => {
     const leitura = { ...saldo(5, "2026-12-13T11:40Z", agora), semAtividadeDesde: "2026-12-13T11:00Z",
       semanal: { restantePct: 1, resetEm: agora } };
@@ -308,6 +351,7 @@ describe("regulação", () => {
 
   it("identifica o agente e o campo corrompido", () => {
     for (const [campo, valor] of [["ultimaLeitura", {}], ["ultimaLeitura", "x"], ["baseRecalibracao", {}],
+      ["referenciaRecalibracao", 0], ["referenciaRecalibracao", "20"],
       ["amostras", [{ em: agora, restante5hPct: -1 }]], ["eventos", [null]], ["reset5hEm", "x"], ["atualizadoEm", null]]) {
       const estadoAnterior = regularCiclo(base).estado;
       estadoAnterior.agentes.codex[campo] = valor;

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { hostname } from "node:os";
@@ -184,6 +185,8 @@ function validarEstado(estado) {
       (e.de === null || estados.includes(e.de)) && estados.includes(e.para)));
     validar("reset5hEm", a.reset5hEm === null || data(a.reset5hEm));
     validar("atualizadoEm", data(a.atualizadoEm));
+    validar("referenciaRecalibracao", !Object.hasOwn(a, "referenciaRecalibracao") ||
+      a.referenciaRecalibracao === null || (Number.isFinite(a.referenciaRecalibracao) && a.referenciaRecalibracao > 0));
     validar("conversaoRecalibrada", a.conversaoRecalibrada == null || Number.isFinite(a.conversaoRecalibrada));
     if (a.conversaoRecalibrada != null && a.conversaoRecalibrada <= 0) {
       estado = { ...estado, agentes: { ...estado.agentes, [nome]: { ...a, conversaoRecalibrada: null } } };
@@ -226,13 +229,17 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
 
   const mudou = atual && ultima && !mesmaJanela(ultima.janela5h, atual.janela5h);
   let base = anterior.baseRecalibracao ?? ultima ?? null;
-  if (atual && (mudou || !base || ["janela5h", "semanal"].some((k) =>
-    !mesmaJanela(base[k], atual[k])))) base = atual;
+  const reiniciarBase = atual && (mudou || !base || ["janela5h", "semanal"].some((k) =>
+    !mesmaJanela(base[k], atual[k])));
+  if (reiniciarBase) base = atual;
   const persistida = anterior.conversaoRecalibrada;
-  // Repetir a mesma medição não pode aplicar o limite de variação outra vez.
-  const nova = atual && (!ultima || instante(atual.lidoEm) > instante(ultima.lidoEm));
+  // null congela a ausência de semente. Só estados antigos omitem o campo.
+  const referencia = reiniciarBase || !Object.hasOwn(anterior, "referenciaRecalibracao")
+    ? persistida ?? (Number.isFinite(configurada) && configurada > 0 ? configurada : null)
+    : anterior.referenciaRecalibracao;
+  const nova = atual && (!ultima || (instante(atual.lidoEm) > instante(ultima.lidoEm) &&
+    (atual.janela5h.restantePct !== ultima.janela5h.restantePct || atual.semanal.restantePct !== ultima.semanal.restantePct)));
   const recalibrada = recalibrarConversao(base && { ...base, agente }, nova ? { ...atual, agente } : null);
-  const referencia = persistida ?? configurada;
   if (recalibrada.ok && Number.isFinite(referencia) && referencia > 0) {
     recalibrada.conversaoPpSemanalPorJanela = Math.max(referencia / 2,
       Math.min(referencia * 2, recalibrada.conversaoPpSemanalPorJanela));
@@ -253,6 +260,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
     dados.lidoEm = agora;
     for (const [campo, horas] of [["janela5h", 5], ["semanal", 168]]) {
       if (instante(dados[campo].resetEm) <= instante(agora)) {
+        if (campo === "janela5h" && leitura.amostras === undefined) dados.amostras = [];
         dados[campo] = { restantePct: 100, resetEm: iso(instante(agora) + horas * 3600000), resetEstimado: true };
       }
     }
@@ -300,7 +308,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
     resultado: { avaliacao, estadoEfetivo, frescor, conversao: { usada, origem, recalibrada },
       transicao, despachos, degradacao, reconsultas },
     memoria: manter ? anterior : {
-      baseRecalibracao: base,
+      baseRecalibracao: base, referenciaRecalibracao: referencia,
       estado: estadoEfetivo, reset5hEm: avaliacao.reset5hEm ?? anterior.reset5hEm ?? null, atualizadoEm: agora,
       ultimaLeitura: atual ?? ultima ?? null, amostras,
       conversaoRecalibrada: recalibrada.conversaoPpSemanalPorJanela ?? anterior.conversaoRecalibrada ?? null,
@@ -414,7 +422,7 @@ async function sobLock(caminho, executar) {
 
 async function gravar(caminho, estado) {
   const json = JSON.stringify(validarEstado(estado), null, 2);
-  const tmp = caminho + "." + process.pid + ".tmp";
+  const tmp = caminho + "." + process.pid + "." + randomUUID() + ".tmp";
   try {
     const arquivo = await open(tmp, "w", 0o600);
     try {
