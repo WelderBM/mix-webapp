@@ -63,12 +63,17 @@ const DONOS_PLACEHOLDER = new Set([
 ]);
 const REGEX_TEM_LETRA = /\p{L}/u;
 const REGEX_SHA40 = /^[0-9a-f]{40}$/i;
-const REGEX_SECAO_RELEITURA_GERAL = /^##\s+Releitura\b/i;
-const REGEX_SECAO_RELEITURA_EXATA = /^##\s+Releitura\s+obrigatória\s+no\s+início\s+de\s+ciclo\s*$/i;
+const REGEX_SECAO_RELEITURA_GERAL = /^##[ \t]+Releitura\b/i;
+const REGEX_SECAO_RELEITURA_EXATA = /^##[ \t]+Releitura\s+obrigatória\s+no\s+início\s+de\s+ciclo\s*$/i;
 const REGEX_ITEM_RELEITURA_RELER = /^\s*-\s+\[([ xX])\]\s+.*\breler\b/i;
-const REGEX_SECAO_PROXIMOS_PASSOS = /^##\s+Pr[oó]ximos\s+passos\s*$/i;
+const REGEX_SECAO_PROXIMOS_PASSOS = /^##[ \t]+Pr[oó]ximos\s+passos\s*$/i;
 const REGEX_TEXTO_PROXIMOS_PASSOS = /\bpr[oó]ximos\s+passos\b/i;
 const REGEX_BRANCO_ASCII = /^[ \t]*$/;
+// I78: whitespace estrutural do CommonMark é só espaço/tab (NBSP, FF, U+2003 etc. são caracteres
+// comuns). `String#trim`/`\s` aceitam espaços Unicode e não servem para decidir estrutura.
+function aparaBrancoAscii(texto) {
+  return texto.replace(/^[ \t]+|[ \t]+$/g, '');
+}
 const REGEX_MARCADOR_LISTA = /^ {0,3}([-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 const REGEX_SUBLINHADO_SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
 const REGEX_THEMATIC_BREAK = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
@@ -612,7 +617,9 @@ function extrairLinhasForaDeCodigo(normalizado) {
     if (estadoLinha.inlineAberto) {
       comentariosHtmlInlineAbertos.push(linha);
     }
-    if (estadoLinha.textoVisivel.trim() !== '') {
+    // I78: só linha em branco ASCII vira linha vazia; NBSP/FF/U+2003 restantes do comentário são
+    // conteúdo (a linha não é branca e não encerra parágrafo nem bloco HTML tipo 6/7).
+    if (!REGEX_BRANCO_ASCII.test(estadoLinha.textoVisivel)) {
       resultado.push(estadoLinha.textoVisivel);
     } else {
       resultado.push('');
@@ -1299,7 +1306,9 @@ function consumirDestinoLinkParenteses(texto, inicioAbre) {
 }
 
 function normalizarRotuloReferencia(rotulo) {
-  return rotulo.trim().replace(/\s+/g, ' ').toLowerCase();
+  // I78 (CommonMark §4.7): apara e colapsa só espaço, tab e fim de linha; NBSP/U+2003/FF
+  // fazem parte do rótulo e distinguem `[a\u00a0b]` de `[a b]`.
+  return rotulo.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '').replace(/[ \t\r\n]+/g, ' ').toLowerCase();
 }
 
 function consumirDestinoDefinicaoReferencia(texto, inicio) {
@@ -1456,6 +1465,7 @@ function consumirTituloDefinicaoMultilinha(
 function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) {
   const definicoes = new Set();
   const linhasDefinicao = new Set();
+  const continuacoesDefinicao = new Set();
   let pilhaContainers = [];
   let emParagrafo = false;
   let cercaContainer = null;
@@ -1716,6 +1726,9 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
                 if (valida) {
                   definicoes.add(rotulo);
                   for (let j = i; j <= ultimaLinhaConsumida; j += 1) linhasDefinicao.add(j);
+                  // I76: linhas seguintes da mesma definição (destino/título multilinha) são
+                  // consumidas pela definição; o parsePadrao não as reprocessa como bloco próprio.
+                  for (let j = i + 1; j <= ultimaLinhaConsumida; j += 1) continuacoesDefinicao.add(j);
                   pilhaContainers = emContainerLinha ? estruturaLinha : [];
                   emParagrafo = false;
                   i = ultimaLinhaConsumida;
@@ -1738,7 +1751,7 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
     emParagrafo =
       !REGEX_BRANCO_ASCII.test(textoLinha) && !(podeIniciarDefinicao && /^ {4,}/.test(textoLinha));
   }
-  return { definicoesReferencia: definicoes, linhasDefinicao };
+  return { definicoesReferencia: definicoes, linhasDefinicao, continuacoesDefinicao };
 }
 
 // O rótulo explícito é texto bruto, sem tokens de código, HTML ou autolink.
@@ -1763,7 +1776,8 @@ function ehRotuloReferenciaValido(texto, posAbre, posFecha) {
       continue;
     }
     if (ch === '[' || ch === ']') return false;
-    if (!/\s/.test(ch)) temVisivel = true;
+    // I78 (§4.7): o rótulo precisa de ao menos um caractere que não seja espaço, tab ou fim de linha.
+    if (!/[ \t\r\n]/.test(ch)) temVisivel = true;
   }
   return temVisivel;
 }
@@ -1782,6 +1796,7 @@ function reduzirLinksMarkdownHeading(
   const uri = /<[a-zA-Z][a-zA-Z0-9+.\-]{1,31}:[^<>\x00-\x20\x7f]*>/y;
   const email = /<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@([a-zA-Z0-9.-]+)>/y;
   const pilhaColchetes = [];
+  let posExclamacaoLivre = -2;
 
   for (let i = 0; i < texto.length; i += 1) {
     const ch = texto[i];
@@ -1827,6 +1842,8 @@ function reduzirLinksMarkdownHeading(
         const fim = endereco ? uri.lastIndex : email.lastIndex;
         inicioAutolink.add(i);
         fimTokenAngular.set(i, fim);
+        // I75: autolink conta como link interno para todo '[' ainda aberto (mesmo contrato de extrair).
+        for (const ext of pilhaColchetes) ext.contemLink = true;
         i = fim - 1;
         continue;
       }
@@ -1837,33 +1854,63 @@ function reduzirLinksMarkdownHeading(
         continue;
       }
     }
-    if (ch === '[') {
-      pilhaColchetes.push(i);
+    if (ch === '!') {
+      // '!' escapado nunca chega aqui (o escape acima pula o par inteiro).
+      posExclamacaoLivre = i;
+    } else if (ch === '[') {
+      pilhaColchetes.push({ pos: i, ehImagem: posExclamacaoLivre === i - 1, contemLink: false });
     } else if (ch === ']' && pilhaColchetes.length > 0) {
-      const posAbre = pilhaColchetes.pop();
+      const abertura = pilhaColchetes.pop();
+      const posAbre = abertura.pos;
       parColchete.set(posAbre, i);
       // I73: depois do ']' o CommonMark lê destino/título de link inline e rótulo de referência
       // completa como texto cru (sem código inline, tag ou autolink). Nenhum pareamento deste
       // pré-passe pode atravessar essa fronteira: o trecho cru é pulado por inteiro aqui.
+      // I75: isso só vale quando este ']' fecha link/imagem de verdade. Um '[' cujo rótulo já
+      // contém link ou autolink formado está desativado (§6.3: link não contém link; o interno
+      // vence) e o que segue o ']' é texto comum, que precisa ser pareado normalmente. Imagem
+      // não é desativada (link dentro de imagem e imagem dentro de link são permitidos).
+      if (!abertura.ehImagem && abertura.contemLink) continue;
       const prox = i + 1;
+      let formou = false;
+      let fimPulo = -1;
       if (texto[prox] === '(') {
         const fimDest = consumirDestinoLinkParenteses(texto, prox);
         if (fimDest !== -1) {
-          i = fimDest - 1;
-          continue;
+          formou = true;
+          fimPulo = fimDest - 1;
         }
       }
-      if (texto[prox] === '[') {
+      if (!formou && texto[prox] === '[') {
         const posFechaRef = fimRotuloReferencia(texto, prox);
-        if (
-          posFechaRef !== -1 &&
-          posFechaRef > prox + 1 &&
-          ehRotuloReferenciaValido(texto, prox, posFechaRef) &&
-          temDefinicao(texto.slice(prox + 1, posFechaRef))
+        if (posFechaRef !== -1 && ehRotuloReferenciaValido(texto, prox, posFechaRef)) {
+          const ehColapsada = posFechaRef === prox + 1;
+          const rotulo = ehColapsada ? texto.slice(posAbre + 1, i) : texto.slice(prox + 1, posFechaRef);
+          const rotuloOk = ehColapsada ? ehRotuloReferenciaValido(texto, posAbre, i) : true;
+          // Referência completa ou colapsada ([N][]) sem definição não forma link; o '[' seguinte
+          // é então processado como colchete comum (inclusive um eventual `[](...)`).
+          if (rotuloOk && temDefinicao(rotulo)) {
+            formou = true;
+            fimPulo = posFechaRef;
+          }
+        } else if (
+          ehRotuloReferenciaValido(texto, posAbre, i) &&
+          temDefinicao(texto.slice(posAbre + 1, i))
         ) {
-          i = posFechaRef;
-          continue;
+          formou = true; // atalho: o '[' seguinte não é rótulo válido
         }
+      } else if (
+        !formou &&
+        ehRotuloReferenciaValido(texto, posAbre, i) &&
+        temDefinicao(texto.slice(posAbre + 1, i))
+      ) {
+        formou = true; // referência atalho
+      }
+      if (formou) {
+        // Link formado desativa todos os '[' externos ainda abertos; imagem só propaga o link
+        // que ela já contém (marcado quando o link interno se formou).
+        if (!abertura.ehImagem) for (const ext of pilhaColchetes) ext.contemLink = true;
+        if (fimPulo !== -1) i = fimPulo;
       }
     }
   }
@@ -2366,12 +2413,23 @@ function resolverContextoLinha(linha, pilhaAnterior) {
   // houver lista aberta dentro da citação faltante e o marcador não alcançar o recuo do item,
   // no contrafactual o container casado é a citação (não o parágrafo) e o marcador abre lista
   // nova (§5.2 só restringe o início ≠ 1 quando interrompe parágrafo) — logo não é preguiçosa.
+  // I77: as larguras das listas aninhadas são relativas à coluna do nível anterior, logo o
+  // recuo precisa ser descontado nível a nível (acumulado), não comparado com cada largura
+  // isolada: `> - - x` + `  2.` alcança o 1º item (2) mas não o 2º (2+2) e abre lista nova.
+  // Uma citação interna também faltante não consome colunas do texto da linha.
   const recuoPendente = /^ */.exec(textoPendente)[0].length;
-  const listaDentroDeCitacaoFaltante =
-    pendente?.tipo === 'citacao' &&
-    pilhaAnterior
-      .slice(prefixoAtivo.length + 1)
-      .some((frame) => frame.tipo === 'lista' && recuoPendente < frame.largura);
+  let listaDentroDeCitacaoFaltante = false;
+  if (pendente?.tipo === 'citacao') {
+    let recuoRestante = recuoPendente;
+    for (const frame of pilhaAnterior.slice(prefixoAtivo.length + 1)) {
+      if (frame.tipo !== 'lista') continue;
+      if (recuoRestante < frame.largura) {
+        listaDentroDeCitacaoFaltante = true;
+        break;
+      }
+      recuoRestante -= frame.largura;
+    }
+  }
   const itemNoNivelLista =
     (pendente?.tipo === 'lista' || listaDentroDeCitacaoFaltante) &&
     REGEX_MARCADOR_LISTA.test(textoPendente);
@@ -2445,22 +2503,23 @@ function obterTipoSublinhadoSetextContainer(linhasOriginaisSemComentario, indice
 function ehInicioParagrafoSetext(textoLinha) {
   if (!textoLinha || REGEX_BRANCO_ASCII.test(textoLinha)) return false;
   if (/^(?: {4,}|\t)/.test(textoLinha)) return false;
-  const aparada = textoLinha.trim();
-  if (/^#{1,6}(?:\s|$)/.test(aparada)) return false;
+  // I78: `#`+NBSP não é ATX e NBSP inicial não é recuo — a linha é parágrafo (pode virar setext).
+  const aparada = aparaBrancoAscii(textoLinha);
+  if (/^#{1,6}(?:[ \t]|$)/.test(aparada)) return false;
   if (/^>/.test(aparada)) return false;
-  if (/^(?:[-*+]|\d{1,9}[.)])(?:\s|\[|$)/.test(aparada)) return false;
+  if (/^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\[|$)/.test(aparada)) return false;
   if (REGEX_THEMATIC_BREAK.test(textoLinha)) return false;
   return true;
 }
 
 function ehContinuacaoParagrafoSetext(textoLinha) {
   if (!textoLinha || REGEX_BRANCO_ASCII.test(textoLinha)) return false;
-  const aparada = textoLinha.trim();
-  if (/^ {0,3}#{1,6}(?:\s|$)/.test(textoLinha)) return false;
+  const aparada = aparaBrancoAscii(textoLinha);
+  if (/^ {0,3}#{1,6}(?:[ \t]|$)/.test(textoLinha)) return false;
   if (/^ {0,3}>/.test(textoLinha)) return false;
   if (ehMarcadorListaInterrompendoParagrafo(textoLinha)) return false;
   if (/^ {0,3}(?:`{3,}[^`]*$|~{3,})/.test(textoLinha)) return false;
-  if (/^\[[ xX]?\](?:\s|$)/.test(aparada)) return false;
+  if (/^\[[ xX]?\](?:[ \t]|$)/.test(aparada)) return false;
   return true;
 }
 
@@ -2752,7 +2811,9 @@ function encontrarHeadingsHtml(
 
     for (const seg of segmentos) {
       if (seg.tipo !== 'texto') continue;
-      const regexAbre = /<h([1-6])(?=$|[\s/>])/gi;
+      // I78: nome de tag termina em espaço/tab/fim de linha, '/' ou '>' (CommonMark §6.6);
+      // `<h2\u00a0>` não é <h2>.
+      const regexAbre = /<h([1-6])(?=$|[ \t\r\n/>])/gi;
       const matchAbre = regexAbre.exec(seg.valor);
       if (matchAbre) {
         achouAbertura = {
@@ -2910,7 +2971,7 @@ function encontrarHeadingsHtml(
         for (let c = inicioCol; c < textoJ.length; c += 1) {
           if (textoJ[c] !== '<') continue;
           const sub = textoJ.slice(c);
-          const matchFechaH = /^<\/h[1-6](?=$|[\s>])/i.exec(sub);
+          const matchFechaH = /^<\/h[1-6](?=$|[ \t\r\n>])/i.exec(sub);
           if (matchFechaH) {
             const fecho = tentarConsumirFimTagFecho(j, c + matchFechaH[0].length);
             if (fecho) {
@@ -2921,7 +2982,7 @@ function encontrarHeadingsHtml(
               encerrouNaLinha = true;
               break;
             }
-          } else if (/^<h[1-6](?=$|[\s/>])/i.test(sub)) {
+          } else if (/^<h[1-6](?=$|[ \t\r\n/>])/i.test(sub)) {
             // Nova abertura <hM> encerra implicitamente o heading anterior sem consumir o novo <hM>.
             partes.push(textoJ.slice(inicioCol, c));
             ultimoIndice = j;
@@ -3155,7 +3216,7 @@ export function parsePadrao(markdown) {
   }
 
   // A coleta controla suas próprias cercas e precisa dos delimitadores HTML brutos.
-  const { definicoesReferencia, linhasDefinicao } = extrairDefinicoesReferencia(
+  const { definicoesReferencia, linhasDefinicao, continuacoesDefinicao } = extrairDefinicoesReferencia(
     normalizado.split('\n'),
     linhasOriginaisSemComentario,
   );
@@ -3165,7 +3226,8 @@ export function parsePadrao(markdown) {
   let itemListaReleitura = null;
   for (let i = 0; i < linhas.length; i += 1) {
     const linha = linhas[i];
-    const aparada = linha.trim();
+    // I78: linha só com NBSP/U+2003/FF não é branca e `\u00a0## Releitura` é parágrafo, não seção.
+    const aparada = aparaBrancoAscii(linha);
     if (aparada === '') {
       if (itemListaReleitura) {
         itemListaReleitura.viuLinhaEmBranco = true;
@@ -3280,6 +3342,10 @@ export function parsePadrao(markdown) {
   let emParagrafo = false;
 
   for (let i = 0; i < linhas.length; i += 1) {
+    // I76: continuação de definição multilinha (destino ou título em aspas/parênteses) pertence à
+    // definição aberta na linha inicial — que já fixou pilhaContainers como na coleta e não abriu
+    // parágrafo. Não abre/fecha container nem vira heading, item de lista ou passo próprio.
+    if (continuacoesDefinicao.has(i)) continue;
     const linha = linhas[i];
     const aparada = linha.trim();
     const resPilha = resolverContextoLinha(linha, pilhaContainers);

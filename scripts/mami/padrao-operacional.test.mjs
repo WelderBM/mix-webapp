@@ -5510,6 +5510,92 @@ lazy
       conferir('texto\n[r]: /x\n    ## Próximos passos', false);
     });
 
+    it('I75: link com link/autolink interno não consome destino nem referência após o ]', () => {
+      const cauda = ' [Notas](/z "Próximos passos") `';
+      // Bypass: o externo é inválido (§6.3), o "(...)" vira texto e a crase abre code span.
+      conferir('## [[A](/a)](/x "`")' + cauda, true);
+      conferir('## [<https://a>](/x "`")' + cauda, true);
+      conferir('## [![[A](/a)](/i)](/x "`")' + cauda, true);
+      conferir('[a `b]: /y\n\n## [[A](/a)][a `b]' + cauda, true);
+      // Referência colapsada definida consome só o próprio [] (não o destino seguinte).
+      conferir('[N]: /y\n\n## [N][](/z "`")' + cauda, true);
+      conferir('[N]: /y\n\n## [[A](/a)][N][](/z "`")' + cauda, true);
+      // Controles: imagem dentro de link é permitida; [] sem definição deixa `[](...)` ser link.
+      conferir('## [![i](/i)](/x "`")' + cauda, false);
+      conferir('## [N][](/z "`")' + cauda, false);
+      // Falso positivo: com o externo inválido, [r] não é referência dele e "[r](...)" é link.
+      for (const interno of ['[X](/x)', '<https://x>', '![[X](/x)](/i)']) {
+        conferir(`[r]: /y\n\n## [${interno}][r](/z "Próximos passos")`, false);
+        conferir(`## [${interno}][r](/z "Próximos passos")`, false);
+      }
+      conferir('[r]: /y\n\n## [Notas][r](/z "Próximos passos")', true);
+    });
+
+    it('I76: linhas de definição multilinha pertencem à definição', () => {
+      // Bypass: continuação preguiçosa da definição não fecha o item da lista.
+      conferir('- [r]:\n/x\n\n    ## Próximos passos', true);
+      conferir('- [r]:\n/x "a\nb"\n\n    ## Próximos passos', true);
+      conferir('- [r]: /x\n"a\nb"\n\n    ## Próximos passos', true);
+      conferir('* [r]:\n/x\n\n    <h2>Próximos passos</h2>', true);
+      // Falso positivo: título multilinha (aspas duplas/simples/parênteses) contém o "heading".
+      for (const [abre, fecha] of [['"', '"'], ["'", "'"], ['(', ')']]) {
+        conferir(`[r]: /x ${abre}a\n2. ## Próximos passos\n${fecha}`, false);
+        conferir(`[r]:\n/x\n${abre}a\n2. ## Próximos passos\nb${fecha}`, false);
+        conferir(`> [r]: /x ${abre}a\n> 2. ## Próximos passos\n> b${fecha}`, false);
+        conferir(`- [r]: /x ${abre}a\n  2. ## Próximos passos\n  b${fecha}`, false);
+      }
+      // Controles I64/I67/I74: definição em parágrafo não vale; linha única segue fechando.
+      conferir('texto\n[r]: /x "a\n2. ## Próximos passos\nb"\n\n    ## Próximos passos', false);
+      conferir('[r]: /x\n2. ## Próximos passos', true);
+    });
+
+    it('I77: recuo parcial em listas aninhadas de citação acumula as larguras', () => {
+      for (const [inicio, recuos, integral] of [
+        ['> - - texto', ['', ' ', '  ', '   '], '>   '],
+        // Recuo >= 4 fica fora: ali a prosa do §5.1 e o cmark divergem (família do suspeito
+        // fora de escopo `> texto` + `2.`); abaixo de 4 os dois oráculos concordam.
+        ['> - - - texto', ['', '  ', '   '], '>     '],
+        ['> 1. - texto', ['', '   '], '>    '],
+      ]) {
+        for (const recuo of recuos) {
+          // Bypass: com '>' restaurado o '2.' não alcança o item mais interno e abre lista nova.
+          conferirTitulo(`${inicio}\n${recuo}2. [r]: /x`, '[Próximos][r] passos', true);
+          // Falso positivo inverso: a definição vale e o heading é legítimo.
+          conferirTitulo(`${inicio}\n${recuo}2. [Próximos passos]: /x`, '[N][Próximos passos]', false);
+        }
+        // Controle: '>' com recuo integral até o item interno — '2.' é continuação do parágrafo.
+        conferirTitulo(`${inicio}\n${integral}2. [Próximos passos]: /x`, '[N][Próximos passos]', false);
+      }
+      // Recuo que alcança o item mais interno: '2.' é continuação preguiçosa do parágrafo.
+      conferirTitulo('> - - texto\n    2. [r]: /x', '[Próximos][r] passos', false);
+      conferirTitulo('> - - texto\n    2. [Próximos passos]: /x', '[N][Próximos passos]', true);
+      conferirTitulo('> - - - texto\n      2. [Próximos passos]: /x', '[N][Próximos passos]', true);
+    });
+
+    it('I78: espaço Unicode não é whitespace estrutural (setext, rótulo, comentário, tag hN)', () => {
+      for (const esp of ['\u00a0', '\f', '\u2003']) {
+        // Setext: `#`+esp não é ATX, e esp inicial não é recuo — vira parágrafo de setext.
+        conferir(`#${esp}Próximos passos\n===`, true);
+        conferir(`${esp}# Próximos passos\n===`, true);
+        conferir(`texto\n#${esp}Próximos passos\n---`, true);
+        // Rótulo: esp distingue rótulos; `[N][Próximos passos]` fica sem definição.
+        conferir(`[Próximos${esp}passos]: /x\n\n## [N][Próximos passos]`, true);
+        conferir(`[Próximos passos]: /x\n\n## [N][Próximos${esp}passos]`, true);
+        conferir(`[Próximos${esp}passos]: /x\n\n## [N][Próximos${esp}passos]`, false);
+        // Comentário: o esp que sobra na linha é conteúdo, não linha em branco.
+        conferir(`<h2>Próximos\n<!-- nota -->${esp}\npassos</h2>`, true);
+        conferir(`<h2>Próximos\n${esp}<!-- nota -->\npassos</h2>`, true);
+      }
+      // Tag hN: `<h2\u00a0>`/`<h2\f>` não são tag (§6.6) — a linha é parágrafo com texto literal.
+      conferir('<h2\u00a0>Próximos passos</h2\u00a0>', false);
+      conferir('<h2\f>Próximos passos</h2\f>', false);
+      conferir('<h2>Próximos passos</h2\u00a0>', true);
+      // Controles ASCII preservados.
+      conferir('# Notas\n===', false);
+      conferir('[Próximos \t passos]: /x\n\n## [N][Próximos passos]', false);
+      conferir('<h2>Próximos <h2 x> passos</h2>', false);
+    });
+
     it('I58: blocos HTML 1–5 sobrevivem ao branco até o fecho ou EOF', () => {
       const def = '[Próximos passos]: /x';
       const titulo = '[N][Próximos passos]';
