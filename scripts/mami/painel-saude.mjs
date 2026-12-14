@@ -405,7 +405,8 @@ function textoLinha(valor) {
 }
 
 function celula(valor) {
-  return textoLinha(valor).replace(/\|/g, "\\|");
+  // Barra invertida primeiro: senão um "\" antes do "|" desfaz o escape.
+  return textoLinha(valor).replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
 }
 
 // A exibição é derivada do rótulo: estimativa e sem medição nunca saem com

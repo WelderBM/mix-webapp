@@ -97,8 +97,8 @@ por `avaliarSlaParada`, para a parada em curso.
 
 ## Regra do percentual
 
-Percentual sem fórmula auditável (numerador, denominador e fórmula) é
-estimativa ou sem medição, nunca medição real.
+Percentual sem fórmula auditável (numerador, denominador e fórmula)
+é estimativa ou sem medição, nunca medição real.
 
 Na prática:
 
@@ -147,6 +147,9 @@ parada tolerada antes no dia e soma do dia abaixo de 30 min).
 - Parada de duração zero (`inicio` igual a `fim`) dentro da janela conta como
   parada de 0 min: entra em `numeroParadas` e em `paradasDentroTolerancia`.
 - Revert exatamente 48h após o merge conta; 48h e 1 ms não conta.
+- `revertAt` depois de `agora` é aceito e contado em `reverts48h` quando
+  `revertAt - mergedAt <= 48h` (semântica de coorte do merge: o revert pertence
+  ao merge da janela). Diferente das paradas, que são recortadas em `agora`.
 - Merge fora da janela é ignorado nas contagens, mas timestamp inválido lança
   mesmo fora da janela.
 

@@ -463,6 +463,35 @@ describe("renderizarPainel", () => {
     expect(saida).not.toContain("99.0%");
   });
 
+  it("barra invertida e pipe em célula são escapados sem quebrar a linha da tabela", () => {
+    // Conta só os "|" estruturais: os que não vêm escapados por "\".
+    const pipesEstruturais = (linha) => {
+      let n = 0;
+      for (let i = 0; i < linha.length; i += 1) {
+        if (linha[i] === "\\") i += 1;
+        else if (linha[i] === "|") n += 1;
+      }
+      return n;
+    };
+    const nomeMalicioso = "a\\|b\\";
+    const formulaMaliciosa = "x \\| y";
+    const comBarra = {
+      ...painel,
+      metricas: {
+        ...painel.metricas,
+        malicioso: { ...painel.metricas.mergesNaJanela, nome: nomeMalicioso, formula: formulaMaliciosa },
+      },
+    };
+    const saida = renderizarPainel(comBarra);
+    const linha = saida.split("\n").find((l) => l.includes("a\\\\"));
+    // "\" vira "\\" e "|" vira "\|": a\|b\ => a\\\|b\\ ; x \| y => x \\\| y
+    expect(linha).toBe(`| a\\\\\\|b\\\\ | 1 merges | x \\\\\\| y |`);
+    expect(pipesEstruturais(linha)).toBe(4);
+    // O conteúdo original não aparece sem escape.
+    expect(saida).not.toContain(`| ${nomeMalicioso} |`);
+    expect(saida).not.toContain(`| ${formulaMaliciosa} |`);
+  });
+
   it("forma inválida lança", () => {
     expect(() => renderizarPainel(null)).toThrow(TypeError);
     expect(() => renderizarPainel({ ...painel, metricas: undefined })).toThrow(TypeError);
