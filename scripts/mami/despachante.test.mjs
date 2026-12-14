@@ -161,14 +161,15 @@ describe("regulação", () => {
     expect(regularCiclo({ ...base, agora: em, estadoAnterior: r.estado, leituras: [saldo(90, em)] }).eventos).toEqual([]);
   });
 
-  it("mantém recuperação às 12:12 diante de leitura de 11:50 e só registra aperto", () => {
+  it("eleva recuperação para alerta às 12:12 diante de leitura de 11:50", () => {
     const leitura = { ...saldo(45, agora, "2026-12-13T12:20Z"), taxaConsumoPctPorHora: 12 };
     const estadoAnterior = regularCiclo({ ...base, leituras: [leitura] }).estado;
     const atraso = { ...base, estadoAnterior, agora: "2026-12-13T12:12Z", leituras: [saldo(90, "2026-12-13T11:50Z")] };
     const r = regularCiclo(atraso);
-    expect(r.agentes.codex.estadoEfetivo).toBe("recuperacao");
-    expect(r.estado.agentes.codex.estado).toBe("recuperacao");
-    expect(r).toMatchObject({ eventos: [], log: [], estado: estadoAnterior });
+    expect(r.agentes.codex.estadoEfetivo).toBe("alerta");
+    expect(r.estado.agentes.codex.estado).toBe("alerta");
+    expect(r.eventos).toMatchObject([{ de: "recuperacao", para: "alerta" }]);
+    expect(r.log).toHaveLength(1);
     expect(r.despachos[0].permitido).toBe(false);
   });
 
@@ -199,6 +200,52 @@ describe("regulação", () => {
       estadoAnterior: regularCiclo({ ...base, leituras: [primeira] }).estado, conversoes: { codex: semente } });
     expect(r.agentes.codex.conversao).toMatchObject({ usada, origem: "recalibracao" });
     expect(r.agentes.codex.avaliacao.pisoPct).toBe(pisoPct);
+  });
+
+  it("nega P2 às 12:14 também quando chega uma leitura anterior à das 12:00", () => {
+    const leitura = { ...saldo(62, agora, "2026-12-13T12:19Z"), taxaConsumoPctPorHora: 60 };
+    const estadoAnterior = regularCiclo({ ...base, leituras: [leitura] }).estado;
+    const ciclo = (leituras) => regularCiclo({ ...base, agora: "2026-12-13T12:14Z", estadoAnterior,
+      leituras, tarefas: [{ ...comum, custoEstimadoPct: 4 }] });
+    for (const r of [ciclo([leitura]), ciclo([saldo(90, "2026-12-13T11:50Z")])]) {
+      expect(r.agentes.codex.avaliacao).toMatchObject({ restante5hPct: 48, pisoPct: 42 });
+      expect(r.despachos[0].permitido).toBe(false);
+    }
+    expect(ciclo([]).despachos[0].permitido).toBe(false);
+  });
+
+  it("mantém o bloqueio ao reenviar a leitura recalibrada e ao repetir o saldo", () => {
+    const primeira = saldo(90);
+    primeira.semanal.restantePct = 34;
+    const leitura = { ...saldo(70, "2026-12-13T12:10Z"), taxaConsumoPctPorHora: 0 };
+    leitura.semanal.restantePct = 30;
+    const ciclo = (estadoAnterior, em) => regularCiclo({ ...base, estadoAnterior, agora: em,
+      leituras: [{ ...leitura, lidoEm: em }] });
+    const inicial = ciclo(regularCiclo({ ...base, leituras: [primeira] }).estado, leitura.lidoEm);
+    expect(inicial.agentes.codex.conversao).toMatchObject({ usada: 20, origem: "recalibracao" });
+    expect(inicial.agentes.codex.estadoEfetivo).toBe("bloqueado");
+    const replay = ciclo(inicial.estado, leitura.lidoEm);
+    expect(replay.agentes.codex.conversao.origem).toBe("persistida");
+    for (const r of [replay, ciclo(replay.estado, "2026-12-13T12:11Z")]) {
+      expect(r.agentes.codex.conversao.usada).toBe(20);
+      expect(r.agentes.codex.estadoEfetivo).toBe("bloqueado");
+      expect(r.eventos).toEqual([]);
+    }
+  });
+
+  it("ignora a declaração de ociosidade quando há tarefa rodando", () => {
+    const em = "2026-12-13T10:00Z";
+    const leitura = { ...saldo(60, em), taxaConsumoPctPorHora: 12, semAtividadeDesde: em };
+    const r = regularCiclo({ ...base, leituras: [leitura], tarefas: [{ ...comum, estado: "rodando" }] });
+    expect(r.agentes.codex.frescor).toMatchObject({ ok: false, idadeMin: 120, estendidoPorDeclaracao: false });
+  });
+
+  it.each([1, 60, 61])("aplica tolerância ao reset semanal com diferença de %i s", (segundos) => {
+    const leitura = saldo(70, "2026-12-13T12:10Z");
+    leitura.semanal.resetEm = new Date(Date.parse(leitura.semanal.resetEm) + segundos * 1000).toISOString();
+    const r = regularCiclo({ ...base, agora: leitura.lidoEm, estadoAnterior: regularCiclo(base).estado, leituras: [leitura] });
+    expect(r.estado.agentes.codex.baseRecalibracao.lidoEm).toBe(segundos <= 60 ? agora : new Date(leitura.lidoEm).toISOString());
+    expect(r.agentes.codex.conversao.recalibrada.ok).toBe(segundos <= 60);
   });
 
   it("desconta 14 min das duas cotas sem alterar a medição", () => {

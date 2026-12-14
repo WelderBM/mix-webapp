@@ -119,9 +119,9 @@ export function parseCodexRateLimits(entrada, opcoes) {
   return { agente: "codex", lidoEm, janela5h: janela(limites.primary, 300), semanal: janela(limites.secondary, 10080) };
 }
 
-function mesmaJanela(a, b, campo) {
+function mesmaJanela(a, b) {
   const diferenca = Math.abs(instante(a?.resetEm) - instante(b?.resetEm));
-  return diferenca <= (campo === "janela5h" ? 60000 : 0) && b.restantePct <= a.restantePct;
+  return diferenca <= 60000 && b.restantePct <= a.restantePct;
 }
 
 export function recalibrarConversao(anterior, atual) {
@@ -131,7 +131,7 @@ export function recalibrarConversao(anterior, atual) {
     const a = anterior[campo];
     const b = atual[campo];
     const reset = instante(a?.resetEm);
-    if (!mesmaJanela(a, b, campo) || Math.min(reset, instante(b.resetEm)) <= instante(atual.lidoEm)) return falha("reset ausente, alterado ou vencido");
+    if (!mesmaJanela(a, b) || Math.min(reset, instante(b.resetEm)) <= instante(atual.lidoEm)) return falha("reset ausente, alterado ou vencido");
     if (!percentual(a.restantePct) || !percentual(b.restantePct)) return falha("saldo inválido");
   }
   if (instante(anterior.lidoEm) >= instante(atual.lidoEm)) return falha("sem avanço no tempo");
@@ -192,11 +192,12 @@ function validarEstado(estado) {
   return estado;
 }
 
-function medirFrescor(leitura, agora, limite) {
+function medirFrescor(leitura, agora, limite, tarefas) {
   const lido = instante(leitura?.lidoEm);
   const idadeMin = Number.isFinite(lido) ? (instante(agora) - lido) / 60000 : null;
   const estendidoPorDeclaracao = idadeMin != null && idadeMin >= 0 &&
-    texto(leitura.semAtividadeDesde) && instante(leitura.semAtividadeDesde) <= lido;
+    texto(leitura.semAtividadeDesde) && instante(leitura.semAtividadeDesde) <= lido &&
+    !tarefas.some((t) => t.estado === "rodando");
   let motivo = null;
   if (!leitura) motivo = "agente sem leitura";
   else if (idadeMin == null) motivo = "lidoEm ausente ou inválido";
@@ -210,7 +211,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
   const ultima = anterior.ultimaLeitura;
   const atrasada = instante(leitura?.lidoEm) < instante(ultima?.lidoEm);
   if (atrasada) leitura = ultima;
-  const frescor = medirFrescor(leitura, agora, idadeMaximaLeituraMin);
+  const frescor = medirFrescor(leitura, agora, idadeMaximaLeituraMin, tarefas);
   const valida = frescor.ok && [leitura.janela5h, leitura.semanal].every(
     (j) => percentual(j?.restantePct) && (frescor.estendidoPorDeclaracao ? Number.isFinite(instante(j.resetEm)) : instante(j.resetEm) > instante(agora)));
   const atual = valida ? {
@@ -223,10 +224,10 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
     semanal: { restantePct: leitura.semanal.restantePct, resetEm: carimbo(leitura.semanal.resetEm) },
   } : null;
 
-  const mudou = atual && ultima && !mesmaJanela(ultima.janela5h, atual.janela5h, "janela5h");
+  const mudou = atual && ultima && !mesmaJanela(ultima.janela5h, atual.janela5h);
   let base = anterior.baseRecalibracao ?? ultima ?? null;
   if (atual && (mudou || !base || ["janela5h", "semanal"].some((k) =>
-    !mesmaJanela(base[k], atual[k], k)))) base = atual;
+    !mesmaJanela(base[k], atual[k])))) base = atual;
   const persistida = anterior.conversaoRecalibrada;
   // Repetir a mesma medição não pode aplicar o limite de variação outra vez.
   const nova = atual && (!ultima || instante(atual.lidoEm) > instante(ultima.lidoEm));
@@ -238,7 +239,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
   }
   const [origem, usada] = [
     ["leitura", leitura?.conversaoPpSemanalPorJanela], ["recalibracao", recalibrada.conversaoPpSemanalPorJanela],
-    ["configuracao", configurada], ["persistida", anterior.conversaoRecalibrada],
+    ["persistida", persistida], ["configuracao", configurada],
   ].find(([, valor]) => valor != null) ?? [null, null];
 
   const pontos = new Map();
@@ -255,7 +256,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
         dados[campo] = { restantePct: 100, resetEm: iso(instante(agora) + horas * 3600000), resetEstimado: true };
       }
     }
-  } else if (valida && !atrasada && frescor.idadeMin > 0) {
+  } else if (valida && frescor.idadeMin > 0) {
     const taxa = dados.taxaConsumoPctPorHora === undefined
       ? taxaConsumo(dados.amostras, agora).pctPorHora : dados.taxaConsumoPctPorHora;
     if (Number.isFinite(taxa) && taxa > 0) {
