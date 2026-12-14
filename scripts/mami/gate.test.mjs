@@ -53,3 +53,96 @@ describe("mami/gate estados", () => {
     expect(workflow).toContain("-f status=\"$status\"");
   });
 });
+
+import { TRANSICOES, ESTADOS, normalizarEstado, validarTransicao } from "./gate.mjs";
+const base = { sha, checks: { ci: "success" }, veredito: { bloqueantes: 0, sha } };
+describe("mami/gate máquina de estado das labels (#673)", () => {
+  it("mapa explícito cobre o caminho feliz e mergeada é terminal", () => {
+    expect(ESTADOS).toEqual(["pronta", "em-dev", "em-review", "liberada", "mergeada"]);
+    expect(TRANSICOES.pronta).toContain("em-dev");
+    expect(TRANSICOES["em-dev"]).toContain("em-review");
+    expect(TRANSICOES["em-review"]).toContain("liberada");
+    expect(TRANSICOES.liberada).toContain("mergeada");
+    expect(TRANSICOES.mergeada).toEqual([]);
+    // todo destino do mapa é um estado conhecido (sem aresta p/ o vazio)
+    for (const destinos of Object.values(TRANSICOES))
+      for (const destino of destinos) expect(ESTADOS).toContain(destino);
+  });
+  it("transições válidas do mapa liberam (label completa ou nome curto)", () => {
+    for (const [de, destinos] of Object.entries(TRANSICOES))
+      for (const para of destinos) {
+        expect(validarTransicao(`estado:${de}`, para).ok).toBe(true);
+        expect(avaliar({ ...base, transicao: { de, para } }).estado).toBe("liberado");
+      }
+  });
+  it("pelo menos uma transição inválida por estado bloqueia, dizendo atual e próximo válido", () => {
+    const invalidas = [
+      ["pronta", "liberada", "estado:em-dev"],
+      ["em-dev", "mergeada", "estado:em-review"],
+      ["em-review", "mergeada", "estado:liberada"],
+      ["liberada", "pronta", "estado:mergeada"],
+      ["mergeada", "em-dev", "nenhum (estado terminal)"],
+    ];
+    for (const [de, para, proximo] of invalidas) {
+      const r = avaliar({ ...base, transicao: { de: `estado:${de}`, para: `estado:${para}` } });
+      expect(r.estado).toBe("bloqueado");
+      expect(r.bloqueios.join("; ")).toContain(`estado:${de} -> estado:${para}`);
+      expect(r.bloqueios.join("; ")).toContain(proximo);
+      expect(formatarSaida(r).split(":")[0]).toBe("bloqueado");
+    }
+    // auto-transição não está no mapa: também bloqueia
+    expect(avaliar({ ...base, transicao: { de: "em-dev", para: "em-dev" } }).estado).toBe("bloqueado");
+  });
+  it("estado desconhecido ou transição malformada falha fechado", () => {
+    for (const transicao of [
+      { de: "estado:voando", para: "em-dev" },
+      { de: "pronta", para: "__proto__" },
+      { de: "pronta" },
+      { para: "em-dev" },
+      { de: 1, para: "em-dev" },
+      "pronta->em-dev",
+      ["pronta", "em-dev"],
+    ]) expect(avaliar({ ...base, transicao }).estado).toBe("bloqueado");
+    expect(normalizarEstado(" Estado:Pronta ")).toBe("pronta");
+    expect(normalizarEstado("reservada")).toBeNull();
+    expect(normalizarEstado(null)).toBeNull();
+  });
+  it("exceção só com autorização do dono no head SHA e no par de/para exatos", () => {
+    const transicao = { de: "pronta", para: "liberada" };
+    const ok = avaliar({ ...base, transicao, excecaoTransicao: { sha, de: "estado:pronta", para: "estado:liberada" } });
+    expect(ok.estado).toBe("liberado");
+    expect(ok.excecoes).toEqual(["estado:pronta -> estado:liberada"]);
+    expect(formatarSaida(ok)).toContain("exceção do dono");
+    for (const excecaoTransicao of [
+      null, {}, "sim",
+      { sha: "b".repeat(40), de: "pronta", para: "liberada" }, // outro head
+      { sha, de: "pronta", para: "mergeada" }, // outro par
+      { sha, de: "em-dev", para: "liberada" }, // outro par
+      { sha: "curto", de: "pronta", para: "liberada" },
+    ]) expect(avaliar({ ...base, transicao, excecaoTransicao }).estado).toBe("bloqueado");
+  });
+  it("exceção não dispensa CI/veredito nem libera restrito; autorização de restrito não desculpa transição", () => {
+    const transicao = { de: "pronta", para: "liberada" };
+    const excecaoTransicao = { sha, de: "pronta", para: "liberada" };
+    expect(avaliar({ ...base, checks: { ci: "failure" }, transicao, excecaoTransicao }).estado).toBe("bloqueado");
+    expect(avaliar({ ...base, veredito: { bloqueantes: 1, sha }, transicao, excecaoTransicao }).estado).toBe("bloqueado");
+    expect(avaliar({ ...base, restrito: true, transicao, excecaoTransicao }).estado).toBe("bloqueado");
+    expect(avaliar({ ...base, restrito: true, autorizacao: { sha }, transicao }).estado).toBe("bloqueado");
+  });
+  it("retrato de labels: uma estado:* por vez, desconhecida e divergência bloqueiam", () => {
+    expect(avaliar({ ...base, labels: ["autonomo", "estado:em-dev"] }).estado).toBe("liberado");
+    expect(avaliar({ ...base, labels: ["autonomo"] }).estado).toBe("liberado"); // sem estado: gate não opina
+    expect(avaliar({ ...base, labels: ["estado:pronta", "estado:em-dev"] }).estado).toBe("bloqueado");
+    expect(avaliar({ ...base, labels: ["estado:voando"] }).estado).toBe("bloqueado");
+    expect(avaliar({ ...base, labels: "estado:em-dev" }).estado).toBe("bloqueado");
+    expect(avaliar({ ...base, labels: [42] }).estado).toBe("bloqueado");
+    const divergente = avaliar({ ...base, transicao: { de: "pronta", para: "em-dev" }, labels: ["estado:liberada"] });
+    expect(divergente.estado).toBe("bloqueado");
+    expect(divergente.bloqueios.join("; ")).toContain("estado:liberada");
+    expect(avaliar({ ...base, transicao: { de: "pronta", para: "em-dev" }, labels: ["estado:em-dev", "reservada"] }).estado).toBe("liberado");
+  });
+  it("sem transicao/labels o comportamento antigo não muda (workflow atual)", () => {
+    expect(avaliar(base).estado).toBe("liberado");
+    expect(avaliar({ ...base, transicao: null, labels: null }).estado).toBe("liberado");
+  });
+});
