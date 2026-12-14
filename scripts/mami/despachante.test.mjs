@@ -117,6 +117,13 @@ describe("regulação", () => {
     if (t === comum) expect(lote([4, 4], 2)).toEqual([true, false]);
   });
 
+  it("reserva o custo da tarefa rodando antes de autorizar a próxima", () => {
+    const r = regularCiclo({ ...base, leituras: [saldo(50)], tarefas: [
+      { ...comum, estado: "rodando", custoEstimadoPct: 5 }, { ...comum, id: "nova", custoEstimadoPct: 4 },
+    ] });
+    expect(r.despachos.map((d) => d.permitido)).toEqual([true, false]);
+  });
+
   it("rejeita queda semanal de zero ou um e acumula desde a base", () => {
     const inicial = regularCiclo(base).estado;
     inicial.agentes.codex.conversaoRecalibrada = 0;
@@ -150,7 +157,95 @@ describe("regulação", () => {
     expect(r.agentes.codex.estadoEfetivo).toBe(esperado);
     expect(r.estado).toEqual(estadoAnterior);
     expect(r.eventos).toEqual([]);
+    expect(r.log).toEqual([]);
     expect(regularCiclo({ ...base, agora: em, estadoAnterior: r.estado, leituras: [saldo(90, em)] }).eventos).toEqual([]);
+  });
+
+  it("mantém recuperação às 12:12 diante de leitura de 11:50 e só registra aperto", () => {
+    const leitura = { ...saldo(45, agora, "2026-12-13T12:20Z"), taxaConsumoPctPorHora: 12 };
+    const estadoAnterior = regularCiclo({ ...base, leituras: [leitura] }).estado;
+    const atraso = { ...base, estadoAnterior, agora: "2026-12-13T12:12Z", leituras: [saldo(90, "2026-12-13T11:50Z")] };
+    const r = regularCiclo(atraso);
+    expect(r.agentes.codex.estadoEfetivo).toBe("recuperacao");
+    expect(r.estado.agentes.codex.estado).toBe("recuperacao");
+    expect(r).toMatchObject({ eventos: [], log: [], estado: estadoAnterior });
+    expect(r.despachos[0].permitido).toBe(false);
+  });
+
+  it("persiste e registra aperto ao reavaliar a última leitura", () => {
+    const estadoAnterior = regularCiclo(base).estado;
+    const r = regularCiclo({ ...base, estadoAnterior, conversoes: { codex: 100 },
+      leituras: [saldo(1, "2026-12-13T11:50Z")] });
+    expect(r.estado.agentes.codex.estado).toBe("bloqueado");
+    expect(r.eventos).toMatchObject([{ de: "livre", para: "bloqueado" }]);
+    expect(r.log).toHaveLength(1);
+  });
+
+  it.each(["recuperacao", "desconhecido"])("atraso nunca relaxa %s com reavaliação livre", (estado) => {
+    const estadoAnterior = regularCiclo(base).estado;
+    estadoAnterior.agentes.codex.estado = estado;
+    const r = regularCiclo({ ...base, estadoAnterior, leituras: [saldo(1, "2026-12-13T11:50Z")] });
+    expect(r.agentes.codex.estadoEfetivo).toBe(estado);
+    expect(r.despachos[0].permitido).toBe(false);
+    expect(r).toMatchObject({ eventos: [], log: [], estado: estadoAnterior });
+  });
+
+  it.each([[1, 2, 93], [undefined, 20, 97.5]])("refina a semente %s e aplica ao piso", (semente, usada, pisoPct) => {
+    const leitura = saldo(80, "2026-12-13T12:10Z");
+    const primeira = saldo(90);
+    primeira.semanal.restantePct = 3;
+    leitura.semanal.restantePct = 1;
+    const r = regularCiclo({ agora: leitura.lidoEm, leituras: [leitura],
+      estadoAnterior: regularCiclo({ ...base, leituras: [primeira] }).estado, conversoes: { codex: semente } });
+    expect(r.agentes.codex.conversao).toMatchObject({ usada, origem: "recalibracao" });
+    expect(r.agentes.codex.avaliacao.pisoPct).toBe(pisoPct);
+  });
+
+  it("desconta 14 min das duas cotas sem alterar a medição", () => {
+    const leitura = { ...saldo(54, agora, "2026-12-13T12:24Z"), taxaConsumoPctPorHora: 60 };
+    const r = regularCiclo({ ...base, agora: "2026-12-13T12:14Z", leituras: [leitura] });
+    expect(r.agentes.codex.avaliacao).toMatchObject({ restante5hPct: 40, pisoPct: 42, estado: "bloqueado" });
+    expect(r.despachos[0].permitido).toBe(false);
+    const original = { janela5h: { restantePct: 54 }, semanal: { restantePct: 53.4 } };
+    expect(r.estado.agentes.codex).toMatchObject({ ultimaLeitura: original, baseRecalibracao: original,
+      amostras: [{ restante5hPct: 54 }] });
+  });
+
+  it.each([1, 60, 61])("trata variação de %i s no resets_at e desconta a taxa inferida", (segundos) => {
+    const leitura = saldo(70, "2026-12-13T12:10Z", new Date(Date.parse(reset) + segundos * 1000).toISOString());
+    const r = regularCiclo({ ...base, agora: "2026-12-13T12:15Z", estadoAnterior: regularCiclo(base).estado, leituras: [leitura] });
+    const mesma = segundos <= 60;
+    expect(r.estado.agentes.codex.amostras).toHaveLength(mesma ? 2 : 1);
+    expect(r.estado.agentes.codex.baseRecalibracao.lidoEm).toBe(mesma ? agora : new Date(leitura.lidoEm).toISOString());
+    expect(r.agentes.codex.conversao.recalibrada.ok).toBe(mesma);
+    expect(r.agentes.codex.avaliacao).toMatchObject({ taxaConsumoPctPorHora: mesma ? 120 : null, restante5hPct: mesma ? 60 : 70 });
+  });
+
+  it("reinicia série e base quando o saldo sobe", () => {
+    const leitura = saldo(95, "2026-12-13T12:10Z");
+    const r = regularCiclo({ ...base, agora: leitura.lidoEm, estadoAnterior: regularCiclo(base).estado, leituras: [leitura] });
+    expect(r.estado.agentes.codex.amostras).toHaveLength(1);
+    expect(r.estado.agentes.codex.baseRecalibracao.lidoEm).toBe(new Date(leitura.lidoEm).toISOString());
+  });
+
+  it.each([undefined, "inválido", "2026-12-13T11:40", "2026-12-13T11:41Z", "2026-12-13T11:40:00.000Z"])(
+    "exige declaração válida para 20 min ocioso (%s)", (semAtividadeDesde) => {
+      const leitura = { ...saldo(90, "2026-12-13T11:40Z"), taxaConsumoPctPorHora: 12, semAtividadeDesde };
+      const r = regularCiclo({ ...base, leituras: [leitura] });
+      const valida = semAtividadeDesde === "2026-12-13T11:40:00.000Z";
+      expect(r.agentes.codex.frescor.estendidoPorDeclaracao).toBe(valida);
+      expect(r.despachos[0].permitido).toBe(valida);
+      expect(r.agentes.codex.avaliacao.restante5hPct).toBe(90);
+    });
+
+  it("estima os dois resets vencidos durante ociosidade declarada", () => {
+    const leitura = { ...saldo(5, "2026-12-13T11:40Z", agora), semAtividadeDesde: "2026-12-13T11:00Z",
+      semanal: { restantePct: 1, resetEm: agora } };
+    const r = regularCiclo({ ...base, leituras: [leitura] });
+    expect(r.agentes.codex.avaliacao).toMatchObject({ restante5hPct: 100, semanalEfetivoPct: 100,
+      reset5hEstimado: true, resetSemanalEstimado: true, reset5hEm: "2026-12-13T17:00:00.000Z",
+      resetSemanalEm: "2026-12-20T12:00:00.000Z" });
+    expect(r.estado.agentes.codex.ultimaLeitura.janela5h.restantePct).toBe(5);
   });
 
   it("omite marcos imediatos ou já atingidos", () => {
@@ -173,14 +268,18 @@ describe("regulação", () => {
     }
   });
 
-  it("recupera lock órfão e respeita PID vivo mesmo com mtime antigo", async () => {
+  it("recupera lock órfão e respeita PID vivo só até o teto de 10 minutos", async () => {
     const caminho = await arquivo();
     const lock = caminho + ".lock";
     const criar = async (pid) => {
       await writeFile(lock, JSON.stringify({ pid, em: new Date(0).toISOString() }));
-      await utimes(lock, 1, 1);
+
     };
     await criar(2147483647);
+    await executarCicloPersistido(caminho, base);
+    await criar(process.pid);
+    const antigo = new Date(Date.now() - 601000);
+    await utimes(lock, antigo, antigo);
     await executarCicloPersistido(caminho, base);
     await criar(process.pid);
     await expect(executarCicloPersistido(caminho, base)).rejects.toThrow(/ocupado/);
@@ -264,7 +363,7 @@ describe("regulação", () => {
     expect(r.agentes.codex.conversao).toMatchObject({ origem: "recalibracao", usada: 10 });
     expect(r.agentes.codex.avaliacao.taxaConsumoPctPorHora).toBe(120);
     const configurado = regularCiclo({ ...entrada, conversoes: { codex: 12 } });
-    expect(configurado.agentes.codex.conversao.usada).toBe(12);
+    expect(configurado.agentes.codex.conversao.usada).toBe(10);
     expect(configurado.estado.agentes.codex.conversaoRecalibrada).toBe(10);
     const replay = regularCiclo({ ...entrada, estadoAnterior: configurado.estado });
     expect(replay.agentes.codex.conversao.origem).toBe("persistida");
@@ -322,6 +421,8 @@ it("documenta a coleta UTC, as sementes e a integração com filas", async () =>
   const guia = await doc("despachante");
   expect(guia).toContain('TZ=UTC claude -p "/usage"');
   expect(guia).toContain("conversoes.json");
+  expect(guia).toMatch(/ultimaLeitura.*baseRecalibracao/);
+  expect(guia).toMatch(/rodando.*reserva margem/);
   expect(guia).toMatch(/filas\.mjs.*despachar.*concluir/);
   expect(await doc("travessao")).toContain("(despachante.md)");
 });

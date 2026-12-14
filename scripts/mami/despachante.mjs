@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
+import { hostname } from "node:os";
 import { dirname } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
-  ALERTA_MIN, RECUPERACAO_MIN, avaliarAgente, planejarDegradacao, podeDespachar, transicionar,
+  ALERTA_MIN, RECUPERACAO_MIN, avaliarAgente, planejarDegradacao, podeDespachar, taxaConsumo, transicionar,
 } from "./travessao.mjs";
 
 const objeto = (v) => v != null && typeof v === "object" && !Array.isArray(v);
@@ -118,6 +119,11 @@ export function parseCodexRateLimits(entrada, opcoes) {
   return { agente: "codex", lidoEm, janela5h: janela(limites.primary, 300), semanal: janela(limites.secondary, 10080) };
 }
 
+function mesmaJanela(a, b, campo) {
+  const diferenca = Math.abs(instante(a?.resetEm) - instante(b?.resetEm));
+  return diferenca <= (campo === "janela5h" ? 60000 : 0) && b.restantePct <= a.restantePct;
+}
+
 export function recalibrarConversao(anterior, atual) {
   const falha = (motivo) => ({ ok: false, conversaoPpSemanalPorJanela: null, motivo });
   if (!texto(anterior?.agente) || anterior.agente !== atual?.agente) return falha("sem par do mesmo agente");
@@ -125,7 +131,7 @@ export function recalibrarConversao(anterior, atual) {
     const a = anterior[campo];
     const b = atual[campo];
     const reset = instante(a?.resetEm);
-    if (reset !== instante(b?.resetEm) || reset <= instante(atual.lidoEm)) return falha("reset ausente, alterado ou vencido");
+    if (!mesmaJanela(a, b, campo) || Math.min(reset, instante(b.resetEm)) <= instante(atual.lidoEm)) return falha("reset ausente, alterado ou vencido");
     if (!percentual(a.restantePct) || !percentual(b.restantePct)) return falha("saldo inválido");
   }
   if (instante(anterior.lidoEm) >= instante(atual.lidoEm)) return falha("sem avanço no tempo");
@@ -156,9 +162,10 @@ export function planejarReconsultas(avaliacao, agora) {
 
 const vazio = () => ({ version: 1, agentes: {} });
 
+const estados = ["livre", "recuperacao", "alerta", "bloqueado", "desconhecido"];
+
 function validarEstado(estado) {
   exigir(estado?.version === 1 && objeto(estado.agentes), "estado inválido ou versão desconhecida");
-  const estados = ["livre", "recuperacao", "alerta", "bloqueado", "desconhecido"];
   const data = (v) => texto(v) && Number.isFinite(instante(v));
   for (const [nome, a] of Object.entries(estado.agentes)) {
     const validar = (campo, ok) => exigir(ok, "estado inválido em " + nome + "." + campo);
@@ -188,12 +195,14 @@ function validarEstado(estado) {
 function medirFrescor(leitura, agora, limite) {
   const lido = instante(leitura?.lidoEm);
   const idadeMin = Number.isFinite(lido) ? (instante(agora) - lido) / 60000 : null;
+  const estendidoPorDeclaracao = idadeMin != null && idadeMin >= 0 &&
+    texto(leitura.semAtividadeDesde) && instante(leitura.semAtividadeDesde) <= lido;
   let motivo = null;
   if (!leitura) motivo = "agente sem leitura";
   else if (idadeMin == null) motivo = "lidoEm ausente ou inválido";
   else if (idadeMin < 0) motivo = "lidoEm futuro";
-  else if (idadeMin > limite) motivo = "leitura velha";
-  return { ok: motivo == null, idadeMin, motivo };
+  else if (!estendidoPorDeclaracao && idadeMin > limite) motivo = "leitura velha";
+  return { ok: motivo == null, idadeMin, motivo, estendidoPorDeclaracao };
 }
 
 function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) {
@@ -203,7 +212,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
   if (atrasada) leitura = ultima;
   const frescor = medirFrescor(leitura, agora, idadeMaximaLeituraMin);
   const valida = frescor.ok && [leitura.janela5h, leitura.semanal].every(
-    (j) => percentual(j?.restantePct) && instante(j.resetEm) > instante(agora));
+    (j) => percentual(j?.restantePct) && (frescor.estendidoPorDeclaracao ? Number.isFinite(instante(j.resetEm)) : instante(j.resetEm) > instante(agora)));
   const atual = valida ? {
     ...Object.fromEntries(["janelasAteResetSemanal", "janelasPorDia", "reservaSemanalPct",
       "taxaConsumoPctPorHora", "conversaoPpSemanalPorJanela", "amostras"]
@@ -214,41 +223,62 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
     semanal: { restantePct: leitura.semanal.restantePct, resetEm: carimbo(leitura.semanal.resetEm) },
   } : null;
 
+  const mudou = atual && ultima && !mesmaJanela(ultima.janela5h, atual.janela5h, "janela5h");
   let base = anterior.baseRecalibracao ?? ultima ?? null;
-  if (atual && (!base || ["janela5h", "semanal"].some((k) =>
-    instante(base[k].resetEm) !== instante(atual[k].resetEm)))) base = atual;
+  if (atual && (mudou || !base || ["janela5h", "semanal"].some((k) =>
+    !mesmaJanela(base[k], atual[k], k)))) base = atual;
   const persistida = anterior.conversaoRecalibrada;
   // Repetir a mesma medição não pode aplicar o limite de variação outra vez.
   const nova = atual && (!ultima || instante(atual.lidoEm) > instante(ultima.lidoEm));
   const recalibrada = recalibrarConversao(base && { ...base, agente }, nova ? { ...atual, agente } : null);
-  if (recalibrada.ok && persistida != null) {
-    recalibrada.conversaoPpSemanalPorJanela = Math.max(persistida / 2,
-      Math.min(persistida * 2, recalibrada.conversaoPpSemanalPorJanela));
+  const referencia = persistida ?? configurada;
+  if (recalibrada.ok && Number.isFinite(referencia) && referencia > 0) {
+    recalibrada.conversaoPpSemanalPorJanela = Math.max(referencia / 2,
+      Math.min(referencia * 2, recalibrada.conversaoPpSemanalPorJanela));
   }
   const [origem, usada] = [
-    ["leitura", leitura?.conversaoPpSemanalPorJanela], ["configuracao", configurada],
-    ["recalibracao", recalibrada.conversaoPpSemanalPorJanela], ["persistida", anterior.conversaoRecalibrada],
+    ["leitura", leitura?.conversaoPpSemanalPorJanela], ["recalibracao", recalibrada.conversaoPpSemanalPorJanela],
+    ["configuracao", configurada], ["persistida", anterior.conversaoRecalibrada],
   ].find(([, valor]) => valor != null) ?? [null, null];
 
-  // Mesmo sem subida visível do saldo, um reset separa duas séries de consumo.
-  const mudou = atual && ultima && instante(ultima.janela5h.resetEm) !== instante(atual.janela5h.resetEm);
   const pontos = new Map();
   if (!mudou) for (const a of anterior.amostras ?? []) pontos.set(instante(a.em), a);
   if (atual) pontos.set(instante(atual.lidoEm), { em: atual.lidoEm, restante5hPct: atual.janela5h.restantePct });
   const amostras = [...pontos.values()].sort(porData).slice(-48);
   const dados = { ...leitura, agente, conversaoPpSemanalPorJanela: usada };
   if (dados.amostras === undefined && dados.taxaConsumoPctPorHora === undefined) dados.amostras = amostras;
+  // Só a cópia de avaliação recebe estimativas. O histórico conserva a medição.
+  if (valida && frescor.estendidoPorDeclaracao) {
+    dados.lidoEm = agora;
+    for (const [campo, horas] of [["janela5h", 5], ["semanal", 168]]) {
+      if (instante(dados[campo].resetEm) <= instante(agora)) {
+        dados[campo] = { restantePct: 100, resetEm: iso(instante(agora) + horas * 3600000), resetEstimado: true };
+      }
+    }
+  } else if (valida && !atrasada && frescor.idadeMin > 0) {
+    const taxa = dados.taxaConsumoPctPorHora === undefined
+      ? taxaConsumo(dados.amostras, agora).pctPorHora : dados.taxaConsumoPctPorHora;
+    if (Number.isFinite(taxa) && taxa > 0) {
+      const gasto = taxa * frescor.idadeMin / 60;
+      dados.janela5h = { ...dados.janela5h, restantePct: Math.max(0, dados.janela5h.restantePct - gasto) };
+      if (Number.isFinite(usada) && usada > 0) {
+        dados.semanal = { ...dados.semanal, restantePct: Math.max(0, dados.semanal.restantePct - gasto * usada / 100) };
+      }
+    }
+  }
   // Não projete consumo nem sinalize retomada com uma medição sem frescor.
   if (!frescor.ok) dados.lidoEm = null;
   const avaliacao = avaliarAgente(dados, opcoes);
+  if (dados.janela5h?.resetEstimado === true) avaliacao.reset5hEstimado = true;
+  if (dados.semanal?.resetEstimado === true) avaliacao.resetSemanalEstimado = true;
   if (!frescor.ok) {
     avaliacao.motivos = ["frescor: " + frescor.motivo];
   }
-  const transicao = transicionar(anterior, avaliacao, { agora });
-  if (atrasada) {
-    transicao.eventos = [];
-    transicao.log = [];
-  }
+  const manter = atrasada && (avaliacao.estado === "desconhecido" ||
+    estados.indexOf(avaliacao.estado) <= estados.indexOf(anterior.estado));
+  const transicao = manter
+    ? { estado: avaliacao.estado === "desconhecido" ? "desconhecido" : anterior.estado, eventos: [], log: [] }
+    : transicionar(anterior, avaliacao, { agora });
   const estadoEfetivo = transicao.estado;
   const efetiva = { ...avaliacao, estado: estadoEfetivo };
   let reservado = 0;
@@ -268,7 +298,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
   return {
     resultado: { avaliacao, estadoEfetivo, frescor, conversao: { usada, origem, recalibrada },
       transicao, despachos, degradacao, reconsultas },
-    memoria: atrasada ? anterior : {
+    memoria: manter ? anterior : {
       baseRecalibracao: base,
       estado: estadoEfetivo, reset5hEm: avaliacao.reset5hEm ?? anterior.reset5hEm ?? null, atualizadoEm: agora,
       ultimaLeitura: atual ?? ultima ?? null, amostras,
@@ -335,14 +365,16 @@ async function removerOrfao(lock) {
     const bruto = await readFile(lock, "utf8");
     let dono;
     try { dono = JSON.parse(bruto); } catch { /* criação interrompida */ }
-    if (Number.isSafeInteger(dono?.pid) && dono.pid > 0) {
+    const idade = Date.now() - info.mtimeMs;
+    if (idade <= 600000 && Number.isSafeInteger(dono?.pid) && dono.pid > 0) {
+      if (texto(dono.hostname) && dono.hostname !== hostname()) return;
       try {
         process.kill(dono.pid, 0);
-        return; // PID vivo tem preferência mesmo após o teto.
+        return;
       } catch (erro) {
         if (erro.code !== "ESRCH") return;
       }
-    } else if (Date.now() - info.mtimeMs < 30000) return;
+    } else if (idade < 30000) return;
     const atual = await stat(lock);
     if (atual.ino === info.ino && atual.ctimeMs === info.ctimeMs) await rm(lock);
   } catch (erro) {
@@ -364,12 +396,18 @@ async function sobLock(caminho, executar) {
     }
   }
   exigir(handle, "estado ocupado em " + lock);
+  const token = JSON.stringify({ pid: process.pid, hostname: hostname(), em: iso(Date.now()) });
   try {
-    await handle.writeFile(JSON.stringify({ pid: process.pid, em: iso(Date.now()) }));
+    await handle.writeFile(token);
     return await executar();
   } finally {
     await handle.close();
-    await rm(lock, { force: true });
+    // O teto pode ter transferido o lock a outro ciclo.
+    try {
+      if (await readFile(lock, "utf8") === token) await rm(lock, { force: true });
+    } catch (erro) {
+      if (erro.code !== "ENOENT") throw erro;
+    }
   }
 }
 
