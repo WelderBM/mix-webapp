@@ -120,7 +120,7 @@ describe("RibbonUsageCarousel", () => {
 
       expect(item).toHaveClass(...itemClasses, "shrink-0", "snap-start");
       expect(frame).toHaveClass(
-        "aspect-[4/3]",
+        "aspect-[16/10]",
         "bg-slate-100",
         "ring-1",
         "ring-inset",

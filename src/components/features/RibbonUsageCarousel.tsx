@@ -121,7 +121,7 @@ export function RibbonUsageCarousel({
       >
         {visible.map((photo) => (
           <li key={photo.id} className={itemClassName}>
-            <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-slate-100 ring-1 ring-inset ring-slate-200/70">
+            <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-slate-100 ring-1 ring-inset ring-slate-200/70">
               <SafeImage
                 src={photo.url}
                 alt={photo.description}
