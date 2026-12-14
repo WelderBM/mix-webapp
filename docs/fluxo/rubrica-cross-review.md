@@ -11,14 +11,15 @@ do PR, confere item a item e cita a rubrica usada no veredito.
   `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive
   o automático do pr-gate, que só libera com o veredito postado no head exato.
   Chefe é nomeado na reserva da issue e nunca é o autor dos commits do PR.
-- **Profundidade proporcional ao risco e ao travessão** (limite imaginário
-  de cota 5h para a semanal durar até o reset). Cota apertada =
+- **Profundidade proporcional ao risco e ao travessão** (piso de bateria 5h que
+  não se cruza, pra cota semanal durar até o reset). Cota apertada =
   menos frentes, mesma qualidade: nunca encurtar os itens da rubrica do tipo de risco
   da fatia; o que encolhe é a quantidade de frentes/PRs, não o rigor.
 - **Evidência obrigatória:** o comentário de veredito cita rubrica(s)
   usada(s), head exato (SHA completo) e o que foi conferido de verdade.
   "Parece ok" sem conferir não é veredito.
-- PR sem tipo claro (só docs/fluxo): rubrica workflow + evidência mínima.
+- PR sem tipo claro (só docs/fluxo): rubrica workflow; evidência continua
+  obrigatória (rubrica, SHA completo, o que foi conferido).
 - Achado real 🔴 bloqueante / 🟡 importante (legenda: manual, seção 9) corrige no mesmo PR e re-revisa no head novo; importante também segura o
   merge, "0 bloqueantes" sozinho não libera com 🟡 aberto; veredito
   de head antigo não vale para head novo.
@@ -82,7 +83,8 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 
 ```text
 Rubrica: visual + texto editorial (#675)
-Revisor-chefe: <quem revisou, não Russell nem implementador>
+Revisor-chefe: <quem revisou, nem o Russell nem o implementador>
+Autor dos commits: <quem implementou>
 Head: <SHA completo>
 Conferido: <capturas 360/desktop, diff, CI, testes citados>
 Achados: importantes/menores/descartados com motivo
