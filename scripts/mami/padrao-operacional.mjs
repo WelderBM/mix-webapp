@@ -1,6 +1,8 @@
 import {
+  closeSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -8,6 +10,7 @@ import {
   statSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,9 +68,10 @@ const REGEX_ITEM_RELEITURA_RELER = /^\s*-\s+\[([ xX])\]\s+.*\breler\b/i;
 const REGEX_SECAO_PROXIMOS_PASSOS = /^##\s+Pr[oó]ximos\s+passos\s*$/i;
 const REGEX_HEADING_PROXIMOS_PASSOS_GERAL = /^#{1,6}\s+.*\bpr[oó]ximos\s+passos\b/i;
 const REGEX_LINHA_COM_CAMPO_PASSO =
-  /(?:^|[\s,;—–\-*(|`~_\["'\/>])[*_`~]*(?:dono|prazo)[*_`~]*\s*:/i;
-const REGEX_DONO_INLINE = /(?:^|[\s,;—–\-*(|`~_\["'\/>])[*_`~]*dono[*_`~]*\s*:/gi;
-const REGEX_PRAZO_INLINE = /(?:^|[\s,;—–\-*(|`~_\["'\/>])[*_`~]*prazo[*_`~]*\s*:/gi;
+  /(?<![\p{L}\p{N}])[*_`~]*(?:dono|prazo)[*_`~]*\s*:/iu;
+const REGEX_DONO_INLINE = /(?<![\p{L}\p{N}])[*_`~]*dono[*_`~]*\s*:/giu;
+const REGEX_PRAZO_INLINE = /(?<![\p{L}\p{N}])[*_`~]*prazo[*_`~]*\s*:/giu;
+const REGEX_CERCA_INDENTADA = /^[ \t]+(`{3,}|~{3,})/;
 
 function parseDataIso(valor) {
   if (typeof valor !== 'string') return null;
@@ -234,6 +238,12 @@ function normalizarParaPlaceholder(texto) {
       mudou = true;
       continue;
     }
+    const semMarkdown = atual.replace(/^[*_~`]+|[*_~`]+$/g, '').trim();
+    if (semMarkdown !== atual) {
+      atual = semMarkdown;
+      mudou = true;
+      continue;
+    }
     for (const [abre, fecha] of [
       ['[', ']'],
       ['<', '>'],
@@ -307,9 +317,16 @@ function extrairRotuloCampoSegmento(segmento) {
 function extrairLinhasForaDeCodigo(normalizado) {
   const linhas = normalizado.split('\n');
   const resultado = [];
+  const cercasIndentadas = [];
   let cercaAtiva = null;
+  let emComentarioHtml = false;
 
   for (const linha of linhas) {
+    // Qualquer linha cerca indentada reprova em qualquer estado (fora/dentro de cerca ou comentário).
+    if (REGEX_CERCA_INDENTADA.test(linha)) {
+      cercasIndentadas.push(linha);
+    }
+
     if (cercaAtiva) {
       // Fechamento de cerca reconhecido somente na coluna 0 (fail-closed).
       const matchFechamento = /^(`{3,}|~{3,})[ \t]*$/.exec(linha);
@@ -323,23 +340,62 @@ function extrairLinhasForaDeCodigo(normalizado) {
       continue;
     }
 
-    // Abertura de cerca reconhecida somente na coluna 0; indentação >= 1 espaço não abre cerca.
-    const matchAbertura = /^(`{3,}|~{3,})(.*)$/.exec(linha);
-    if (matchAbertura) {
-      const delimitador = matchAbertura[1];
-      const info = matchAbertura[2];
-      const char = delimitador[0];
-      // Em CommonMark, info string de cerca de backticks não pode conter backtick (evita confundir código inline).
-      if (char === '~' || !info.includes('`')) {
-        cercaAtiva = { char, tamanho: delimitador.length };
-        continue;
+    if (!emComentarioHtml) {
+      // Abertura de cerca reconhecida somente na coluna 0; indentação >= 1 espaço/tab não abre cerca.
+      const matchAbertura = /^(`{3,}|~{3,})(.*)$/.exec(linha);
+      if (matchAbertura) {
+        const delimitador = matchAbertura[1];
+        const info = matchAbertura[2];
+        const char = delimitador[0];
+        // Em CommonMark, info string de cerca de backticks não pode conter backtick (evita confundir código inline).
+        if (char === '~' || !info.includes('`')) {
+          cercaAtiva = { char, tamanho: delimitador.length };
+          continue;
+        }
       }
     }
 
-    resultado.push(linha);
+    if (!emComentarioHtml && !linha.includes('<!--')) {
+      resultado.push(linha);
+      continue;
+    }
+
+    // Comentários HTML (single-line e multilinha) são ignorados até "-->" (aberto no EOF reprova fail-closed).
+    let pos = 0;
+    let textoVisivel = '';
+    while (pos < linha.length) {
+      if (emComentarioHtml) {
+        const fim = linha.indexOf('-->', pos);
+        if (fim === -1) {
+          pos = linha.length;
+        } else {
+          emComentarioHtml = false;
+          pos = fim + 3;
+        }
+      } else {
+        const inicio = linha.indexOf('<!--', pos);
+        if (inicio === -1) {
+          textoVisivel += linha.slice(pos);
+          pos = linha.length;
+        } else {
+          textoVisivel += linha.slice(pos, inicio);
+          emComentarioHtml = true;
+          pos = inicio + 4;
+        }
+      }
+    }
+
+    if (textoVisivel.trim() !== '') {
+      resultado.push(textoVisivel);
+    }
   }
 
-  return { linhas: resultado, blocoCodigoAberto: cercaAtiva !== null };
+  return {
+    linhas: resultado,
+    blocoCodigoAberto: cercaAtiva !== null,
+    cercasIndentadas,
+    comentarioHtmlAberto: emComentarioHtml,
+  };
 }
 
 function resolverRelogioOperacionalMs(agora) {
@@ -681,7 +737,8 @@ export function parsePadrao(markdown) {
   }
 
   const normalizado = markdown.replace(/\r\n?/g, '\n');
-  const { linhas, blocoCodigoAberto } = extrairLinhasForaDeCodigo(normalizado);
+  const { linhas, blocoCodigoAberto, cercasIndentadas, comentarioHtmlAberto } =
+    extrairLinhasForaDeCodigo(normalizado);
   const textoForaDeCodigo = linhas.join('\n');
 
   const matchesReavaliacao = [
@@ -810,6 +867,8 @@ export function parsePadrao(markdown) {
     contagemSecaoReleitura,
     contagemSecaoProximosPassos,
     blocoCodigoAberto,
+    cercasIndentadas,
+    comentarioHtmlAberto,
   };
 }
 
@@ -830,6 +889,27 @@ export function validarPadrao(entrada, { hoje } = {}) {
     registrar(
       'bloco-codigo-aberto',
       'Bloco de código cercado (``` ou ~~~) aberto na coluna 0 sem fechamento até o fim do documento.',
+    );
+  }
+
+  if (Array.isArray(dados.cercasIndentadas) && dados.cercasIndentadas.length > 0) {
+    for (const linhaCerca of dados.cercasIndentadas) {
+      registrar(
+        'cerca-indentada',
+        `Cerca de código indentada não é permitida (use cercas apenas na coluna 0): "${String(linhaCerca).trim()}".`,
+      );
+    }
+  } else if (dados.cercaIndentada === true) {
+    registrar(
+      'cerca-indentada',
+      'Cerca de código indentada não é permitida (use cercas apenas na coluna 0).',
+    );
+  }
+
+  if (dados.comentarioHtmlAberto === true) {
+    registrar(
+      'comentario-html-aberto',
+      'Comentário HTML (<!--) aberto sem fechamento (-->) até o fim do documento.',
     );
   }
 
@@ -955,7 +1035,7 @@ export function validarPadrao(entrada, { hoje } = {}) {
         const donoNormalizado = donoSemMarkdown.toLowerCase();
         const chavePlaceholder = normalizarParaPlaceholder(donoSemMarkdown);
         const donoSemPontuacaoExterna = donoSemMarkdown
-          .replace(/^[.,;:!?…]+|[.,;:!?…]+$/g, '')
+          .replace(/^[.,;:!?…*_~`]+|[.,;:!?…*_~`]+$/g, '')
           .trim();
         const ehTemplateAngular = /^<[^<>]+>$/.test(donoSemPontuacaoExterna);
         if (
@@ -1024,9 +1104,22 @@ function resolverCadenciaDetalhada(snapshot, markdown) {
     if (!ehObjetoPlano(dados)) {
       throw new TypeError('markdown deve ser uma string ou objeto retornado por parsePadrao.');
     }
+    if (
+      (Array.isArray(dados.cercasIndentadas) && dados.cercasIndentadas.length > 0) ||
+      dados.cercaIndentada === true
+    ) {
+      throw new Error(
+        'Cerca de código indentada detectada no padrão operacional (cerca-indentada); use cercas apenas na coluna 0.',
+      );
+    }
     if (dados.blocoCodigoAberto === true) {
       throw new Error(
         'Bloco de código cercado aberto sem fechamento no padrão operacional (bloco-codigo-aberto).',
+      );
+    }
+    if (dados.comentarioHtmlAberto === true) {
+      throw new Error(
+        'Comentário HTML aberto sem fechamento no padrão operacional (comentario-html-aberto).',
       );
     }
     if ((dados.contagemReavaliacao ?? 0) > 1) {
@@ -1685,6 +1778,15 @@ export function formatarRelatorio(entrada, opcoes = {}) {
           ? relatorio.erro
           : null;
 
+  const tipoErroExplicito =
+    typeof opcoes.tipoErro === 'string' && opcoes.tipoErro
+      ? opcoes.tipoErro
+      : ehCombinado && typeof entrada.tipoErro === 'string' && entrada.tipoErro
+        ? entrada.tipoErro
+        : typeof relatorio.tipoErro === 'string' && relatorio.tipoErro
+          ? relatorio.tipoErro
+          : null;
+
   const simulacao =
     typeof opcoes.simulacao === 'boolean'
       ? opcoes.simulacao
@@ -1745,34 +1847,36 @@ export function formatarRelatorio(entrada, opcoes = {}) {
   }
 
   if (erroGravacao) {
-    const ehErroPosGravacao =
-      Boolean(gravacoes?.estado) ||
-      (Boolean(gravacoes?.filas) && /p[oó]s-grava[cç][aã]o/i.test(erroGravacao));
-    const ehRecusaPreGravacao =
-      !ehErroPosGravacao &&
-      !gravacoes?.filas &&
-      !gravacoes?.estado &&
-      /(?:recusa|diverge das filas do snapshot|cont[eé]m JSON inv[aá]lido)/i.test(erroGravacao);
+    const tipoErroEfetivo =
+      tipoErroExplicito ?? (gravacoes?.estado ? 'erro-pos-gravacao' : 'erro-gravacao');
     let statusGravacao;
-    if (ehErroPosGravacao) {
+    let rotuloErro;
+    if (tipoErroEfetivo === 'erro-pos-gravacao') {
       statusGravacao =
         gravacoes?.filas && gravacoes?.estado
           ? 'gravado com erro pós-gravação'
           : gravacoes?.estado
             ? 'estado gravado com erro pós-gravação'
-            : 'sucesso parcial (filas gravadas; erro pós-gravação)';
-    } else if (ehRecusaPreGravacao) {
+            : gravacoes?.filas
+              ? 'sucesso parcial (filas gravadas; erro pós-gravação)'
+              : 'erro pós-gravação';
+      rotuloErro = 'Erro pós-gravação';
+    } else if (tipoErroEfetivo === 'erro-leitura-destino') {
+      statusGravacao = 'recusada pré-gravação (erro de leitura)';
+      rotuloErro = 'Erro de leitura pré-gravação';
+    } else if (tipoErroEfetivo === 'recusa-pre-gravacao') {
       statusGravacao = 'recusada pré-gravação';
-    } else if (gravacoes?.filas && !gravacoes?.estado) {
-      statusGravacao = 'sucesso parcial (filas gravadas; falha ao gravar estado)';
+      rotuloErro = 'Recusa pré-gravação';
+    } else if (tipoErroEfetivo === 'erro-liberacao-lock') {
+      statusGravacao = 'erro ao liberar lock';
+      rotuloErro = 'Erro ao liberar lock';
     } else {
-      statusGravacao = 'falha';
+      statusGravacao =
+        gravacoes?.filas && !gravacoes?.estado
+          ? 'sucesso parcial (filas gravadas; falha ao gravar estado)'
+          : 'falha';
+      rotuloErro = 'Erro de gravação';
     }
-    const rotuloErro = ehErroPosGravacao
-      ? 'Erro pós-gravação'
-      : ehRecusaPreGravacao
-        ? 'Recusa pré-gravação'
-        : 'Erro de gravação';
     linhas.push(`- Status de gravação: ${statusGravacao}`);
     linhas.push(`- ${rotuloErro}: ${erroGravacao}`);
   }
@@ -1855,6 +1959,24 @@ function criarIoPadrao() {
     writeFile: (caminho, conteudo, opcoes = {}) => {
       mkdirSync(path.dirname(caminho), { recursive: true });
       writeFileSync(caminho, conteudo, { encoding: 'utf8', ...opcoes });
+    },
+    openExclusive: (caminho) => {
+      mkdirSync(path.dirname(caminho), { recursive: true });
+      return openSync(caminho, 'wx');
+    },
+    writeFd: (fd, conteudo) => {
+      const buf = Buffer.from(conteudo, 'utf8');
+      let offset = 0;
+      while (offset < buf.length) {
+        const escrito = writeSync(fd, buf, offset, buf.length - offset);
+        if (escrito <= 0) {
+          throw new Error('Falha ao escrever conteúdo completo no descritor de arquivo.');
+        }
+        offset += escrito;
+      }
+    },
+    closeFd: (fd) => {
+      closeSync(fd);
     },
     rename: (origem, destino) => renameSync(origem, destino),
     unlink: (caminho) => unlinkSync(caminho),
@@ -2073,29 +2195,74 @@ export function executarCli(args, ioOverrides = {}) {
       const locksAdquiridos = [];
       const gravacoes = { filas: false, estado: false };
       let erroGravacao = null;
+      let tipoErro = null;
       let erroLiberacaoLock = null;
       let erroInterno = null;
       let resultado = null;
 
+      const usarOpenExclusivo =
+        typeof ioOverrides.openExclusive === 'function' ||
+        (typeof ioOverrides.writeFile !== 'function' && typeof io.openExclusive === 'function');
+
       try {
         const conteudoLock = `${JSON.stringify({ pid: process.pid, criadoEm: relogioIso })}\n`;
         for (const lockInfo of locksOrdenados) {
-          // Registra antes de escrever para limpar eventual lock parcial em falha de escrita pós-criação (nunca em EEXIST).
-          const registroLock = { caminho: lockInfo.caminho, tentativaIncompleta: true };
-          locksAdquiridos.push(registroLock);
-          try {
-            io.writeFile(lockInfo.caminho, conteudoLock, { flag: 'wx' });
-            registroLock.tentativaIncompleta = false;
-          } catch (erro) {
-            if (erro?.code === 'EEXIST') {
-              locksAdquiridos.pop();
+          // Separa abertura exclusiva da escrita de conteúdo: só registra em locksAdquiridos após abrir com sucesso.
+          if (usarOpenExclusivo) {
+            let fd;
+            try {
+              fd = io.openExclusive(lockInfo.caminho);
+            } catch (erro) {
+              if (erro?.code === 'EEXIST') {
+                throw new Error(
+                  `Lock exclusivo já existente (${lockInfo.caminho}); execução recusada sem escrever.`,
+                );
+              }
               throw new Error(
-                `Lock exclusivo já existente (${lockInfo.caminho}); execução recusada sem escrever.`,
+                `Falha ao adquirir lock exclusivo (${lockInfo.caminho}): ${erro.message}`,
               );
             }
-            throw new Error(
-              `Falha ao adquirir lock exclusivo (${lockInfo.caminho}): ${erro.message}`,
-            );
+            locksAdquiridos.push(lockInfo.caminho);
+            let erroEscritaLock = null;
+            try {
+              io.writeFd(fd, conteudoLock);
+            } catch (erro) {
+              erroEscritaLock = erro;
+            } finally {
+              try {
+                io.closeFd(fd);
+              } catch (erroClose) {
+                if (!erroEscritaLock) {
+                  erroEscritaLock = erroClose;
+                }
+              }
+            }
+            if (erroEscritaLock) {
+              throw new Error(
+                `Falha ao adquirir lock exclusivo (${lockInfo.caminho}): ${erroEscritaLock.message}`,
+              );
+            }
+          } else {
+            try {
+              io.writeFile(lockInfo.caminho, '', { flag: 'wx' });
+            } catch (erro) {
+              if (erro?.code === 'EEXIST') {
+                throw new Error(
+                  `Lock exclusivo já existente (${lockInfo.caminho}); execução recusada sem escrever.`,
+                );
+              }
+              throw new Error(
+                `Falha ao adquirir lock exclusivo (${lockInfo.caminho}): ${erro.message}`,
+              );
+            }
+            locksAdquiridos.push(lockInfo.caminho);
+            try {
+              io.writeFile(lockInfo.caminho, conteudoLock, { flag: 'w' });
+            } catch (erro) {
+              throw new Error(
+                `Falha ao adquirir lock exclusivo (${lockInfo.caminho}): ${erro.message}`,
+              );
+            }
           }
         }
 
@@ -2156,6 +2323,7 @@ export function executarCli(args, ioOverrides = {}) {
             if (erro && erro.code === 'ENOENT') {
               conteudoDestino = null;
             } else {
+              tipoErro = 'erro-leitura-destino';
               erroGravacao = `Falha ao ler destino de --aplicar (${destinoAplicar}): ${erro.message}`;
               io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
             }
@@ -2165,6 +2333,7 @@ export function executarCli(args, ioOverrides = {}) {
             try {
               parsedDestino = JSON.parse(conteudoDestino);
             } catch (erroJson) {
+              tipoErro = 'recusa-pre-gravacao';
               erroGravacao = `Destino de --aplicar (${destinoAplicar}) contém JSON inválido: ${erroJson.message}`;
               io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
             }
@@ -2174,6 +2343,7 @@ export function executarCli(args, ioOverrides = {}) {
                 merges: snapshotEfetivo.filas.merges,
               };
               if (!saoProfundamenteIguais(parsedDestino, filasEsperadas)) {
+                tipoErro = 'recusa-pre-gravacao';
                 erroGravacao = `Destino de --aplicar (${destinoAplicar}) diverge das filas do snapshot; recusa sobrescrever sem novo snapshot.`;
                 io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
               }
@@ -2189,6 +2359,7 @@ export function executarCli(args, ioOverrides = {}) {
 
         if (!erroGravacao) {
           if (estadoRegrediria) {
+            tipoErro = 'recusa-pre-gravacao';
             erroGravacao = `Recusa ao atualizar estado (${destinoEstado}): instante operacional (${relogioIso}) não é posterior ao registrado (${estadoExistenteIso}); estado mantido sem regressão.`;
             io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
           } else {
@@ -2210,6 +2381,7 @@ export function executarCli(args, ioOverrides = {}) {
                   },
                 );
               } catch (erro) {
+                tipoErro = filasGravadasAgora ? 'erro-pos-gravacao' : 'erro-gravacao';
                 erroGravacao = filasGravadasAgora
                   ? `Erro pós-gravação das filas (${destinoAplicar}): ${erro.message}`
                   : `Falha ao gravar filas (${destinoAplicar}): ${erro.message}`;
@@ -2220,6 +2392,7 @@ export function executarCli(args, ioOverrides = {}) {
             // --estado só avança sem erro de gravação, com okDepois=true, carimbado pelo relógio operacional e estritamente crescente.
             if (destinoEstado && !erroGravacao && resultado.okDepois) {
               if (estadoExistenteMs !== null && relogioMs <= estadoExistenteMs) {
+                tipoErro = 'recusa-pre-gravacao';
                 erroGravacao = `Recusa ao atualizar estado (${destinoEstado}): instante operacional (${relogioIso}) não é posterior ao registrado (${estadoExistenteIso}); estado mantido sem regressão.`;
                 io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
               } else {
@@ -2231,6 +2404,7 @@ export function executarCli(args, ioOverrides = {}) {
                   );
                   gravacoes.estado = true;
                 } catch (erro) {
+                  tipoErro = 'erro-gravacao';
                   erroGravacao = `Falha ao gravar estado (${destinoEstado}): ${erro.message}`;
                   io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
                 }
@@ -2242,18 +2416,15 @@ export function executarCli(args, ioOverrides = {}) {
         erroInterno = erro;
       } finally {
         for (let i = locksAdquiridos.length - 1; i >= 0; i -= 1) {
-          const registro = locksAdquiridos[i];
+          const caminhoLock = locksAdquiridos[i];
           try {
-            io.unlink(registro.caminho);
+            io.unlink(caminhoLock);
           } catch (erroUnlink) {
-            if (registro.tentativaIncompleta && erroUnlink?.code === 'ENOENT') {
-              continue;
-            }
             const prefixoLock =
               gravacoes.filas || gravacoes.estado
                 ? 'Erro pós-gravação ao liberar lock'
                 : 'Erro ao liberar lock';
-            const msgLock = `${prefixoLock} (${registro.caminho}): ${erroUnlink.message}`;
+            const msgLock = `${prefixoLock} (${caminhoLock}): ${erroUnlink.message}`;
             erroLiberacaoLock = erroLiberacaoLock ? `${erroLiberacaoLock}; ${msgLock}` : msgLock;
           }
         }
@@ -2268,10 +2439,23 @@ export function executarCli(args, ioOverrides = {}) {
 
       if (erroLiberacaoLock) {
         io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroLiberacaoLock}`);
-        erroGravacao = erroGravacao ? `${erroGravacao}; ${erroLiberacaoLock}` : erroLiberacaoLock;
+        if (!erroGravacao) {
+          tipoErro =
+            gravacoes.filas || gravacoes.estado ? 'erro-pos-gravacao' : 'erro-liberacao-lock';
+          erroGravacao = erroLiberacaoLock;
+        } else {
+          erroGravacao = `${erroGravacao}; ${erroLiberacaoLock}`;
+        }
       }
 
-      io.stdout(formatarRelatorio(resultado, { gravacoes, erro: erroGravacao, simulacao }));
+      io.stdout(
+        formatarRelatorio(resultado, {
+          gravacoes,
+          erro: erroGravacao,
+          tipoErro,
+          simulacao,
+        }),
+      );
       io.stdout('');
       io.stdout(
         JSON.stringify(
@@ -2287,7 +2471,7 @@ export function executarCli(args, ioOverrides = {}) {
             filasResultantes: resultado.filasResultantes,
             pendencias: resultado.pendencias,
             gravacoes,
-            ...(erroGravacao ? { erro: erroGravacao } : {}),
+            ...(erroGravacao ? { erro: erroGravacao, tipoErro } : {}),
           },
           null,
           2,

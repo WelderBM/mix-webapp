@@ -75,8 +75,10 @@ function criarIoMemoria(
   { agora = '2026-12-14T12:00:00Z', symlinks = {}, hardlinks = {} } = {},
 ) {
   let proximoIno = 1;
+  let proximoFd = 100;
   const inodes = new Map();
   const entradas = new Map();
+  const descritores = new Map();
 
   const norm = (caminho) => path.resolve(caminho);
   const criarErroFs = (code, msg) => {
@@ -187,6 +189,31 @@ function criarIoMemoria(
         } else {
           criarArquivo(alvoFinal, conteudo);
         }
+      },
+      openExclusive: (caminho) => {
+        const abs = norm(caminho);
+        if (entradas.has(abs)) {
+          throw criarErroFs('EEXIST', `arquivo já existe: ${caminho}`);
+        }
+        criarArquivo(abs, '');
+        const fd = proximoFd;
+        proximoFd += 1;
+        descritores.set(fd, { ino: entradas.get(abs).ino, aberto: true });
+        return fd;
+      },
+      writeFd: (fd, conteudo) => {
+        const desc = descritores.get(fd);
+        if (!desc || !desc.aberto) {
+          throw criarErroFs('EBADF', `descritor inválido: ${String(fd)}`);
+        }
+        inodes.get(desc.ino).conteudo += String(conteudo);
+      },
+      closeFd: (fd) => {
+        const desc = descritores.get(fd);
+        if (!desc || !desc.aberto) {
+          throw criarErroFs('EBADF', `descritor inválido: ${String(fd)}`);
+        }
+        desc.aberto = false;
       },
       rename: (origem, destino) => {
         const absOrigem = norm(origem);
@@ -601,6 +628,9 @@ Cadência de reconciliação (horas): 6
     expect(parsed.contagemSecaoReleitura).toBe(1);
     expect(parsed.contagemSecaoProximosPassos).toBe(1);
     expect(parsed.secoesProximosPassosInvalidas).toEqual([]);
+    expect(parsed.blocoCodigoAberto).toBe(false);
+    expect(parsed.cercasIndentadas).toEqual([]);
+    expect(parsed.comentarioHtmlAberto).toBe(false);
     expect(parsed.temReleitura).toBe(true);
     expect(parsed.passos.length).toBeGreaterThanOrEqual(1);
     expect(parsed.passosMalformados).toEqual([]);
@@ -910,6 +940,250 @@ Cadência de reconciliação (horas): 6
     expect(validarPadrao(mdJoaoJr, { hoje: '2026-12-14' })).toEqual({ ok: true, problemas: [] });
   });
 
+  it('I20: normalização de placeholder inclui envolturas markdown (* _ ~ `) no ciclo até estabilizar; João Jr. passa', () => {
+    const md = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Italico colchete ponto — dono: [*TBD*]. — prazo: 2026-12-20
+- [ ] Underline colchete ponto — dono: [_pendente_]. — prazo: 2026-12-20
+- [ ] Tachado colchete ponto — dono: [~~a definir~~]. — prazo: 2026-12-20
+- [ ] Backtick colchete ponto — dono: [\`a definir\`]. — prazo: 2026-12-20
+- [ ] Aninhado negrito colchete underline — dono: **[_pendente_]** — prazo: 2026-12-20
+- [ ] Aninhado parentese colchete tachado — dono: ([~~TODO~~].). — prazo: 2026-12-20
+- [ ] Template angular com asteriscos e ponto — dono: *<agente>*. — prazo: 2026-12-20
+- [ ] Nome abreviado válido — dono: João Jr. — prazo: 2026-12-20
+`;
+
+    const res = validarPadrao(md, { hoje: '2026-12-14' });
+    const codigos = res.problemas.map((p) => p.codigo);
+    expect(res.ok).toBe(false);
+    expect(codigos.filter((c) => c === 'passo-sem-dono')).toHaveLength(7);
+    expect(res.problemas.some((p) => p.detalhe.includes('João Jr.'))).toBe(false);
+
+    const mdJoaoJr = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Nome abreviado válido — dono: João Jr. — prazo: 2026-12-20
+`;
+    expect(validarPadrao(mdJoaoJr, { hoje: '2026-12-14' })).toEqual({ ok: true, problemas: [] });
+  });
+
+  it('I21/I-D: qualquer linha cerca indentada (/^[ \\t]+(`{3,}|~{3,})/) em qualquer estado reprova com cerca-indentada (validarPadrao e resolverCadencia)', () => {
+    const cabecalhoValido = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+`;
+
+    // Exemplo 1: fechamento indentado com 2 blocos (bloco 1 fecha indentado; bloco 2 abre com info string e fecha na col 0 -> blocoCodigoAberto=false, mas reprova com cerca-indentada).
+    const mdFechamento2Blocos = `${cabecalhoValido}
+\`\`\`
+bloco 1
+  \`\`\`
+- [ ] Passo escondido vencido — dono: TBD — prazo: 2020-01-01
+\`\`\`markdown
+bloco 2
+\`\`\`
+`;
+    const parsedFech2 = parsePadrao(mdFechamento2Blocos);
+    expect(parsedFech2.cercasIndentadas).toHaveLength(1);
+    const resFech2 = validarPadrao(mdFechamento2Blocos, { hoje: '2026-12-14' });
+    expect(resFech2.ok).toBe(false);
+    expect(resFech2.problemas.map((p) => p.codigo)).toContain('cerca-indentada');
+    expect(() => resolverCadencia({}, mdFechamento2Blocos)).toThrow(/cerca-indentada/i);
+
+    // Exemplo 1 — ordem inversa (bloco 1 válido na coluna 0, bloco 2 com fechamento indentado).
+    const mdFechamento2BlocosInverso = `${cabecalhoValido}
+\`\`\`markdown
+bloco 1
+\`\`\`
+- [ ] Outro passo válido — dono: Welder — prazo: 2026-12-21
+\`\`\`
+bloco 2
+  \`\`\`
+`;
+    const parsedFech2Inv = parsePadrao(mdFechamento2BlocosInverso);
+    expect(parsedFech2Inv.cercasIndentadas).toHaveLength(1);
+    const resFech2Inv = validarPadrao(mdFechamento2BlocosInverso, { hoje: '2026-12-14' });
+    expect(resFech2Inv.ok).toBe(false);
+    expect(resFech2Inv.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['cerca-indentada', 'bloco-codigo-aberto']),
+    );
+    expect(() => resolverCadencia({}, mdFechamento2BlocosInverso)).toThrow(/cerca-indentada/i);
+
+    // Exemplo 2: abertura indentada mista (abertura indentada + fechamento col 0 + passo + cerca col 0 -> blocoCodigoAberto=false, mas reprova com cerca-indentada).
+    const mdAberturaMista = `${cabecalhoValido}
+  \`\`\`
+bloco 1
+\`\`\`
+- [ ] Passo escondido vencido — dono: TBD — prazo: 2020-01-01
+\`\`\`
+`;
+    const parsedAbMista = parsePadrao(mdAberturaMista);
+    expect(parsedAbMista.cercasIndentadas).toHaveLength(1);
+    const resAbMista = validarPadrao(mdAberturaMista, { hoje: '2026-12-14' });
+    expect(resAbMista.ok).toBe(false);
+    expect(resAbMista.problemas.map((p) => p.codigo)).toContain('cerca-indentada');
+    expect(() => resolverCadencia({}, mdAberturaMista)).toThrow(/cerca-indentada/i);
+
+    // Exemplo 2 — ordem inversa (cerca col 0 primeiro, depois abertura indentada mista com tab e til).
+    const mdAberturaMistaInversa = `${cabecalhoValido}
+\`\`\`
+bloco 1
+\`\`\`
+\t~~~md
+bloco 2
+~~~
+`;
+    const parsedAbMistaInv = parsePadrao(mdAberturaMistaInversa);
+    expect(parsedAbMistaInv.cercasIndentadas).toHaveLength(1);
+    const resAbMistaInv = validarPadrao(mdAberturaMistaInversa, { hoje: '2026-12-14' });
+    expect(resAbMistaInv.ok).toBe(false);
+    expect(resAbMistaInv.problemas.map((p) => p.codigo)).toContain('cerca-indentada');
+    expect(() => resolverCadencia({}, mdAberturaMistaInversa)).toThrow(/cerca-indentada/i);
+
+    // Cerca indentada dentro de comentário HTML também reprova (qualquer estado).
+    const mdIndentadaEmComentario = `${cabecalhoValido}
+<!--
+  ~~~
+-->
+`;
+    expect(parsePadrao(mdIndentadaEmComentario).cercasIndentadas).toHaveLength(1);
+    expect(
+      validarPadrao(mdIndentadaEmComentario, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo),
+    ).toContain('cerca-indentada');
+    expect(() => resolverCadencia({}, mdIndentadaEmComentario)).toThrow(/cerca-indentada/i);
+  });
+
+  it('comentário HTML multilinha e single-line são ignorados como bloco; aberto no EOF reprova (comentario-html-aberto)', () => {
+    const mdComComentarios = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+<!--
+Reavaliação: 2020-01-01
+Cadência de reconciliação (horas): 999
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler comentado
+
+## Próximos passos
+- [ ] Passo comentado vencido — dono: TBD — prazo: 2020-01-01
+\`\`\`markdown
+bloco dentro de comentário sem fechar
+-->
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+<!-- - [ ] Passo single-line comentado — dono: TBD — prazo: 2020-01-01 -->
+- [ ] Passo real válido — dono: Russell — prazo: 2026-12-20 <!-- nota inline -->
+\`\`\`html
+<!-- exemplo não fechado dentro de código cercado não abre comentário
+\`\`\`
+`;
+    const parsedCom = parsePadrao(mdComComentarios);
+    expect(parsedCom.comentarioHtmlAberto).toBe(false);
+    expect(parsedCom.blocoCodigoAberto).toBe(false);
+    expect(parsedCom.cercasIndentadas).toEqual([]);
+    expect(parsedCom.reavaliacao).toBe('2026-12-28');
+    expect(parsedCom.cadenciaHoras).toBe(6);
+    expect(parsedCom.contagemReavaliacao).toBe(1);
+    expect(parsedCom.contagemCadencia).toBe(1);
+    expect(parsedCom.passos).toHaveLength(1);
+    expect(parsedCom.passos[0].texto).toBe('Passo real válido');
+    expect(validarPadrao(mdComComentarios, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+    expect(resolverCadencia({}, mdComComentarios)).toBe(6);
+
+    // Conteúdo após "-->" na mesma linha volta a ser validado normalmente.
+    const mdAposFechamento = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+<!-- comentário
+--> - [ ] Passo visível vencido — dono: TBD — prazo: 2020-01-01
+`;
+    const resApos = validarPadrao(mdAposFechamento, { hoje: '2026-12-14' });
+    expect(resApos.ok).toBe(false);
+    expect(resApos.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['passo-sem-dono', 'passo-vencido']),
+    );
+
+    // Documento cujos campos só existem dentro de comentário HTML reprova como ausentes.
+    const mdSoEmComentario = `# Exemplo
+
+<!--
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo só comentado — dono: Russell — prazo: 2026-12-20
+-->
+`;
+    const resSoCom = validarPadrao(mdSoEmComentario, { hoje: '2026-12-14' });
+    expect(resSoCom.ok).toBe(false);
+    expect(resSoCom.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining([
+        'reavaliacao-ausente',
+        'cadencia-ausente',
+        'releitura-ausente',
+        'passos-ausentes',
+      ]),
+    );
+
+    // Comentário HTML aberto no EOF reprova fail-closed em validarPadrao e lança em resolverCadencia.
+    const mdComentarioAberto = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+<!--
+- [ ] Passo escondido sem fechar comentário — dono: TBD — prazo: 2020-01-01
+`;
+    expect(parsePadrao(mdComentarioAberto).comentarioHtmlAberto).toBe(true);
+    const resAberto = validarPadrao(mdComentarioAberto, { hoje: '2026-12-14' });
+    expect(resAberto.ok).toBe(false);
+    expect(resAberto.problemas.map((p) => p.codigo)).toContain('comentario-html-aberto');
+    expect(() => resolverCadencia({}, mdComentarioAberto)).toThrow(/comentario-html-aberto/i);
+  });
+
   it('I-D cerca fail-closed: cerca aberta no EOF reprova (bloco-codigo-aberto), cerca indentada (>=1 espaço) não oculta passo visível e coluna 0 continua ok', () => {
     // Cerca aberta no EOF com ``` e com ~~~ reprova com bloco-codigo-aberto.
     for (const cerca of ['```markdown', '~~~md']) {
@@ -952,11 +1226,12 @@ exemplo
   \`\`\`
 `;
     expect(parsePadrao(mdFechamentoIndentado).blocoCodigoAberto).toBe(true);
+    expect(parsePadrao(mdFechamentoIndentado).cercasIndentadas).toHaveLength(1);
     expect(
       validarPadrao(mdFechamentoIndentado, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo),
-    ).toContain('bloco-codigo-aberto');
+    ).toEqual(expect.arrayContaining(['bloco-codigo-aberto', 'cerca-indentada']));
 
-    // Exemplo do voto: abertura de cerca com indentação >= 1 espaço (1, 2 ou 4 espaços) NÃO é cerca; passo visível continua validado.
+    // Exemplo do voto: abertura de cerca com indentação >= 1 espaço (1, 2 ou 4 espaços) NÃO é cerca; passo visível continua validado e reprova com cerca-indentada.
     for (const indent of [' ', '  ', '    ']) {
       const mdIndentado = `# Padrão
 
@@ -974,12 +1249,15 @@ ${indent}\`\`\`
 `;
       const parsedInd = parsePadrao(mdIndentado);
       expect(parsedInd.blocoCodigoAberto).toBe(false);
+      expect(parsedInd.cercasIndentadas).toHaveLength(2);
       expect(parsedInd.passos).toHaveLength(2);
       const resInd = validarPadrao(mdIndentado, { hoje: '2026-12-14' });
       expect(resInd.ok).toBe(false);
       const codigosInd = resInd.problemas.map((p) => p.codigo);
+      expect(codigosInd).toContain('cerca-indentada');
       expect(codigosInd).toContain('passo-sem-dono');
       expect(codigosInd).toContain('passo-vencido');
+      expect(() => resolverCadencia({}, mdIndentado)).toThrow(/cerca-indentada/i);
     }
 
     // Fixture coluna 0 continua ok.
@@ -1004,7 +1282,7 @@ Cadência de reconciliação (horas): 6
     });
   });
 
-  it('fronteira regex dono/prazo inline inclui [, ", \', / e > (segundo dono entre colchetes/aspas reprova)', () => {
+  it('fronteira regex dono/prazo inline via (?<![\\p{L}\\p{N}]) reprova {dono: Welder}, <dono: Welder>, [, ", \', / e > sem falso positivo em palavras', () => {
     const md = `# Padrão
 
 Reavaliação: 2026-12-28
@@ -1019,7 +1297,11 @@ Cadência de reconciliação (horas): 6
 - [ ] Segundo dono aspas simples — dono: Russell 'dono: Welder' — prazo: 2026-12-20
 - [ ] Segundo dono barra — dono: Russell/dono: Welder — prazo: 2026-12-20
 - [ ] Segundo dono maior — dono: Russell >dono: Welder — prazo: 2026-12-20
+- [ ] Segundo dono chaves — dono: Russell {dono: Welder} — prazo: 2026-12-20
+- [ ] Segundo dono angular — dono: Russell <dono: Welder> — prazo: 2026-12-20
 - [ ] Segundo prazo colchete — dono: Russell — prazo: 2026-12-20 [prazo: 2026-12-25]
+- [ ] Segundo prazo chaves — dono: Russell — prazo: 2026-12-20 {prazo: 2026-12-25}
+- [ ] Segundo prazo angular — dono: Russell — prazo: 2026-12-20 <prazo: 2026-12-25>
 >dono: Russell — prazo: 2026-12-20
 `;
 
@@ -1029,14 +1311,38 @@ Cadência de reconciliação (horas): 6
     expect(parsed.passos[2].contagemDono).toBe(2);
     expect(parsed.passos[3].contagemDono).toBe(2);
     expect(parsed.passos[4].contagemDono).toBe(2);
-    expect(parsed.passos[5].contagemPrazo).toBe(2);
+    expect(parsed.passos[5].contagemDono).toBe(2);
+    expect(parsed.passos[6].contagemDono).toBe(2);
+    expect(parsed.passos[7].contagemPrazo).toBe(2);
+    expect(parsed.passos[8].contagemPrazo).toBe(2);
+    expect(parsed.passos[9].contagemPrazo).toBe(2);
     expect(parsed.passosMalformados).toEqual(['>dono: Russell — prazo: 2026-12-20']);
 
     const res = validarPadrao(md, { hoje: '2026-12-14' });
     const codigos = res.problemas.map((p) => p.codigo);
     expect(res.ok).toBe(false);
-    expect(codigos.filter((c) => c === 'passo-campo-repetido')).toHaveLength(6);
+    expect(codigos.filter((c) => c === 'passo-campo-repetido')).toHaveLength(10);
     expect(codigos.filter((c) => c === 'passo-malformado')).toHaveLength(1);
+
+    // Palavras contendo "dono:" ou "prazo:" precedido por letra/dígito não geram falso positivo.
+    const mdSemFalsoPositivo = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Tratar abandono: revisar subprazo: 2 dias e 123dono: ok — dono: Russell — prazo: 2026-12-20
+`;
+    const parsedOk = parsePadrao(mdSemFalsoPositivo);
+    expect(parsedOk.passos[0].contagemDono).toBe(1);
+    expect(parsedOk.passos[0].contagemPrazo).toBe(1);
+    expect(validarPadrao(mdSemFalsoPositivo, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
   });
 });
 
@@ -1944,6 +2250,7 @@ describe('formatarRelatorio', () => {
     // Erro pós-gravação não pode ser rotulado como "falha ao gravar" quando já gravou.
     const textoPosGravacao = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: true }), {
       gravacoes: { filas: true, estado: true },
+      tipoErro: 'erro-pos-gravacao',
       erro: 'Erro pós-gravação ao liberar lock (estado.json.lock): EPERM',
     });
     expect(textoPosGravacao).toContain('Status de gravação: gravado com erro pós-gravação');
@@ -1951,7 +2258,7 @@ describe('formatarRelatorio', () => {
     expect(textoPosGravacao).not.toContain('falha ao gravar');
     expect(textoPosGravacao).not.toContain('Erro de gravação:');
 
-    // Identifica simulação no markdown e usa rótulo "Recusa pré-gravação" para destino divergente.
+    // Identifica simulação no markdown e usa categoria estruturada tipoErro (sem regex sobre mensagem/caminho).
     const textoSimulacao = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }), {
       simulacao: true,
     });
@@ -1960,12 +2267,53 @@ describe('formatarRelatorio', () => {
     const textoRecusa = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }), {
       simulacao: false,
       gravacoes: { filas: false, estado: false },
+      tipoErro: 'recusa-pre-gravacao',
       erro: 'Destino de --aplicar (filas.json) diverge das filas do snapshot; recusa sobrescrever sem novo snapshot.',
     });
     expect(textoRecusa).toContain('- Simulação: não');
     expect(textoRecusa).toContain('Status de gravação: recusada pré-gravação');
     expect(textoRecusa).toContain('Recusa pré-gravação:');
     expect(textoRecusa).not.toContain('Erro de gravação:');
+
+    // Categoria estruturada tipoErro não é confundida por palavras-chave no caminho ("recusa", "pos-gravacao").
+    const textoCaminhoRecusa = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }), {
+      gravacoes: { filas: false, estado: false },
+      tipoErro: 'erro-gravacao',
+      erro: 'Falha ao gravar filas (/tmp/recusa/filas.json): EACCES',
+    });
+    expect(textoCaminhoRecusa).toContain('Status de gravação: falha');
+    expect(textoCaminhoRecusa).toContain('Erro de gravação:');
+    expect(textoCaminhoRecusa).not.toContain('Recusa pré-gravação:');
+
+    const textoCaminhoPos = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: true }), {
+      gravacoes: { filas: true, estado: false },
+      tipoErro: 'erro-gravacao',
+      erro: 'Falha ao gravar estado (/tmp/pos-gravacao/estado.json): ENOSPC',
+    });
+    expect(textoCaminhoPos).toContain(
+      'Status de gravação: sucesso parcial (filas gravadas; falha ao gravar estado)',
+    );
+    expect(textoCaminhoPos).toContain('Erro de gravação:');
+    expect(textoCaminhoPos).not.toContain('Erro pós-gravação:');
+
+    const textoLeituraDestino = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }), {
+      gravacoes: { filas: false, estado: false },
+      tipoErro: 'erro-leitura-destino',
+      erro: 'Falha ao ler destino de --aplicar (filas.json): EACCES',
+    });
+    expect(textoLeituraDestino).toContain(
+      'Status de gravação: recusada pré-gravação (erro de leitura)',
+    );
+    expect(textoLeituraDestino).toContain('Erro de leitura pré-gravação:');
+    expect(textoLeituraDestino).not.toContain('Erro de gravação:');
+
+    const textoLiberacaoLock = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }), {
+      gravacoes: { filas: false, estado: false },
+      tipoErro: 'erro-liberacao-lock',
+      erro: 'Erro ao liberar lock (estado.json.lock): EPERM',
+    });
+    expect(textoLiberacaoLock).toContain('Status de gravação: erro ao liberar lock');
+    expect(textoLiberacaoLock).toContain('Erro ao liberar lock:');
   });
 });
 
@@ -3448,28 +3796,67 @@ describe('executarCli', () => {
       expect(memHard.erros.join('\n'), caso.nome).toMatch(/hardlink|nlink/i);
     }
 
-    // 3) Lock criado mas escrita falhou (ex.: ENOSPC pós-criação): registrado antes de escrever -> limpo no finally.
+    // 3) Lock separado (abrir vs escrever): falha pós-criação em writeFd fecha fd e limpa lock no finally;
+    //    falha pré-criação em openExclusive nunca entra em locksAdquiridos nem chama unlink.
     const memLockParcial = criarIoMemoria({
       'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
       'snap.json': snapStr,
     });
+    let closeChamado = false;
+    const unlinksPosCriacao = [];
     const codeLockParcial = executarCli(
       ['reconciliar', 'snap.json', '--aplicar', 'filas.json'],
       {
         ...memLockParcial.io,
-        writeFile: (caminho, conteudo, opcoes) => {
-          if (caminho.endsWith('filas.json.lock')) {
-            // Simula criação do arquivo de lock seguida de falha ao gravar o conteúdo.
-            memLockParcial.io.writeFile(caminho, '', opcoes);
-            throw new Error('ENOSPC: falha ao escrever conteúdo do lock');
-          }
-          memLockParcial.io.writeFile(caminho, conteudo, opcoes);
+        writeFd: () => {
+          throw new Error('ENOSPC: falha ao escrever conteúdo do lock');
+        },
+        closeFd: (fd) => {
+          closeChamado = true;
+          memLockParcial.io.closeFd(fd);
+        },
+        unlink: (caminho) => {
+          unlinksPosCriacao.push(caminho);
+          memLockParcial.io.unlink(caminho);
         },
       },
     );
     expect(codeLockParcial).toBe(1);
+    expect(closeChamado).toBe(true);
+    expect(unlinksPosCriacao).toEqual([path.resolve('filas.json.lock')]);
     expect(memLockParcial.erros.join('\n')).toMatch(/ENOSPC/i);
     expect(memLockParcial.arquivos.hasEntradaDireta('filas.json.lock')).toBe(false);
+
+    // 3b) Falha pré-criação (EACCES em openExclusive no 2º lock): 1º lock adquirido é limpo, 2º nunca sofre unlink.
+    const memLockPreFalha = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': snapStr,
+    });
+    const unlinksPreFalha = [];
+    const codeLockPreFalha = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+      {
+        ...memLockPreFalha.io,
+        openExclusive: (caminho) => {
+          if (caminho.endsWith('filas.json.lock')) {
+            const erro = new Error('EACCES: permissão negada ao abrir lock');
+            erro.code = 'EACCES';
+            throw erro;
+          }
+          return memLockPreFalha.io.openExclusive(caminho);
+        },
+        unlink: (caminho) => {
+          unlinksPreFalha.push(caminho);
+          memLockPreFalha.io.unlink(caminho);
+        },
+      },
+    );
+    expect(codeLockPreFalha).toBe(1);
+    expect(memLockPreFalha.erros.join('\n')).toMatch(/EACCES/i);
+    expect(unlinksPreFalha).toEqual([path.resolve('estado.json.lock')]);
+    expect(unlinksPreFalha).not.toContain(path.resolve('filas.json.lock'));
+    expect(memLockPreFalha.arquivos.hasEntradaDireta('estado.json.lock')).toBe(false);
+    expect(memLockPreFalha.arquivos.hasEntradaDireta('filas.json.lock')).toBe(false);
 
     // 4) Erro de liberação de lock é agregado também quando o bloco interno lança throw (ex.: --estado inválido).
     const memThrowLock = criarIoMemoria({
@@ -3495,6 +3882,106 @@ describe('executarCli', () => {
     expect(stderrAgregado).toMatch(/Arquivo de estado inválido/i);
     expect(stderrAgregado).toMatch(/Erro ao liberar lock/i);
     expect(stderrAgregado).toMatch(/EPERM/i);
+  });
+
+  it('menores CLI rodada 7: tipoErro estruturado ignora palavras no caminho e falha de leitura do destino é rotulada como erro de leitura pré-gravação', () => {
+    const snap = criarSnapshotBase({
+      filas: {
+        issues: [
+          { ref: 694, estado: 'despachada' },
+          { ref: 695, estado: 'aguardando' },
+        ],
+        merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+      },
+      issues: [
+        { number: 694, state: 'open' },
+        { number: 695, state: 'closed' },
+      ],
+      prs: [{ number: 700, state: 'open', headSha: SHA_A }],
+    });
+
+    // 1) Falha ao ler destino de --aplicar (ex.: EACCES) -> tipoErro: 'erro-leitura-destino', rótulo de leitura pré-gravação, zero persistência.
+    const memLeituraFalha = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+      'filas.json': JSON.stringify(snap.filas),
+    });
+    const codeLeituraFalha = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+      {
+        ...memLeituraFalha.io,
+        readFile: (caminho) => {
+          if (path.resolve(caminho) === path.resolve('filas.json')) {
+            const erro = new Error('EACCES: permissão negada ao ler destino');
+            erro.code = 'EACCES';
+            throw erro;
+          }
+          return memLeituraFalha.io.readFile(caminho);
+        },
+      },
+    );
+    expect(codeLeituraFalha).toBe(1);
+    expect(memLeituraFalha.arquivos.has('estado.json')).toBe(false);
+    const [mdLeitura, , jsonLeitura] = memLeituraFalha.saidas;
+    expect(mdLeitura).toContain('Status de gravação: recusada pré-gravação (erro de leitura)');
+    expect(mdLeitura).toContain('Erro de leitura pré-gravação:');
+    expect(mdLeitura).not.toContain('Erro de gravação:');
+    const payloadLeitura = JSON.parse(jsonLeitura);
+    expect(payloadLeitura.tipoErro).toBe('erro-leitura-destino');
+    expect(payloadLeitura.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadLeitura.erro).toMatch(/Falha ao ler destino de --aplicar/i);
+
+    // 2) Caminho contendo "recusa" falhando ao gravar filas -> tipoErro: 'erro-gravacao' (nunca confundido com Recusa pré-gravação).
+    const memPathRecusa = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+    });
+    const codePathRecusa = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'recusa/filas.json'],
+      {
+        ...memPathRecusa.io,
+        writeFile: (caminho, conteudo, opcoes) => {
+          if (path.basename(caminho).startsWith('.filas.json.tmp.')) {
+            throw new Error('EACCES: erro de escrita');
+          }
+          memPathRecusa.io.writeFile(caminho, conteudo, opcoes);
+        },
+      },
+    );
+    expect(codePathRecusa).toBe(1);
+    const [mdPathRecusa, , jsonPathRecusa] = memPathRecusa.saidas;
+    expect(mdPathRecusa).toContain('Status de gravação: falha');
+    expect(mdPathRecusa).toContain('Erro de gravação:');
+    expect(mdPathRecusa).not.toContain('Recusa pré-gravação:');
+    expect(JSON.parse(jsonPathRecusa).tipoErro).toBe('erro-gravacao');
+
+    // 3) Caminho contendo "pos-gravacao" falhando ao gravar estado após filas gravadas -> tipoErro: 'erro-gravacao' (não 'erro-pos-gravacao').
+    const memPathPos = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+    });
+    const codePathPos = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'pos-gravacao/estado.json'],
+      {
+        ...memPathPos.io,
+        writeFile: (caminho, conteudo, opcoes) => {
+          if (path.basename(caminho).startsWith('.estado.json.tmp.')) {
+            throw new Error('ENOSPC: disco cheio');
+          }
+          memPathPos.io.writeFile(caminho, conteudo, opcoes);
+        },
+      },
+    );
+    expect(codePathPos).toBe(1);
+    const [mdPathPos, , jsonPathPos] = memPathPos.saidas;
+    expect(mdPathPos).toContain(
+      'Status de gravação: sucesso parcial (filas gravadas; falha ao gravar estado)',
+    );
+    expect(mdPathPos).toContain('Erro de gravação:');
+    expect(mdPathPos).not.toContain('Erro pós-gravação:');
+    const payloadPathPos = JSON.parse(jsonPathPos);
+    expect(payloadPathPos.tipoErro).toBe('erro-gravacao');
+    expect(payloadPathPos.gravacoes).toEqual({ filas: true, estado: false });
   });
 });
 
