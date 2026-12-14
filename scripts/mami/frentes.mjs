@@ -516,6 +516,14 @@ function verifyMergedSha(mergedSha, branch, baseSha) {
   const contained = gitOk(["merge-base", "--is-ancestor", branch, mergedSha]);
   let equivalent = false;
   if (!contained) {
+    // git cherry ignora commits de merge da branch: alteração feita só
+    // num merge interno não tem patch-id equivalente. Com merge interno,
+    // só ancestralidade prova; equivalência é recusada.
+    const range = baseSha ? `${baseSha}..${branch}` : `${mergedSha}..${branch}`;
+    const merges = gitOut(["rev-list", "--merges", "--count", range], process.cwd());
+    if (merges !== "0") {
+      fail(`branch ${branch} tem commit(s) de merge e não está contida em ${mergedSha}; equivalência por patch-id não prova esse trabalho`);
+    }
     // squash/rebase: equivalência por patch-id contra o SHA informado
     const cherry = gitOut(["cherry", mergedSha, branch], process.cwd());
     equivalent = cherry !== "" && cherry.split("\n").every((l) => l.startsWith("-"));
