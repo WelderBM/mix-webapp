@@ -13,3 +13,5 @@ describe('correcoes revisao',()=>{
   it('blocker gera evento',()=>{const r=parseComentario(valido.replace('estado: review','estado: blocker').replace('bloqueantes: 0','bloqueantes: 1'));expect(r.evento?.tipo).toBe('blocker')});
   it('review incompleta nao vale',()=>{expect(reviewValeParaHead({estado:'review',head:SHA},SHA)).toBe(false)});
 });
+
+describe('review resultado',()=>{it('campos soltos nao valem',()=>{expect(reviewValeParaHead(parseComentario(valido).campos,SHA)).toBe(false)});it('resultado valido vale',()=>{expect(reviewValeParaHead(parseComentario(valido),SHA)).toBe(true)})});
