@@ -565,3 +565,47 @@ describe("correções da revisão-chefe do PR #705", () => {
     expect(parseLog([...inicio.log, ...fim.log].join("\n")).ok).toBe(true);
   });
 });
+
+describe("menor da re-revisão do PR #705: asserções M1/M2/M3", () => {
+  it("M1: id/dono com espaços nas pontas barra antes do ciclo", () => {
+    const itens = montar("issues", 1);
+    for (const extra of [{ id: " frente-1 " }, { dono: " equipe " }]) {
+      expect(() => despacharOk("issues", itens, {
+        regulacao: regulacaoPara(1, { contrato: { despacho: despachoContrato(1, extra) } }),
+      })).toThrow(/inválido \(texto sem espaço nas pontas\)/);
+    }
+  });
+
+  it("M2: concluidoEm acompanha o retornadoEm explícito e o log", () => {
+    const inicio = despacharOk("issues", montar("issues", 1));
+    const retornadoEm = new Date(agora.getTime() + 8 * 60000).toISOString();
+    const contrato = contratoConclusao(inicio.itens, 1, {
+      retorno: {
+        retornadoEm,
+        evidencias: [{ aceiteId: "A1", evidencia: "evidência de #1" }],
+      },
+    });
+    const fim = concluirOk("issues", inicio.itens, { ref: 1, contrato });
+    expect(fim.concluida.concluidoEm).toBe(retornadoEm);
+    expect(JSON.parse(fim.log.at(-1)).em).toBe(retornadoEm);
+  });
+
+  it("M3: negativa devolve o estado do ciclo no erro e na próxima segurada", () => {
+    const itens = montar("issues", 1, 2);
+    let erro;
+    try {
+      despacharOk("issues", itens, {
+        regulacao: regulacaoPara(1, { leitura: leituraLivre(agora, 40) }),
+      });
+    } catch (e) { erro = e; }
+    expect(erro.ciclo.decisao.permitido).toBe(false);
+    expect(erro.ciclo.estado.agentes[dono]).toBeDefined();
+    const inicio = despacharOk("issues", itens);
+    const quando = new Date(agora.getTime() + 10 * 60000);
+    const negada = concluirOk("issues", inicio.itens, {
+      ref: 1,
+      regulacaoProxima: regulacaoPara(2, { em: quando, leitura: leituraLivre(quando, 40) }),
+    });
+    expect(negada.proximaSegurada.cicloEstado.agentes[dono]).toBeDefined();
+  });
+});
