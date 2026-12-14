@@ -10,7 +10,7 @@ export const ORDEM_CORTE = Object.freeze([
   ["documentacao-preparo", "Suspender documentação e preparo"],
   ["frente-nova-nao-essencial", "Cancelar abertura de frente não essencial"],
   ["paralelismo-menor-prioridade", "Pausar por prioridade, de P3 a P1"],
-  ["degradar-effort-modelo", "Reduzir esforço ou modelo de P1 em recuperação"],
+  ["degradar-effort-modelo", "Reduzir esforço ou modelo em recuperação ou com estado desconhecido"],
 ].map(([id, descricao], i) => Object.freeze({ ordem: i + 1, id, descricao })));
 
 const HORA = 3600000;
@@ -55,7 +55,7 @@ export function calcularTravessao(entrada) {
   if (!Number.isFinite(inicio)) return falhaPiso("agora");
   const dias = (instante(semanalResetEm) - inicio) / HORA / 24;
   if (!positivo(dias)) return falhaPiso("semanalResetEm");
-  const janelas = janelasAteResetSemanal ?? Math.max(1, dias * janelasPorDia);
+  const janelas = janelasAteResetSemanal === undefined ? Math.max(1, dias * janelasPorDia) : janelasAteResetSemanal;
   if (!positivo(janelas)) return falhaPiso("janelasAteResetSemanal");
   const orcamento = Math.max(0, semanalRestantePct - reservaSemanalPct) / janelas;
   const gasto = orcamento / conversaoPpSemanalPorJanela * 100;
@@ -69,16 +69,17 @@ export function calcularTravessao(entrada) {
 
 export function taxaConsumo(amostras, agora) {
   const limite = instante(agora);
-  const pontos = [];
+  const validos = [];
   if (Array.isArray(amostras)) {
     for (const amostra of amostras) {
       const em = instante(amostra?.em);
       if (em <= limite && percentual(amostra?.restante5hPct)) {
-        pontos.push({ em, pct: amostra.restante5hPct });
+        validos.push({ em, pct: amostra.restante5hPct });
       }
     }
   }
-  pontos.sort((a, b) => a.em - b.em);
+  validos.sort((a, b) => a.em - b.em || b.pct - a.pct);
+  const pontos = validos.filter((p, i) => p.em !== validos[i - 1]?.em);
   let inicio = 0;
   for (let i = 1; i < pontos.length; i++) {
     if (pontos[i].pct > pontos[i - 1].pct) inicio = i;
@@ -100,8 +101,12 @@ export function avaliarAgente(leitura, opcoes = {}) {
     janelasPorDia, janelasAteResetSemanal, amostras, taxaConsumoPctPorHora } = leitura ?? {};
   const reset = instante(janela5h?.resetEm);
   const restante = janela5h?.restantePct;
+  // Reponha o consumo desta janela apenas para distribuir o orçamento.
+  const semanalEfetivo = percentual(semanal?.restantePct) && percentual(restante) && positivo(conversaoPpSemanalPorJanela)
+    ? Math.min(100, semanal.restantePct + (100 - restante) * conversaoPpSemanalPorJanela / 100)
+    : null;
   const piso = calcularTravessao({
-    agora, semanalRestantePct: semanal?.restantePct, semanalResetEm: semanal?.resetEm,
+    agora, semanalRestantePct: semanalEfetivo, semanalResetEm: semanal?.resetEm,
     reservaSemanalPct, conversaoPpSemanalPorJanela, janelasPorDia, janelasAteResetSemanal,
   });
   const motivos = [];
@@ -111,16 +116,30 @@ export function avaliarAgente(leitura, opcoes = {}) {
   };
   const resultado = {
     agente: texto(agente) ? agente : null, estado: "desconhecido", pisoPct: piso.pisoPct,
+    semanalEfetivoPct: semanalEfetivo === null ? null : arredondar(semanalEfetivo),
     restante5hPct: percentual(restante) ? restante : null, margemPp: null,
     reset5hEm: iso(reset), resetSemanalEm: iso(instante(semanal?.resetEm)),
     taxaConsumoPctPorHora: null, projecao, motivos, avaliadoEm: iso(inicio),
   };
+  const { idadeMaximaLeituraMin = 15 } = opcoes ?? {};
+  if (!Number.isFinite(inicio)) motivos.push("agora inválido");
+  if (!Number.isFinite(idadeMaximaLeituraMin) || idadeMaximaLeituraMin < 0) {
+    motivos.push("idadeMaximaLeituraMin inválida");
+  }
+  if (leitura?.lidoEm !== undefined) {
+    const lido = instante(leitura.lidoEm);
+    if (!Number.isFinite(lido) || lido > inicio) motivos.push("leitura inválida: lidoEm inválido ou futuro");
+    else if (inicio - lido > idadeMaximaLeituraMin * 60000) motivos.push("leitura velha");
+  }
   if (!texto(agente)) motivos.push("agente inválido");
   if (!percentual(restante)) motivos.push("janela5h.restantePct inválido");
-  if (!(reset > inicio)) motivos.push("janela5h.resetEm inválido ou vencido");
-  if (!piso.ok) motivos.push(piso.motivo);
-  const taxa = taxaConsumoPctPorHora ?? taxaConsumo(amostras, agora).pctPorHora;
-  if (taxa !== null && (!Number.isFinite(taxa) || taxa < 0)) motivos.push("taxa de consumo inválida");
+  if (Number.isFinite(inicio) && !(reset > inicio)) motivos.push("janela5h.resetEm inválido ou vencido");
+  if (!positivo(conversaoPpSemanalPorJanela)) motivos.push("conversaoPpSemanalPorJanela inválido");
+  if (!percentual(semanal?.restantePct)) motivos.push("semanalRestantePct inválido");
+  if (!piso.ok && Number.isFinite(inicio) && semanalEfetivo !== null) motivos.push(piso.motivo);
+  if (amostras !== undefined && !Array.isArray(amostras)) motivos.push("amostras deve ser um array");
+  const taxa = taxaConsumoPctPorHora === undefined ? taxaConsumo(amostras, agora).pctPorHora : taxaConsumoPctPorHora;
+  if (taxaConsumoPctPorHora !== undefined && (!Number.isFinite(taxa) || taxa < 0)) motivos.push("taxa de consumo inválida");
   if (motivos.length) return resultado;
 
   const margem = Number((restante - piso.pisoPct).toFixed(12));
@@ -140,11 +159,11 @@ export function avaliarAgente(leitura, opcoes = {}) {
   const horas = (reset - inicio) / HORA;
   projecao.orcamentoPpPorJanela = piso.orcamentoPpPorJanela;
   projecao.restanteNoReset5hPct = arredondar(Math.max(0, restante - taxa * horas));
-  projecao.gastoSemanalProjetadoPorJanelaPp = taxa * 5 * conversaoPpSemanalPorJanela / 100;
+  projecao.gastoSemanalProjetadoPorJanelaPp = arredondar(taxa * 5 * conversaoPpSemanalPorJanela / 100);
   // Antes de limitar a projeção a zero, detecte também o esgotamento com piso zero.
   if (resultado.estado === "livre" && taxa > 0 && margem < taxa * horas) {
     const minutos = margem * 60 / taxa;
-    projecao.minutosAteCruzamento = minutos;
+    projecao.minutosAteCruzamento = arredondar(minutos);
     projecao.cruzaPisoEm = iso(inicio + Math.round(minutos * 60000));
     if (minutos <= ALERTA_MIN) resultado.estado = "alerta";
     else if (minutos <= RECUPERACAO_MIN) resultado.estado = "recuperacao";
@@ -155,6 +174,7 @@ export function avaliarAgente(leitura, opcoes = {}) {
 
 const essencial = (t) => t.essencial === true || t.prioridade === "P0";
 const tarefaValida = (t) => texto(t?.id) && ["P0", "P1", "P2", "P3"].includes(t.prioridade);
+const custoValido = (t) => t.custoEstimadoPct === undefined || percentual(t.custoEstimadoPct);
 const estados = ["livre", "recuperacao", "alerta", "bloqueado", "desconhecido"];
 const estadoDe = (a) => estados.includes(a?.estado) ? a.estado : "desconhecido";
 
@@ -164,7 +184,7 @@ export function podeDespachar(tarefa, avaliacao) {
   const permitir = (motivo) => ({ id, permitido: true, motivo });
   if (!tarefaValida(tarefa)) return negar("tarefa inválida");
   const { custoEstimadoPct: custo = 0 } = tarefa;
-  if (!percentual(custo)) return negar("custoEstimadoPct inválido");
+  if (!custoValido(tarefa)) return negar("custoEstimadoPct inválido");
   const estado = estadoDe(avaliacao);
   if (!essencial(tarefa) && estado !== "livre") return negar("estado " + estado);
   if (estado === "desconhecido") return permitir("alerta: estado desconhecido, continuidade essencial");
@@ -177,16 +197,17 @@ export function podeDespachar(tarefa, avaliacao) {
     saldo - pisoPct + 1e-12 >= custo;
   if (!cabe(restante5hPct)) return negar("custo viola o piso 5h");
   const previsto = projecao?.restanteNoReset5hPct;
-  if (!essencial(tarefa) && previsto != null && !cabe(previsto)) return negar("projeção viola o piso 5h");
+  if (!essencial(tarefa) && (projecao?.cruzaPisoEm != null || (previsto != null && !cabe(previsto)))) return negar("projeção viola o piso 5h");
   return permitir("custo dentro da margem");
 }
 
 function ordemCorte(tarefa, estado) {
-  if (!tarefaValida(tarefa)) return 0;
+  if (!tarefaValida(tarefa) || !custoValido(tarefa)) return 0;
   if (estado === "livre" || essencial(tarefa)) return null;
   if (["volume", "revisao-extra"].includes(tarefa.tipo)) return 1;
   if (["documentacao", "preparo"].includes(tarefa.tipo)) return 2;
   if (tarefa.estado !== "rodando") return 3;
+  if (estado === "desconhecido") return 5;
   return estado === "recuperacao" && tarefa.prioridade === "P1" ? 5 : 4;
 }
 
@@ -213,20 +234,22 @@ function compararId(a, b) {
 }
 
 export function transicionar(anterior, avaliacao, opcoes = {}) {
-  const agora = instante(opcoes?.agora === undefined ? new Date() : opcoes.agora);
-  const de = anterior?.estado ?? null;
-  const para = estadoDe(avaliacao);
+  const solicitado = instante(opcoes?.agora === undefined ? new Date() : opcoes.agora);
+  const agora = Number.isFinite(solicitado) ? solicitado : instante(avaliacao?.avaliadoEm);
+  const de = estados.includes(anterior?.estado) ? anterior.estado : null;
+  let para = estadoDe(avaliacao);
   const semEvento = (estado) => ({ estado, eventos: [], log: [] });
   if (de === para || (de === null && para === "livre")) return semEvento(para);
-  let tipo = "travessao-" + para;
   let motivo = avaliacao?.motivos?.[0] || para;
   if (para === "livre") {
     if (!Number.isFinite(avaliacao.margemPp) || avaliacao.margemPp < HISTERESE_PP) {
-      return semEvento("recuperacao");
+      para = "recuperacao";
+      motivo = "histerese: margem insuficiente para retomada";
+    } else {
+      motivo = instante(anterior.reset5hEm) <= agora ? "reset-janela" : "margem-restaurada";
     }
-    tipo = "retomada-automatica";
-    motivo = instante(anterior.reset5hEm) <= agora ? "reset-janela" : "margem-restaurada";
   }
+  const tipo = para === "livre" ? "retomada-automatica" : "travessao-" + para;
   const agente = avaliacao?.agente ?? null;
   const em = iso(agora);
   const evento = { tipo, agente, de, para, em, motivo };
@@ -236,11 +259,13 @@ export function transicionar(anterior, avaliacao, opcoes = {}) {
 
 const erroCli = (erro) => ({ codigo: 1, saida: { ok: false, erro } });
 
+function argumentosValidos(argv) {
+  return Array.isArray(argv) && argv[0] === "avaliar" &&
+    (argv.length === 1 || (argv.length === 3 && argv[1] === "--file" && texto(argv[2])));
+}
+
 export function executarCli(argv, entradaTexto) {
-  if (!Array.isArray(argv) || argv[0] !== "avaliar" ||
-    !(argv.length === 1 || (argv.length === 3 && argv[1] === "--file" && texto(argv[2])))) {
-    return erroCli("uso: avaliar [--file caminho]");
-  }
+  if (!argumentosValidos(argv)) return erroCli("uso: avaliar [--file caminho]");
   let entrada;
   try {
     entrada = JSON.parse(entradaTexto);
@@ -250,7 +275,8 @@ export function executarCli(argv, entradaTexto) {
   if (!objeto(entrada?.leitura)) return erroCli("leitura ausente ou inválida");
   const { leitura, tarefas = [], anterior = null, agora = new Date() } = entrada;
   if (!Array.isArray(tarefas)) return erroCli("tarefas deve ser um array");
-  const avaliacao = avaliarAgente(leitura, { agora });
+  if (!Number.isFinite(instante(agora))) return erroCli("agora inválido");
+  const avaliacao = avaliarAgente(leitura, { agora, idadeMaximaLeituraMin: entrada.idadeMaximaLeituraMin });
   const transicao = transicionar(anterior, avaliacao, { agora });
   // O despacho e o plano precisam respeitar a retenção por histerese.
   const efetiva = { ...avaliacao, estado: transicao.estado };
@@ -267,7 +293,7 @@ function main() {
   let resultado;
   try {
     const origem = argv[1] === "--file" ? argv[2] : 0;
-    resultado = executarCli(argv, argv[0] === "avaliar" ? readFileSync(origem, "utf8") : "");
+    resultado = executarCli(argv, argumentosValidos(argv) ? readFileSync(origem, "utf8") : "");
   } catch {
     resultado = erroCli("falha ao ler entrada");
   }

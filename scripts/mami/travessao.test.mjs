@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   avaliarAgente, calcularTravessao, executarCli, ORDEM_CORTE, planejarDegradacao,
@@ -10,12 +12,16 @@ const semanalResetEm = "2026-12-20T12:00:00Z";
 const base = { agora, semanalResetEm, semanalRestantePct: 90, conversaoPpSemanalPorJanela: 15 };
 const leitura = {
   agente: "Codex", janela5h: { restantePct: 45, resetEm: reset },
-  semanal: { restantePct: 58, resetEm: semanalResetEm },
+  semanal: { restantePct: 52.5, resetEm: semanalResetEm },
   conversaoPpSemanalPorJanela: 10, janelasAteResetSemanal: 10, taxaConsumoPctPorHora: 12,
 };
-const avaliar = (restantePct, extras = {}) => avaliarAgente({
-  ...leitura, janela5h: { restantePct, resetEm: reset }, ...extras,
-}, { agora });
+// Saldo inicial 58 menos o consumo de 5h convertido em p.p. semanais.
+const comSaldo = (restantePct, extras = {}) => ({
+  ...leitura,
+  semanal: { restantePct: 58 - (100 - restantePct) * 0.1, resetEm: semanalResetEm },
+  janela5h: { restantePct, resetEm: reset }, ...extras,
+});
+const avaliar = (restantePct, extras) => avaliarAgente(comSaldo(restantePct, extras), { agora });
 const comum = { id: "fila", prioridade: "P2" };
 const urgente = { id: "urgente", prioridade: "P0" };
 const rodando = { estado: "rodando", prioridade: "P1" };
@@ -67,7 +73,7 @@ describe("projeção e despacho", () => {
     expect(avaliar(45)).toMatchObject({ estado: "recuperacao", pisoPct: 42,
       projecao: { minutosAteCruzamento: 15, restanteNoReset5hPct: 33,
         gastoSemanalProjetadoPorJanelaPp: 6, cruzaPisoEm: "2026-12-13T12:15:00.000Z" } });
-    expect(avaliar(43).estado).toBe("alerta");
+    expect(avaliar(43)).toMatchObject({ estado: "alerta", pisoPct: 42, projecao: { minutosAteCruzamento: 5 } });
     expect(transicionar(avaliar(45), avaliar(43), { agora }).log[0]).toContain("travessao-alerta");
     for (const saldo of [42, 31, 26]) expect(avaliar(saldo).estado).toBe("bloqueado");
     expect(avaliar(100, { reservaSemanalPct: 58 }).estado).toBe("bloqueado");
@@ -88,11 +94,11 @@ describe("projeção e despacho", () => {
     expect(avaliar(1, extras).estado).toBe("alerta");
     expect(avaliar(0, extras).estado).toBe("bloqueado");
     expect(avaliar(43, { taxaConsumoPctPorHora: 0 }).estado).toBe("livre");
-    const semTaxa = avaliar(44, { taxaConsumoPctPorHora: null });
+    const semTaxa = avaliar(44, { taxaConsumoPctPorHora: undefined });
     expect(semTaxa.estado).toBe("recuperacao");
     expect(semTaxa.motivos).toContain("sem taxa de consumo: projeção indisponível");
     expect(Object.values(semTaxa.projecao).every((v) => v === null)).toBe(true);
-    expect(avaliar(45, { taxaConsumoPctPorHora: null }).estado).toBe("livre");
+    expect(avaliar(45, { taxaConsumoPctPorHora: undefined }).estado).toBe("livre");
   });
 
   it("impede gasto essencial abaixo do piso e aceita apenas retomada gratuita no bloqueio", () => {
@@ -155,9 +161,17 @@ describe("regulação", () => {
   it("retém abaixo de dois pontos e libera no limite mesmo sem reset", () => {
     const anterior = avaliar(43);
     const lenta = { taxaConsumoPctPorHora: 0 };
-    expect(transicionar(anterior, avaliar(43, lenta), { agora })).toEqual({
-      estado: "recuperacao", eventos: [], log: [],
-    });
+    const livre = avaliar(43, lenta);
+    for (const estado of ["bloqueado", "alerta", "recuperacao", "desconhecido"]) {
+      const retida = transicionar({ estado }, livre, { agora });
+      expect(retida.estado).toBe("recuperacao");
+      expect(retida.eventos[0]).toMatchObject({ de: estado, para: "recuperacao",
+        tipo: "travessao-recuperacao", motivo: expect.stringContaining("histerese") });
+      expect(retida.log[0]).toContain("histerese");
+    }
+    for (const previo of [null, livre, { estado: "lixo" }]) {
+      expect(transicionar(previo, livre, { agora })).toEqual({ estado: "livre", eventos: [], log: [] });
+    }
     expect(transicionar(anterior, avaliar(44, lenta), { agora }).eventos[0].motivo).toBe("margem-restaurada");
   });
 
@@ -167,7 +181,7 @@ describe("regulação", () => {
     expect(executar({ leitura: { ...leitura, taxaConsumoPctPorHora: 0 } }).codigo).toBe(0);
     const retida = executarCli(["avaliar", "--file", "leitura.json"], JSON.stringify({
       agora, anterior: { estado: "alerta" }, tarefas: [comum],
-      leitura: { ...leitura, janela5h: { restantePct: 43, resetEm: reset }, taxaConsumoPctPorHora: 0 },
+      leitura: comSaldo(43, { taxaConsumoPctPorHora: 0 }),
     }));
     expect(retida.codigo).toBe(2);
     expect(retida.saida.despachos[0].permitido).toBe(false);
@@ -175,5 +189,132 @@ describe("regulação", () => {
     for (const erro of [executar({}), executarCli(["avaliar"], "{"), executarCli(["outro"], "{}")]) {
       expect(erro).toMatchObject({ codigo: 1, saida: { ok: false } });
     }
+  });
+});
+
+describe("saldo semanal e precisão", () => {
+  it("desconta a reserva no cálculo isolado e bloqueia pelo saldo real", () => {
+    expect(calcularTravessao({ ...base, reservaSemanalPct: 27 }).pisoPct).toBe(80);
+    expect(avaliar(50, { janelasAteResetSemanal: 1, reservaSemanalPct: 53 }))
+      .toMatchObject({ estado: "bloqueado", motivos: ["reserva semanal atingida"] });
+  });
+
+  it("mantém o piso na última janela e nas 21 janelas do Codex", () => {
+    for (const [inicial, conversao, janelas, piso] of [[10, 10, 1, 0], [90, 15, 21, 71.43]]) {
+      for (const restante of [100, janelas === 1 ? 50 : 75]) {
+        const resultado = avaliar(restante, {
+          semanal: { restantePct: inicial - (100 - restante) * conversao / 100, resetEm: semanalResetEm },
+          conversaoPpSemanalPorJanela: conversao, janelasAteResetSemanal: janelas,
+        });
+        expect(resultado).toMatchObject({ semanalEfetivoPct: inicial, pisoPct: piso, estado: "livre" });
+      }
+    }
+    expect(avaliar(50, { semanal: { ...leitura.semanal, restantePct: 99 } }).semanalEfetivoPct).toBe(100);
+  });
+
+  it("nega P2 sem custo mesmo com projeção limitada a zero ou arredondada ao piso", () => {
+    for (const atual of [avaliar(6, { janelasAteResetSemanal: 1 }), avaliar(53.999)]) {
+      expect(atual.estado).toBe("livre");
+      expect(atual.projecao.restanteNoReset5hPct).toBe(atual.pisoPct);
+      expect(typeof atual.projecao.cruzaPisoEm).toBe("string");
+      expect(podeDespachar(comum, atual).permitido).toBe(false);
+    }
+    expect(avaliar(6, { janelasAteResetSemanal: 1 })).toMatchObject({
+      pisoPct: 0, projecao: { minutosAteCruzamento: 30 },
+    });
+  });
+
+  it("arredonda a saída sem antecipar o alerta", () => {
+    expect(avaliar(43, { taxaConsumoPctPorHora: 11.993 })).toMatchObject({
+      estado: "recuperacao", projecao: { minutosAteCruzamento: 5, gastoSemanalProjetadoPorJanelaPp: 6 },
+    });
+  });
+
+  it("mantém o maior saldo por instante nas duas ordens", () => {
+    const pontos = [80, 90].map((restante5hPct) => ({ em: "2026-12-13T11:00:00Z", restante5hPct }));
+    pontos.push({ em: agora, restante5hPct: 70 });
+    for (const lista of [pontos, [...pontos].reverse()]) {
+      expect(taxaConsumo(lista, agora)).toMatchObject({ amostrasUsadas: 2, pctPorHora: 20 });
+    }
+  });
+});
+
+describe("validação e continuidade", () => {
+  it("aceita ausência de lidoEm e idade até o limite inclusive", () => {
+    const limite = "2026-12-13T11:45:00Z";
+    for (const dados of [leitura, { ...leitura, lidoEm: limite }, { ...leitura, lidoEm: new Date(agora) }]) {
+      expect(avaliarAgente(dados, { agora }).estado).toBe("recuperacao");
+    }
+    for (const lidoEm of ["2026-12-13T11:44:59Z", reset, "inválido", null]) {
+      const atual = avaliar(45, { lidoEm });
+      expect(atual.estado).toBe("desconhecido");
+      expect(atual.motivos[0]).toContain("leitura");
+    }
+    const cli = executarCli(["avaliar"], JSON.stringify({ agora, idadeMaximaLeituraMin: 14,
+      leitura: { ...leitura, lidoEm: limite } }));
+    expect(cli.saida.avaliacao).toMatchObject({ estado: "desconhecido", motivos: ["leitura velha"] });
+  });
+
+  it("recusa nulos numéricos, taxa inválida e amostras fora de array", () => {
+    expect(calcularTravessao({ ...base, janelasAteResetSemanal: null }).ok).toBe(false);
+    for (const campo of ["janelasPorDia", "reservaSemanalPct", "janelasAteResetSemanal", "taxaConsumoPctPorHora"]) {
+      expect(avaliar(45, { [campo]: null }).estado).toBe("desconhecido");
+    }
+    for (const taxaConsumoPctPorHora of [NaN, Infinity, "12", -1]) {
+      expect(avaliar(45, { taxaConsumoPctPorHora }).estado).toBe("desconhecido");
+    }
+    for (const amostras of [null, {}]) {
+      expect(avaliar(45, { amostras })).toMatchObject({ estado: "desconhecido", motivos: ["amostras deve ser um array"] });
+    }
+    expect(avaliarAgente(leitura, { agora, idadeMaximaLeituraMin: null }).estado).toBe("desconhecido");
+  });
+
+  it("trata agora inválido conforme a interface", () => {
+    const opcoes = { agora: "inválido" };
+    expect(avaliarAgente(leitura, opcoes)).toMatchObject({ estado: "desconhecido", motivos: ["agora inválido"] });
+    expect(executarCli(["avaliar"], JSON.stringify({ leitura, ...opcoes })).codigo).toBe(1);
+    const atual = avaliar(45);
+    expect(transicionar({ estado: "lixo" }, atual, opcoes).eventos[0]).toMatchObject({ de: null, em: atual.avaliadoEm });
+  });
+
+  it("degrada frentes ativas em estado desconhecido e preserva os cortes anteriores", () => {
+    const tarefas = [comum, { ...rodando, id: "a", tipo: "volume" }, { ...rodando, id: "b", tipo: "preparo" },
+      { ...rodando, id: "c" }, { ...comum, estado: "rodando" }];
+    const plano = planejarDegradacao(tarefas, avaliar(-1));
+    expect(plano.map(t => t.ordem)).toEqual([1, 2, 3, 5, 5]);
+    expect(plano.slice(3).map(t => t.acao)).toEqual(["degradar-effort", "degradar-effort"]);
+  });
+
+  it("cancela custo inválido e nega retomada comum no bloqueio", () => {
+    expect(podeDespachar({ ...comum, tipo: "retomada" }, avaliar(42)).permitido).toBe(false);
+    for (const custoEstimadoPct of [null, -1, 101, "0", NaN, Infinity]) {
+      const tarefa = { ...urgente, custoEstimadoPct };
+      expect(podeDespachar(tarefa, avaliar(90)).permitido).toBe(false);
+      expect(planejarDegradacao([tarefa], avaliar(90))[0]).toMatchObject({ ordem: 0, acao: "cancelar-despacho" });
+    }
+  });
+});
+
+describe("CLI real", () => {
+  const script = fileURLToPath(new URL("./travessao.mjs", import.meta.url));
+  const executar = (args, input = "") => spawnSync(process.execPath, [script, "avaliar", ...args],
+    { input, encoding: "utf8", timeout: 5000 });
+
+  it("indica uso antes de ler a entrada", () => {
+    for (const args of [["--help"], ["--file"]]) {
+      const resultado = executar(args);
+      expect(resultado.status).toBe(1);
+      expect(JSON.parse(resultado.stdout)).toEqual({ ok: false, erro: "uso: avaliar [--file caminho]" });
+    }
+  });
+
+  it("retoma via stdin com código zero, log e despacho negado por projeção distante", () => {
+    const resultado = executar([], JSON.stringify({ agora, leitura: comSaldo(48), anterior: { estado: "alerta" }, tarefas: [comum] }));
+    expect(resultado.status).toBe(0);
+    const saida = JSON.parse(resultado.stdout);
+    expect(saida.avaliacao.estado).toBe("livre");
+    expect(saida.despachos[0].permitido).toBe(false);
+    expect(resultado.stderr.trim()).toBe(saida.transicao.log[0]);
+    expect(resultado.stderr).toContain("retomada-automatica");
   });
 });

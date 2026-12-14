@@ -1,5 +1,7 @@
 # Travessão preditivo
 
+Esta é a **fatia 1** da #689, responsável pela decisão. A **fatia 2** ligará o módulo ao despachante e à regulação. A integração segue pendente.
+
 O travessão reserva parte da janela de 5 horas para que o consumo caiba no orçamento semanal. Com piso de 42%, esperar uma leitura de 31% ou 26% já deixa a reserva comprometida. A decisão de reduzir trabalho vem antes, pelo tempo que falta até o piso.
 
 ## Cálculo do piso
@@ -8,11 +10,19 @@ Todos os saldos são percentuais **restantes**. A conversão mede quantos pontos
 
 ```text
 dias = horas até o reset semanal / 24
-janelas = janelasAteResetSemanal ?? max(1, dias × janelasPorDia)
+janelas = janelasAteResetSemanal, se informado, ou max(1, dias × janelasPorDia)
 orçamento por janela = max(0, semanal restante − reserva semanal) / janelas
 gasto permitido em 5h = orçamento por janela / conversão × 100
 piso = limitar(100 − gasto permitido em 5h, 0, 100)
 ```
+
+Em `calcularTravessao`, o semanal restante é o valor fornecido. Em `avaliarAgente`, o cálculo do piso usa uma estimativa do saldo no início da janela para evitar contar duas vezes o gasto corrente.
+
+```text
+semanalEfetivo = min(100, semanal real + (100 − restante de 5h) × conversão / 100)
+```
+
+A avaliação expõe `semanalEfetivoPct` com duas casas e calcula o piso antes desse arredondamento. O bloqueio por reserva usa sempre o saldo semanal **real**. Com uma janela, conversão 10 e reserva zero, passar de 10% semanais e 100% de 5h para 5% semanais e 50% de 5h mantém o semanal efetivo em 10% e o piso em zero.
 
 Por padrão são três janelas por dia e reserva semanal zero. O cálculo mantém as frações até arredondar a saída a duas casas.
 
@@ -20,6 +30,10 @@ Por padrão são três janelas por dia e reserva semanal zero. O cálculo manté
 - **Usa-ou-perde** com 63% semanais, 11 horas e conversão 9 dá 1,375 janela e **piso zero**. Ainda é preciso evitar esgotar as 5h antes do reset.
 
 ## Quando intervir
+
+A API aceita instantes ISO com fuso ou objetos `Date`. Se presente, `leitura.lidoEm` inválido, futuro ou com idade superior a `opcoes.idadeMaximaLeituraMin` (15 por padrão, limite inclusivo) torna o estado desconhecido. **Sem `lidoEm`, quem chama responde pelo frescor da leitura.** Na CLI, informe `idadeMaximaLeituraMin` no nível de `agora`. O limite deve ser finito e não negativo. Omita campos numéricos opcionais para usar os padrões. Valores explícitos `null` são inválidos.
+
+Com `agora` inválido, `avaliarAgente` retorna estado desconhecido, a CLI retorna código 1 e `transicionar` usa `avaliacao.avaliadoEm` se válido.
 
 A margem é o restante de 5h menos o piso. Com taxa positiva em p.p. de 5h por hora, faltam `margem / taxa × 60` minutos para o cruzamento. Só conta se ocorrer **antes** do reset. Chegar ao piso exatamente no reset não antecipa o corte.
 
@@ -30,6 +44,8 @@ A margem é o restante de 5h menos o piso. Com taxa positiva em p.p. de 5h por h
 | `alerta` | Faltam até **5 min**. A entrada gera log e mantém o bloqueio de novos despachos não essenciais |
 | `recuperacao` | Faltam mais de 5 e até **15 min**. Começam os cortes e o bloqueio de novos despachos não essenciais |
 | `livre` | Demais casos válidos. Um cruzamento mais distante continua visível na projeção |
+
+A projeção arredonda `minutosAteCruzamento` e `gastoSemanalProjetadoPorJanelaPp` a duas casas. A classificação usa os minutos antes do arredondamento.
 
 Sem taxa, os campos da projeção ficam nulos. Com margem positiva de até 2 p.p. entra em recuperação por precaução. Taxa medida igual a zero indica saldo estável.
 
@@ -42,18 +58,18 @@ Cada tarefa não essencial recebe a primeira regra que casar. Na fila, o corte c
 | 1 | `volume`, `revisao-extra` | Cancelar ou pausar |
 | 2 | `documentacao`, `preparo` | Cancelar ou pausar |
 | 3 | Demais frentes na fila | Cancelar despacho |
-| 4 | Em execução, P3 e P2. Inclui P1 fora de recuperação | Pausar |
-| 5 | P1 em execução durante recuperação | Reduzir esforço ou modelo |
+| 4 | Em recuperação, P3 e P2 em execução. Em alerta ou bloqueio, também P1 | Pausar |
+| 5 | Em execução, P1 em recuperação ou qualquer prioridade não essencial em estado desconhecido | Reduzir esforço ou modelo |
 
-Dentro da ordem, P3 vem antes de P2 e P1. Empates seguem o id crescente. Tarefas sem id ou prioridade válida recebem ordem 0 e cancelamento. Em estado livre o plano mantém todas as tarefas válidas.
+Dentro da ordem, P3 vem antes de P2 e P1. Empates seguem o id crescente. Tarefas com id em branco ou ausente, prioridade inválida ou custo fora do intervalo numérico de 0 a 100 recebem ordem 0 e cancelamento. Em estado livre o plano mantém todas as tarefas válidas.
 
 ## Despacho e retomada
 
-O plano mantém P0 e tarefas com `essencial: true`. Para **novo despacho**, desconte o custo estimado em p.p. de 5h (zero por padrão). Mesmo o essencial precisa caber acima do piso ou exatamente nele. O não essencial exige estado livre e também precisa caber no saldo projetado para o reset, quando disponível.
+Entre as tarefas válidas, o plano mantém P0 e tarefas com `essencial: true`. Para **novo despacho**, desconte o custo estimado em p.p. de 5h (zero por padrão). Mesmo o essencial precisa caber acima do piso ou exatamente nele. O não essencial exige estado livre e também precisa caber no saldo projetado para o reset, quando disponível. Se houver `cruzaPisoEm`, todo despacho não essencial é negado, mesmo com custo zero e saldo projetado arredondado ao piso ou limitado a zero.
 
 Em bloqueio, só passa a retomada essencial de custo zero (`tipo: "retomada"`). Em estado desconhecido, o essencial passa com aviso de continuidade e os demais ficam retidos.
 
-Guarde o estado final e o `reset5hEm` da leitura anterior. Na primeira avaliação livre com margem de pelo menos 2 p.p., `transicionar` emite `retomada-automatica`. Se o reset anterior passou, o motivo é `reset-janela`. Caso contrário é `margem-restaurada`. Abaixo de 2 p.p., a saída de um estado restrito fica em recuperação sem evento. Repetir o mesmo estado não duplica o log.
+Guarde o estado final e o `reset5hEm` da leitura anterior. Após um estado restrito, na primeira avaliação livre com margem de pelo menos 2 p.p., `transicionar` emite `retomada-automatica`. Se o reset anterior passou, o motivo é `reset-janela`. Caso contrário é `margem-restaurada`. Abaixo de 2 p.p., uma avaliação livre após `recuperacao`, `alerta`, `bloqueado` ou `desconhecido` fica em recuperação e gera evento `travessao-recuperacao` com motivo de histerese e log, inclusive se o estado anterior já era recuperação. Com anterior ausente, inválido ou livre, a avaliação livre permanece livre sem evento. Estados anteriores inválidos contam como ausentes.
 
 ```text
 [travessao] retomada-automatica agente=Codex de=recuperacao para=livre motivo=reset-janela em=2026-12-13T13:00:00.000Z
@@ -74,7 +90,7 @@ Entrada de simulação com conversão 10 para reproduzir o piso de 42%. Use inst
   "leitura": {
     "agente": "Codex",
     "janela5h": { "restantePct": 45, "resetEm": "2026-12-13T13:00:00Z" },
-    "semanal": { "restantePct": 58, "resetEm": "2026-12-20T12:00:00Z" },
+    "semanal": { "restantePct": 52.5, "resetEm": "2026-12-20T12:00:00Z" },
     "conversaoPpSemanalPorJanela": 10,
     "janelasAteResetSemanal": 10,
     "taxaConsumoPctPorHora": 12
@@ -92,6 +108,7 @@ Saída em stdout, com código 2. As linhas de log também vão para stderr.
     "agente": "Codex",
     "estado": "recuperacao",
     "pisoPct": 42,
+    "semanalEfetivoPct": 58,
     "restante5hPct": 45,
     "margemPp": 3,
     "reset5hEm": "2026-12-13T13:00:00.000Z",
@@ -143,15 +160,15 @@ Saída em stdout, com código 2. As linhas de log também vão para stderr.
 }
 ```
 
-- **0** indica estado final livre.
+- **0** indica estado final livre. Um cruzamento além de 15 minutos e antes do reset pode negar o despacho individual. Consulte `despachos` para cada tarefa.
 - **2** indica estado final restrito, inclusive desconhecido.
 - **1** indica erro de comando, leitura de arquivo ou entrada, como JSON quebrado ou ausência de `leitura`. A saída traz `ok: false` e `erro`.
 
 ## Integração e limites
 
-Na regulação de 15 min, avalie cada agente, aplique a transição e guarde o resultado. Consulte novamente antes de despachar e ao receber leitura nova de reset ou desbloqueio. Para alcançar o alerta de 5 min entre ciclos, programe nova consulta para cinco minutos antes de `cruzaPisoEm` e recalcule com dados atuais. O módulo decide. O despachante executa as ações e a retomada usando `transicao.estado`, que já considera a histerese.
+Na fatia 2, a cada ciclo de regulação de 15 min, avalie cada agente, aplique a transição e guarde o resultado. Consulte novamente antes de despachar e ao receber leitura nova de reset ou desbloqueio. Para alcançar o alerta de 5 min entre ciclos, programe nova consulta para cinco minutos antes de `cruzaPisoEm` e recalcule com dados atuais. O despachante deverá executar as ações e a retomada usando `transicao.estado`, que já considera a histerese.
 
-A taxa estima o ritmo recente. Sem taxa explícita, forneça `amostras` com `em` e `restante5hPct`. Só contam amostras válidas até agora, a partir da última subida do saldo. São necessários dois instantes distintos. Mudanças bruscas de ritmo podem antecipar o cruzamento.
+A taxa explícita deve ser um número finito não negativo. Se presente, `amostras` deve ser um array mesmo com taxa explícita. Sem taxa explícita, forneça `amostras` com `em` e `restante5hPct`. Só contam amostras válidas até agora, a partir da última subida do saldo. Em cada instante vale o maior saldo antes de detectar subidas. São necessários dois instantes distintos. Mudanças bruscas de ritmo podem antecipar o cruzamento.
 
 Recalibre a conversão empírica por agente comparando Δ5h × Δsemanal no mesmo intervalo sem reset. Para quedas medidas em p.p., use `100 × queda semanal / queda de 5h` quando a queda de 5h for positiva.
 
