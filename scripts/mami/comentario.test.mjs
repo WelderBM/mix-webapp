@@ -6,7 +6,7 @@ describe('comentario estruturado',()=>{
   it('aceita formato completo',()=>{expect(parseComentario(valido).ok).toBe(true)});
   it('sinaliza campo ausente sem travar',()=>{const r=parseComentario('agente: x');expect(r.ok).toBe(false);expect(r.erros.length).toBeGreaterThan(0)});
   it('rejeita head curto',()=>{expect(parseComentario(valido.replace(SHA,'abc')).ok).toBe(false)});
-  it('review so vale pro head citado',()=>{const {campos}=parseComentario(valido);expect(reviewValeParaHead(campos,SHA)).toBe(true);expect(reviewValeParaHead(campos,'b'.repeat(40))).toBe(false)});
+  it('review so vale pro head citado',()=>{expect(reviewValeParaHead(parseComentario(valido),SHA)).toBe(true);expect(reviewValeParaHead(parseComentario(valido),'b'.repeat(40))).toBe(false)});
 });
 describe('correcoes revisao',()=>{
   it('duplicado nao oculta bloqueante',()=>{expect(parseComentario(valido+'\nbloqueantes: 1').ok).toBe(false)});
