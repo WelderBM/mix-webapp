@@ -9,7 +9,8 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 - **Revisor-chefe único, nunca o Russell e nunca quem implementou.** Ele
   decide sobre os achados (confirma, descarta com motivo) e posta o veredito:
   `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive o automático: quem despacha segura o PR
-  em draft até o veredito postado no head exato e só então tira do draft. Honestidade:
+  em draft até o veredito postado no head exato e só então tira do draft;
+  push depois do veredito volta o PR pra draft antes (`gh pr ready --undo`). Honestidade:
   hoje o pr-gate ainda não confere identidade do chefe nem head do veredito
   dele (lacuna #681); até lá é regra de processo, não trava mecânica.
   Chefe é nomeado na reserva da issue e nunca é o implementador — identidade
