@@ -30,7 +30,8 @@ const MAX_TENTATIVAS_TEMP = 8;
 const ESTADOS_FILA = new Set(['aguardando', 'despachada', 'bloqueada', 'concluida']);
 const ESTADOS_ISSUE = new Set(['open', 'closed']);
 const ESTADOS_PR = new Set(['open', 'closed', 'merged']);
-const REGEX_DONO_MULTIPLO = /[,;+/&|]|\s+(?:e|ou|and)\s+/i;
+const REGEX_DONO_MULTIPLO =
+  /[,;+/&|]|\s+(?:e|ou|and|[-–—])\s+|@[\p{L}\p{N}_-]+.*@[\p{L}\p{N}_-]+/iu;
 const DONOS_PLACEHOLDER = new Set([
   '?',
   '??',
@@ -67,6 +68,8 @@ const REGEX_SECAO_RELEITURA_EXATA = /^##\s+Releitura\s+obrigatória\s+no\s+iníc
 const REGEX_ITEM_RELEITURA_RELER = /^\s*-\s+\[([ xX])\]\s+.*\breler\b/i;
 const REGEX_SECAO_PROXIMOS_PASSOS = /^##\s+Pr[oó]ximos\s+passos\s*$/i;
 const REGEX_HEADING_PROXIMOS_PASSOS_GERAL = /^#{1,6}\s+.*\bpr[oó]ximos\s+passos\b/i;
+const REGEX_TEXTO_PROXIMOS_PASSOS = /\bpr[oó]ximos\s+passos\b/i;
+const REGEX_SUBLINHADO_SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
 const REGEX_LINHA_COM_CAMPO_PASSO =
   /(?<![\p{L}\p{N}])[*_`~]*(?:dono|prazo)[*_`~]*\s*:/iu;
 const REGEX_DONO_INLINE = /(?<![\p{L}\p{N}])[*_`~]*dono[*_`~]*\s*:/giu;
@@ -229,8 +232,8 @@ function normalizarDono(dono) {
 }
 
 function normalizarDonoParaMultiplo(texto) {
-  // Remove envolturas markdown de conjunções isoladas (ex.: *e*, _ou_, ~~and~~) sem quebrar nomes com hífen.
-  return texto.replace(/(^|\s)[*_~`]*(e|ou|and)[*_~`]*(?=\s|$)/gi, '$1$2');
+  // Remove envolturas markdown de conjunções e separadores isolados (ex.: *e*, _ou_, ~~and~~, *-*) sem quebrar nomes com hífen.
+  return texto.replace(/(^|\s)[*_~`]*(e|ou|and|[-–—])[*_~`]*(?=\s|$)/gi, '$1$2');
 }
 
 function analisarPlaceholderDono(texto) {
@@ -394,87 +397,75 @@ function tokenizarCodigoInline(linha) {
   return segmentos;
 }
 
-function encontrarFimComentarioEmSegmentos(segmentos, aPartirDe) {
-  for (const seg of segmentos) {
-    if (seg.fim <= aPartirDe) continue;
-    if (seg.tipo !== 'texto') continue;
-    const offsetLocal = Math.max(0, aPartirDe - seg.inicio);
-    const idx = seg.valor.indexOf('-->', offsetLocal);
-    if (idx !== -1) {
-      return seg.inicio + idx;
-    }
-  }
-  return -1;
-}
-
 function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
-  const segmentos = tokenizarCodigoInline(linha);
   let emComentarioHtml = emComentarioHtmlInicial;
   let pos = 0;
   let textoVisivel = '';
   let inlineAberto = false;
 
   if (emComentarioHtml) {
-    const fim = encontrarFimComentarioEmSegmentos(segmentos, 0);
+    // Em CommonMark (bloco HTML tipo 2), qualquer "-->" fecha o estado de comentário, inclusive em crase.
+    const fim = linha.indexOf('-->');
     if (fim === -1) {
       return { emComentarioHtml: true, textoVisivel: '', inlineAberto: false };
     }
     emComentarioHtml = false;
     pos = fim + 3;
   } else if (REGEX_ABERTURA_COMENTARIO_BLOCO.test(linha)) {
-    // Bloco HTML multilinha só abre com ^ {0,3}<!--.
+    // Bloco HTML multilinha só abre com ^ {0,3}<!--; uma vez aberto, qualquer "-->" fecha, inclusive em crase.
     const inicioBloco = linha.indexOf('<!--');
     textoVisivel += linha.slice(0, inicioBloco);
-    const fim = encontrarFimComentarioEmSegmentos(segmentos, inicioBloco + 4);
+    const fim = linha.indexOf('-->', inicioBloco + 4);
     if (fim === -1) {
       return { emComentarioHtml: true, textoVisivel, inlineAberto: false };
     }
     pos = fim + 3;
   }
 
-  let segIdx = 0;
-  while (segIdx < segmentos.length) {
-    const seg = segmentos[segIdx];
-    if (seg.fim <= pos) {
-      segIdx += 1;
-      continue;
-    }
-    if (seg.tipo === 'codigo') {
-      const trecho = seg.valor.slice(Math.max(0, pos - seg.inicio));
-      textoVisivel += trecho;
-      const ultimoAbre = trecho.lastIndexOf('<!--');
-      if (ultimoAbre !== -1) {
-        const posAbsAbre = Math.max(pos, seg.inicio) + ultimoAbre;
-        if (linha.indexOf('-->', posAbsAbre + 4) === -1) {
-          inlineAberto = true;
+  while (pos < linha.length) {
+    // Código inline só protege a abertura (<!--) fora do estado de comentário.
+    const restante = linha.slice(pos);
+    const segmentos = tokenizarCodigoInline(restante);
+    let avancouComentario = false;
+
+    for (const seg of segmentos) {
+      if (seg.tipo === 'codigo') {
+        textoVisivel += seg.valor;
+        const ultimoAbre = seg.valor.lastIndexOf('<!--');
+        if (ultimoAbre !== -1) {
+          const posAbsAbre = pos + seg.inicio + ultimoAbre;
+          if (linha.indexOf('-->', posAbsAbre + 4) === -1) {
+            inlineAberto = true;
+          }
         }
+        continue;
       }
-      pos = seg.fim;
-      segIdx += 1;
-      continue;
+
+      const idxAbre = seg.valor.indexOf('<!--');
+      if (idxAbre === -1) {
+        textoVisivel += seg.valor;
+        continue;
+      }
+
+      const posAbsAbre = pos + seg.inicio + idxAbre;
+      textoVisivel += seg.valor.slice(0, idxAbre);
+      // Dentro do estado de comentário, qualquer "-->" fecha, inclusive em crase.
+      const fim = linha.indexOf('-->', posAbsAbre + 4);
+      if (fim === -1) {
+        // Fail-closed: <!-- no meio da linha sem --> na mesma linha reprova e não abre bloco multilinha.
+        inlineAberto = true;
+        textoVisivel += seg.valor.slice(idxAbre);
+        continue;
+      }
+
+      pos = fim + 3;
+      avancouComentario = true;
+      break;
     }
 
-    const offsetLocal = Math.max(0, pos - seg.inicio);
-    const idxAbre = seg.valor.indexOf('<!--', offsetLocal);
-    if (idxAbre === -1) {
-      textoVisivel += seg.valor.slice(offsetLocal);
-      pos = seg.fim;
-      segIdx += 1;
-      continue;
+    if (!avancouComentario) {
+      break;
     }
-
-    const posAbsAbre = seg.inicio + idxAbre;
-    textoVisivel += seg.valor.slice(offsetLocal, idxAbre);
-    const fim = encontrarFimComentarioEmSegmentos(segmentos, posAbsAbre + 4);
-    if (fim === -1) {
-      // Fail-closed: <!-- no meio da linha sem --> na mesma linha reprova e não abre bloco multilinha.
-      inlineAberto = true;
-      textoVisivel += seg.valor.slice(idxAbre);
-      pos = seg.fim;
-      segIdx += 1;
-      continue;
-    }
-    pos = fim + 3;
   }
 
   return { emComentarioHtml, textoVisivel, inlineAberto };
@@ -504,6 +495,7 @@ function extrairLinhasForaDeCodigo(normalizado) {
       ) {
         cercaAtiva = null;
       }
+      resultado.push('');
       continue;
     }
 
@@ -517,6 +509,7 @@ function extrairLinhasForaDeCodigo(normalizado) {
         // Em CommonMark, info string de cerca de backticks não pode conter backtick (evita confundir código inline).
         if (char === '~' || !info.includes('`')) {
           cercaAtiva = { char, tamanho: delimitador.length };
+          resultado.push('');
           continue;
         }
       }
@@ -527,7 +520,7 @@ function extrairLinhasForaDeCodigo(normalizado) {
       continue;
     }
 
-    // Comentários HTML: bloco multilinha só abre com ^ {0,3}<!--; delimitadores em código inline não abrem/fecham comentário.
+    // Comentários HTML: bloco multilinha só abre com ^ {0,3}<!--; código inline só protege a abertura e, dentro de comentário, qualquer --> fecha.
     const estadoLinha = processarLinhaComentarioHtml(linha, emComentarioHtml);
     emComentarioHtml = estadoLinha.emComentarioHtml;
     if (estadoLinha.inlineAberto) {
@@ -535,6 +528,8 @@ function extrairLinhasForaDeCodigo(normalizado) {
     }
     if (estadoLinha.textoVisivel.trim() !== '') {
       resultado.push(estadoLinha.textoVisivel);
+    } else {
+      resultado.push('');
     }
   }
 
@@ -880,6 +875,60 @@ function validarEstruturaSnapshot(snapshot) {
   return { issuesPorNumero, prsPorNumero };
 }
 
+function ehLinhaTextoSetext(linha) {
+  if (!linha || linha.trim() === '') return false;
+  if (/^(?: {4,}|\t)/.test(linha)) return false;
+  const aparada = linha.trim();
+  if (/^#{1,6}(?:\s|$)/.test(aparada)) return false;
+  if (/^>/.test(aparada)) return false;
+  if (/^(?:[-*+]|\d+[.)])(?:\s|\[|$)/.test(aparada)) return false;
+  if (/^(?:[-*_][ \t]*){3,}$/.test(aparada)) return false;
+  if (!REGEX_TEXTO_PROXIMOS_PASSOS.test(aparada) && REGEX_LINHA_COM_CAMPO_PASSO.test(aparada)) {
+    return false;
+  }
+  return true;
+}
+
+function detectarHeadingHtml(linhas, indice) {
+  const linha = linhas[indice];
+  const matchAbre = /^ {0,3}<h([1-6])(?:\s[^>]*)?>(.*)$/i.exec(linha);
+  if (!matchAbre) return null;
+
+  const nivel = Number(matchAbre[1]);
+  const regexFecha = new RegExp(`</h${nivel}\\s*>`, 'i');
+  let fimIndice = indice;
+  let conteudo = matchAbre[2];
+
+  if (regexFecha.test(conteudo)) {
+    conteudo = conteudo.split(regexFecha)[0];
+  } else {
+    const partes = [conteudo];
+    let achouFechamento = false;
+    let ultimoIndice = indice;
+    for (let j = indice + 1; j < linhas.length; j += 1) {
+      const prox = linhas[j];
+      if (prox.trim() === '') break;
+      const matchFecha = regexFecha.exec(prox);
+      if (matchFecha) {
+        partes.push(prox.slice(0, matchFecha.index));
+        ultimoIndice = j;
+        achouFechamento = true;
+        break;
+      }
+      partes.push(prox);
+      ultimoIndice = j;
+    }
+    if (achouFechamento) {
+      conteudo = partes.join(' ');
+      fimIndice = ultimoIndice;
+    }
+  }
+
+  const textoLimpo = conteudo.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const rotulo = fimIndice === indice ? linha.trim() : `${linha.trim()} ${textoLimpo}`.trim();
+  return { nivel, textoLimpo, rotulo, fimIndice };
+}
+
 export function parsePadrao(markdown) {
   if (typeof markdown !== 'string') {
     throw new TypeError('markdown deve ser uma string.');
@@ -920,11 +969,31 @@ export function parsePadrao(markdown) {
   let emReleituraValida = false;
   let temReleitura = false;
   let contagemSecaoReleitura = 0;
-  for (const linha of linhas) {
+  for (let i = 0; i < linhas.length; i += 1) {
+    const linha = linhas[i];
     const aparada = linha.trim();
     if (REGEX_SECAO_RELEITURA_GERAL.test(aparada)) {
       contagemSecaoReleitura += 1;
       emReleituraValida = REGEX_SECAO_RELEITURA_EXATA.test(aparada);
+      continue;
+    }
+    const headingHtml = detectarHeadingHtml(linhas, i);
+    if (headingHtml) {
+      if (emReleituraValida && headingHtml.nivel <= 2) {
+        emReleituraValida = false;
+      }
+      i = headingHtml.fimIndice;
+      continue;
+    }
+    if (
+      i + 1 < linhas.length &&
+      ehLinhaTextoSetext(linha) &&
+      REGEX_SUBLINHADO_SETEXT.test(linhas[i + 1])
+    ) {
+      if (emReleituraValida) {
+        emReleituraValida = false;
+      }
+      i += 1;
       continue;
     }
     if (emReleituraValida && /^#{1,2}\s+/.test(aparada)) {
@@ -941,7 +1010,8 @@ export function parsePadrao(markdown) {
   let emProximosPassos = false;
   let contagemSecaoProximosPassos = 0;
 
-  for (const linha of linhas) {
+  for (let i = 0; i < linhas.length; i += 1) {
+    const linha = linhas[i];
     const aparada = linha.trim();
     if (REGEX_HEADING_PROXIMOS_PASSOS_GERAL.test(aparada)) {
       contagemSecaoProximosPassos += 1;
@@ -949,6 +1019,35 @@ export function parsePadrao(markdown) {
         secoesProximosPassosInvalidas.push(aparada);
       }
       emProximosPassos = true;
+      continue;
+    }
+    const headingHtml = detectarHeadingHtml(linhas, i);
+    if (headingHtml) {
+      if (REGEX_TEXTO_PROXIMOS_PASSOS.test(headingHtml.textoLimpo)) {
+        contagemSecaoProximosPassos += 1;
+        secoesProximosPassosInvalidas.push(headingHtml.rotulo);
+        emProximosPassos = true;
+      } else if (emProximosPassos && headingHtml.nivel <= 2) {
+        emProximosPassos = false;
+      }
+      i = headingHtml.fimIndice;
+      continue;
+    }
+    if (
+      i + 1 < linhas.length &&
+      ehLinhaTextoSetext(linha) &&
+      REGEX_SUBLINHADO_SETEXT.test(linhas[i + 1])
+    ) {
+      if (REGEX_TEXTO_PROXIMOS_PASSOS.test(aparada)) {
+        contagemSecaoProximosPassos += 1;
+        secoesProximosPassosInvalidas.push(
+          `${aparada} (${linhas[i + 1].trim()[0] === '=' ? '===' : '---'})`,
+        );
+        emProximosPassos = true;
+      } else if (emProximosPassos) {
+        emProximosPassos = false;
+      }
+      i += 1;
       continue;
     }
     // Encerra a seção atual ao encontrar outra seção de nível 1 ou 2, sem impedir coleta de seções duplicadas adiante.
@@ -972,7 +1071,7 @@ export function parsePadrao(markdown) {
     const concluido = matchItem[1].toLowerCase() === 'x';
     const conteudo = matchItem[2].trim();
     const segmentos = conteudo.split(
-      /\s*(?:—|–|--)\s*|\s+-\s+(?=[*_`~]*(?:dono|prazo)[*_`~]*\s*:)/i,
+      /\s*(?:—|--)\s*|\s*–\s*(?=[*_`~]*(?:dono|prazo)[*_`~]*\s*:)|\s+-\s+(?=[*_`~]*(?:dono|prazo)[*_`~]*\s*:)/i,
     );
 
     const partesTexto = [];
@@ -1897,6 +1996,32 @@ export function reconciliarECorrigir(snapshot, opcoes = {}) {
   };
 }
 
+function criarPendenciaDestinoDivergente(detalheCustom = null) {
+  return {
+    codigo: 'persistencia-destino-divergente',
+    severidade: 'erro',
+    ref: null,
+    detalhe:
+      detalheCustom ??
+      'Estado real do destino (--aplicar) não verificado ou divergente das filas do snapshot.',
+    correcao:
+      'Inspecionar o arquivo de destino de --aplicar, gerar novo snapshot consistente e reexecutar a reconciliação.',
+  };
+}
+
+function criarPendenciaDestinoNaoPersistido(detalheCustom = null) {
+  return {
+    codigo: 'persistencia-destino-nao-criado',
+    severidade: 'erro',
+    ref: null,
+    detalhe:
+      detalheCustom ??
+      'Destino de --aplicar inexistente não foi criado devido a falha de gravação (ausência de persistência).',
+    correcao:
+      'Corrigir a falha de escrita/permissão no destino de --aplicar e reexecutar a reconciliação para criar o arquivo de filas.',
+  };
+}
+
 export function formatarRelatorio(entrada, opcoes = {}) {
   const ehCombinado =
     ehObjetoPlano(entrada) &&
@@ -1933,16 +2058,42 @@ export function formatarRelatorio(entrada, opcoes = {}) {
           ? relatorio.destinoDivergente
           : false;
 
+  const destinoNaoPersistido =
+    typeof opcoes.destinoNaoPersistido === 'boolean'
+      ? opcoes.destinoNaoPersistido
+      : ehCombinado && typeof entrada.destinoNaoPersistido === 'boolean'
+        ? entrada.destinoNaoPersistido
+        : typeof relatorio.destinoNaoPersistido === 'boolean'
+          ? relatorio.destinoNaoPersistido
+          : false;
+
+  let pendenciasEfetivas = pendencias;
+  if (pendenciasEfetivas !== null) {
+    pendenciasEfetivas = [...pendenciasEfetivas];
+    if (
+      destinoDivergente &&
+      !pendenciasEfetivas.some((p) => p?.codigo === 'persistencia-destino-divergente')
+    ) {
+      pendenciasEfetivas.push(criarPendenciaDestinoDivergente());
+    }
+    if (
+      destinoNaoPersistido &&
+      !pendenciasEfetivas.some((p) => p?.codigo === 'persistencia-destino-nao-criado')
+    ) {
+      pendenciasEfetivas.push(criarPendenciaDestinoNaoPersistido());
+    }
+  }
+
   const okAntes = typeof relatorio.okAntes === 'boolean' ? relatorio.okAntes : relatorio.ok;
   const okDepoisBruto =
     ehCombinado && typeof entrada.okDepois === 'boolean'
       ? entrada.okDepois
       : typeof relatorio.okDepois === 'boolean'
         ? relatorio.okDepois
-        : pendencias !== null
-          ? pendencias.length === 0
+        : pendenciasEfetivas !== null
+          ? pendenciasEfetivas.length === 0
           : null;
-  const okDepois = destinoDivergente ? false : okDepoisBruto;
+  const okDepois = destinoDivergente || destinoNaoPersistido ? false : okDepoisBruto;
   const okProjetado =
     ehCombinado && typeof entrada.okProjetado === 'boolean'
       ? entrada.okProjetado
@@ -2027,6 +2178,10 @@ export function formatarRelatorio(entrada, opcoes = {}) {
 
   if (destinoDivergente) {
     linhas.push('- Estado real do destino (--aplicar): não verificado/divergente');
+  } else if (destinoNaoPersistido) {
+    linhas.push(
+      '- Estado real do destino (--aplicar): inexistente (criação falhou; ausência de persistência)',
+    );
   }
 
   if (okProjetado !== null) {
@@ -2085,12 +2240,8 @@ export function formatarRelatorio(entrada, opcoes = {}) {
       linhas.push(`- Correções propostas (não aplicadas): ${corrigidas.length}`);
     }
   }
-  if (pendencias !== null) {
-    const sufixoDestino =
-      destinoDivergente && pendencias.length === 0
-        ? ' (destino --aplicar não verificado/divergente)'
-        : '';
-    linhas.push(`- Pendências bloqueantes: ${pendencias.length}${sufixoDestino}`);
+  if (pendenciasEfetivas !== null) {
+    linhas.push(`- Pendências bloqueantes: ${pendenciasEfetivas.length}`);
   }
 
   linhas.push('', '## Divergências detectadas', '');
@@ -2133,20 +2284,15 @@ export function formatarRelatorio(entrada, opcoes = {}) {
     }
   }
 
-  if (pendencias !== null) {
+  if (pendenciasEfetivas !== null) {
     linhas.push('', '## Pendências bloqueantes', '');
-    if (pendencias.length === 0 && !destinoDivergente) {
+    if (pendenciasEfetivas.length === 0) {
       linhas.push('- Nenhuma pendência bloqueante.');
     } else {
-      for (const pend of pendencias) {
+      for (const pend of pendenciasEfetivas) {
         const refTexto = pend.ref === null || pend.ref === undefined ? 'geral' : `#${pend.ref}`;
         linhas.push(
           `- [PENDENTE] \`${pend.codigo}\` (ref: ${refTexto}): ${pend.detalhe} — Ação: ${pend.correcao}`,
-        );
-      }
-      if (destinoDivergente) {
-        linhas.push(
-          '- [PENDENTE] Estado real do destino (--aplicar) não verificado ou divergente das filas do snapshot.',
         );
       }
     }
@@ -2399,6 +2545,8 @@ export function executarCli(args, ioOverrides = {}) {
       let erroGravacao = null;
       let tipoErro = null;
       let destinoDivergente = false;
+      let destinoAplicarInexistente = false;
+      let destinoNaoPersistido = false;
       let erroLiberacaoLock = null;
       let erroInterno = null;
       let resultado = null;
@@ -2525,6 +2673,7 @@ export function executarCli(args, ioOverrides = {}) {
           } catch (erro) {
             if (erro && erro.code === 'ENOENT') {
               conteudoDestino = null;
+              destinoAplicarInexistente = true;
             } else {
               destinoDivergente = true;
               tipoErro = 'erro-leitura-destino';
@@ -2556,10 +2705,16 @@ export function executarCli(args, ioOverrides = {}) {
             }
           }
           if (destinoDivergente) {
+            const pendenciaDestino = criarPendenciaDestinoDivergente(
+              tipoErro === 'erro-leitura-destino'
+                ? `Estado real do destino de --aplicar (${destinoAplicar}) não pôde ser verificado devido a erro de leitura.`
+                : `Estado real do destino de --aplicar (${destinoAplicar}) diverge das filas do snapshot ou contém JSON inválido.`,
+            );
             resultado = {
               ...resultado,
               okDepois: false,
               destinoDivergente: true,
+              pendencias: [...resultado.pendencias, pendenciaDestino],
               relatorio: {
                 ...resultado.relatorio,
                 okDepois: false,
@@ -2580,6 +2735,23 @@ export function executarCli(args, ioOverrides = {}) {
             tipoErro = 'recusa-pre-gravacao';
             erroGravacao = `Recusa ao atualizar estado (${destinoEstado}): instante operacional (${relogioIso}) não é posterior ao registrado (${estadoExistenteIso}); estado mantido sem regressão.`;
             io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
+            if (destinoAplicarInexistente) {
+              destinoNaoPersistido = true;
+              const pendenciaCriacao = criarPendenciaDestinoNaoPersistido(
+                `Destino de --aplicar (${destinoAplicar}) era inexistente e não foi criado porque a persistência foi recusada pré-gravação.`,
+              );
+              resultado = {
+                ...resultado,
+                okDepois: false,
+                destinoNaoPersistido: true,
+                pendencias: [...resultado.pendencias, pendenciaCriacao],
+                relatorio: {
+                  ...resultado.relatorio,
+                  okDepois: false,
+                  destinoNaoPersistido: true,
+                },
+              };
+            }
           } else {
             if (destinoAplicar) {
               let filasGravadasAgora = false;
@@ -2604,6 +2776,23 @@ export function executarCli(args, ioOverrides = {}) {
                   ? `Erro pós-gravação das filas (${destinoAplicar}): ${erro.message}`
                   : `Falha ao gravar filas (${destinoAplicar}): ${erro.message}`;
                 io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
+                if (!filasGravadasAgora && destinoAplicarInexistente) {
+                  destinoNaoPersistido = true;
+                  const pendenciaCriacao = criarPendenciaDestinoNaoPersistido(
+                    `Destino de --aplicar (${destinoAplicar}) era inexistente e não foi criado devido a falha de gravação (${erro.message}).`,
+                  );
+                  resultado = {
+                    ...resultado,
+                    okDepois: false,
+                    destinoNaoPersistido: true,
+                    pendencias: [...resultado.pendencias, pendenciaCriacao],
+                    relatorio: {
+                      ...resultado.relatorio,
+                      okDepois: false,
+                      destinoNaoPersistido: true,
+                    },
+                  };
+                }
               }
             }
 
@@ -2673,6 +2862,7 @@ export function executarCli(args, ioOverrides = {}) {
           tipoErro,
           simulacao,
           destinoDivergente,
+          destinoNaoPersistido,
         }),
       );
       io.stdout('');
@@ -2691,6 +2881,7 @@ export function executarCli(args, ioOverrides = {}) {
             pendencias: resultado.pendencias,
             gravacoes,
             ...(destinoDivergente ? { destinoDivergente: true } : {}),
+            ...(destinoNaoPersistido ? { destinoNaoPersistido: true } : {}),
             ...(erroGravacao ? { erro: erroGravacao, tipoErro } : {}),
           },
           null,

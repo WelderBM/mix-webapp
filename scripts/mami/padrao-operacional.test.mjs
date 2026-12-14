@@ -1459,7 +1459,7 @@ Cadência de reconciliação (horas): 6
     expect(resTemplates.problemas.some((p) => p.detalhe.includes('João Jr.'))).toBe(false);
   });
 
-  it('I23/I-E: comentário HTML fail-closed (bloco só abre com ^ {0,3}<!--; inline/código inline sem --> reprova; delimitador em código inline não abre/fecha)', () => {
+  it('I23/I-E: comentário HTML fail-closed (bloco só abre com ^ {0,3}<!--; inline/código inline sem --> reprova; código inline protege abertura)', () => {
     const baseValida = `# Padrão
 
 Reavaliação: 2026-12-28
@@ -1587,42 +1587,292 @@ Comentários HTML usam \`<!-- ... -->\` (delimitadores \`<!--\` e \`-->\` na mes
       problemas: [],
     });
 
-    // 6) Delimitador `-->` em código inline NÃO fecha comentário (nem de bloco nem inline).
-    const mdBlocoNaoFechaEmCodigoInline = `${baseValida}
+    // 6) I-G: dentro do estado de comentário, qualquer --> fecha (inclusive em crase, alinhado ao bloco HTML tipo 2 do CommonMark).
+    const mdBlocoFechaEmCodigoInline = `${baseValida}
 <!--
-exemplo com \`-->\` em código inline não fecha bloco
-`;
-    const parsedNaoFechaBloco = parsePadrao(mdBlocoNaoFechaEmCodigoInline);
-    expect(parsedNaoFechaBloco.comentarioHtmlAberto).toBe(true);
-    const resNaoFechaBloco = validarPadrao(mdBlocoNaoFechaEmCodigoInline, { hoje: '2026-12-14' });
-    expect(resNaoFechaBloco.ok).toBe(false);
-    expect(resNaoFechaBloco.problemas.map((p) => p.codigo)).toContain('comentario-html-aberto');
-    expect(() => resolverCadencia({}, mdBlocoNaoFechaEmCodigoInline)).toThrow(
-      /comentario-html-aberto/i,
-    );
-
-    const mdInlineNaoFechaEmCodigoInline = `${baseValida}
-Texto <!-- comentário inline com \`-->\` em código inline
-`;
-    const parsedNaoFechaInline = parsePadrao(mdInlineNaoFechaEmCodigoInline);
-    expect(parsedNaoFechaInline.comentarioHtmlAberto).toBe(false);
-    expect(parsedNaoFechaInline.comentariosHtmlInlineAbertos).toHaveLength(1);
-    const resNaoFechaInline = validarPadrao(mdInlineNaoFechaEmCodigoInline, { hoje: '2026-12-14' });
-    expect(resNaoFechaInline.ok).toBe(false);
-    expect(resNaoFechaInline.problemas.map((p) => p.codigo)).toContain(
-      'comentario-html-inline-aberto',
-    );
-    expect(() => resolverCadencia({}, mdInlineNaoFechaEmCodigoInline)).toThrow(
-      /comentario-html-inline-aberto/i,
-    );
-
-    // Bloco com `-->` em código inline fechado depois por --> real passa.
-    const mdBlocoComCodigoInlineFechado = `${baseValida}
-<!--
-exemplo com \`-->\` em código inline ignorado até o fechamento real
+exemplo com \`-->\` em crase fecha bloco
+- [ ] Passo visível entre crase e real — dono: TBD — prazo: 2020-01-01
 -->
 `;
-    expect(validarPadrao(mdBlocoComCodigoInlineFechado, { hoje: '2026-12-14' })).toEqual({
+    const parsedFechaBloco = parsePadrao(mdBlocoFechaEmCodigoInline);
+    expect(parsedFechaBloco.comentarioHtmlAberto).toBe(false);
+    expect(parsedFechaBloco.passos).toHaveLength(2);
+    const resFechaBloco = validarPadrao(mdBlocoFechaEmCodigoInline, { hoje: '2026-12-14' });
+    expect(resFechaBloco.ok).toBe(false);
+    expect(resFechaBloco.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['passo-sem-dono', 'passo-vencido']),
+    );
+    expect(resFechaBloco.problemas.map((p) => p.codigo)).not.toContain('comentario-html-aberto');
+
+    // Bloco aberto sem nenhum --> (nem em crase) segue reprovando com comentario-html-aberto.
+    const mdBlocoSemFechamentoAlgum = `${baseValida}
+<!--
+exemplo sem nenhum fechamento até o fim
+`;
+    expect(parsePadrao(mdBlocoSemFechamentoAlgum).comentarioHtmlAberto).toBe(true);
+    expect(
+      validarPadrao(mdBlocoSemFechamentoAlgum, { hoje: '2026-12-14' }).problemas.map(
+        (p) => p.codigo,
+      ),
+    ).toContain('comentario-html-aberto');
+    expect(() => resolverCadencia({}, mdBlocoSemFechamentoAlgum)).toThrow(
+      /comentario-html-aberto/i,
+    );
+  });
+
+  it('I-G: dentro de comentário HTML qualquer --> fecha (inclusive em crase) e expõe passo visível seguinte; código inline só protege abertura', () => {
+    const baseValida = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+`;
+
+    // Positivo (regressão I-G): bloco HTML com `-->` em crase fecha naquela linha e expõe passo visível até o --> real.
+    const mdPassoEntreCraseEReal = `${baseValida}
+<!--
+nota explicando \`-->\` em crase
+- [ ] Passo exposto vencido — dono: TBD — prazo: 2020-01-01
+-->
+`;
+    const parsedBloco = parsePadrao(mdPassoEntreCraseEReal);
+    expect(parsedBloco.comentarioHtmlAberto).toBe(false);
+    expect(parsedBloco.passos.map((p) => p.texto)).toEqual([
+      'Passo válido',
+      'Passo exposto vencido',
+    ]);
+    const resBloco = validarPadrao(mdPassoEntreCraseEReal, { hoje: '2026-12-14' });
+    expect(resBloco.ok).toBe(false);
+    expect(resBloco.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['passo-sem-dono', 'passo-vencido']),
+    );
+
+    // Comentário inline com `-->` em crase também fecha e expõe campo repetido após o fechamento.
+    const mdInlineFechaCrase = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo inline — dono: Russell <!-- nota \`-->\` — dono: Welder — prazo: 2026-12-20
+`;
+    const parsedInline = parsePadrao(mdInlineFechaCrase);
+    expect(parsedInline.comentariosHtmlInlineAbertos).toEqual([]);
+    expect(parsedInline.passos[0].contagemDono).toBe(2);
+    const resInline = validarPadrao(mdInlineFechaCrase, { hoje: '2026-12-14' });
+    expect(resInline.ok).toBe(false);
+    expect(resInline.problemas.map((p) => p.codigo)).toContain('passo-campo-repetido');
+
+    // Negativo: código inline continua protegendo a abertura (<!--) sem ocultar conteúdo seguinte.
+    const mdAberturaEmCrase = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo com abertura em crase — dono: Russell — prazo: 2026-12-20 \`<!--\` — dono: Welder \`-->\`
+`;
+    expect(parsePadrao(mdAberturaEmCrase).passos[0].contagemDono).toBe(2);
+    expect(
+      validarPadrao(mdAberturaEmCrase, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo),
+    ).toContain('passo-campo-repetido');
+
+    // Negativo: comentário HTML de bloco normal (sem `-->` prematuro) continua ignorando passo dentro dele.
+    const mdBlocoRealNormal = `${baseValida}
+<!--
+- [ ] Passo realmente comentado — dono: TBD — prazo: 2020-01-01
+-->
+`;
+    expect(validarPadrao(mdBlocoRealNormal, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I25 + M1: rejeita múltiplas menções (@Russell @Welder) e hífen/en-dash com espaços (Russell - Welder / Russell – Welder) preservando nomes compostos, menção única e hifenizados', () => {
+    const mdMultiplos = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Revisar menções múltiplas — dono: @Russell @Welder — prazo: 2026-12-20
+- [ ] Três menções — dono: @Russell @Welder @Claude — prazo: 2026-12-20
+- [ ] Menções em negrito — dono: **@Russell** **@Welder** — prazo: 2026-12-20
+- [ ] Menções em itálico — dono: *@Russell* *@Welder* — prazo: 2026-12-20
+- [ ] Menções com hífen no handle — dono: @ana-maria @joao-silva — prazo: 2026-12-20
+- [ ] Hífen com espaços — dono: Russell - Welder — prazo: 2026-12-20
+- [ ] En-dash com espaços — dono: Russell – Welder — prazo: 2026-12-20
+- [ ] Hífen formatado com espaços — dono: Russell *-* Welder — prazo: 2026-12-20
+`;
+    const resMultiplos = validarPadrao(mdMultiplos, { hoje: '2026-12-14' });
+    const codigosMultiplos = resMultiplos.problemas.map((p) => p.codigo);
+    expect(resMultiplos.ok).toBe(false);
+    expect(codigosMultiplos.filter((c) => c === 'passo-dono-multiplo')).toHaveLength(8);
+    expect(codigosMultiplos).not.toContain('passo-sem-dono');
+
+    const mdValidos = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Menção única — dono: @Russell — prazo: 2026-12-20
+- [ ] Menção única com emoji — dono: ✨ @agy-gemini — prazo: 2026-12-20
+- [ ] Nome com sobrenome — dono: Alexandre Souza — prazo: 2026-12-20
+- [ ] Nome composto — dono: Maria da Silva — prazo: 2026-12-20
+- [ ] Nome hifenizado Ana-Maria — dono: Ana-Maria — prazo: 2026-12-20
+- [ ] Nome hifenizado Jean-Luc — dono: Jean-Luc — prazo: 2026-12-20
+- [ ] Nome composto hifenizado — dono: Jean-Luc Picard — prazo: 2026-12-20
+- [ ] Separador en-dash entre campos – dono: Russell – prazo: 2026-12-20
+`;
+    expect(validarPadrao(mdValidos, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I-H: reconhece títulos setext (===/---) e headings HTML (<h1>–<h6>) com "Próximos passos" como seção malformada/duplicada sem deixar passo escapar', () => {
+    const cabecalhoBase = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+`;
+
+    // 1) Segunda seção setext com === e com --- cria seção duplicada+malformada e valida passo escondido.
+    for (const sublinhado of ['===============', '---']) {
+      const mdSetextDup = `${cabecalhoBase}
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+Próximos passos
+${sublinhado}
+- [ ] Passo escondido em setext — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(mdSetextDup);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(mdSetextDup, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // 2) Seção única em formato setext reprova como secao-malformada (sem secao-duplicada).
+    const mdSetextUnica = `${cabecalhoBase}
+Próximos passos
+---
+- [ ] Passo sob setext único — dono: Russell — prazo: 2026-12-20
+`;
+    const resSetextUnica = validarPadrao(mdSetextUnica, { hoje: '2026-12-14' });
+    expect(resSetextUnica.ok).toBe(false);
+    expect(resSetextUnica.problemas.map((p) => p.codigo)).toContain('secao-malformada');
+    expect(resSetextUnica.problemas.map((p) => p.codigo)).not.toContain('secao-duplicada');
+
+    // 3) Headings HTML <h1>–<h6> criando segunda seção reprovam como duplicada+malformada e validam passo escondido.
+    for (const tag of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']) {
+      const mdHtmlDup = `${cabecalhoBase}
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+<${tag}>Próximos passos</${tag}>
+- [ ] Passo escondido em ${tag} — dono: TBD — prazo: 2020-01-01
+`;
+      const parsedHtml = parsePadrao(mdHtmlDup);
+      expect(parsedHtml.contagemSecaoProximosPassos).toBe(2);
+      expect(parsedHtml.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsedHtml.passos).toHaveLength(2);
+      const resHtml = validarPadrao(mdHtmlDup, { hoje: '2026-12-14' });
+      expect(resHtml.ok).toBe(false);
+      expect(resHtml.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // 4) Heading HTML com atributos, caixa alta, tag interna e multilinha.
+    const mdHtmlVariantes = `${cabecalhoBase}
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+<H2 id="extra"><strong>Próximos passos</strong></H2>
+- [ ] Passo escondido variante 1 — dono: TBD — prazo: 2020-01-01
+
+<h2>
+Próximos passos
+</h2>
+- [ ] Passo escondido variante 2 — dono: TBD — prazo: 2020-01-01
+`;
+    const parsedVar = parsePadrao(mdHtmlVariantes);
+    expect(parsedVar.contagemSecaoProximosPassos).toBe(3);
+    expect(parsedVar.secoesProximosPassosInvalidas).toHaveLength(2);
+    expect(parsedVar.passos).toHaveLength(3);
+    const resVar = validarPadrao(mdHtmlVariantes, { hoje: '2026-12-14' });
+    expect(resVar.ok).toBe(false);
+    expect(resVar.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['secao-duplicada', 'secao-malformada', 'passo-vencido']),
+    );
+
+    // 5) Negativo: prosa comum mencionando "próximos passos", linha horizontal --- após linha em branco,
+    //    setext/HTML de outra seção e exemplos em código/comentário não geram falso positivo.
+    const mdSemFalsoPositivo = `${cabecalhoBase}
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Notas
+Os próximos passos serão acompanhados na revisão.
+
+---
+
+Notas finais
+---
+
+<h2>Referências</h2>
+
+\`\`\`markdown
+Próximos passos
+===
+<h2>Próximos passos</h2>
+\`\`\`
+
+<!--
+Próximos passos
+---
+<h2>Próximos passos</h2>
+-->
+`;
+    expect(validarPadrao(mdSemFalsoPositivo, { hoje: '2026-12-14' })).toEqual({
       ok: true,
       problemas: [],
     });
@@ -2865,7 +3115,12 @@ describe('executarCli', () => {
         aplicada: false,
       },
     ]);
-    expect(payloadDiv.pendencias.map((p) => p.codigo)).toEqual(['fila-issue-fechada-ativa']);
+    expect(payloadDiv.pendencias.map((p) => p.codigo)).toEqual([
+      'fila-issue-fechada-ativa',
+      'persistencia-destino-divergente',
+    ]);
+    expect(mdDiv).toContain('- Pendências bloqueantes: 2');
+    expect(mdDiv.match(/^- \[PENDENTE\]/gm)).toHaveLength(2);
     expect(payloadDiv.correcoesAplicadas).toBe(false);
     expect(payloadDiv.gravacoes).toEqual({ filas: false, estado: false });
     expect(payloadDiv.erro).toMatch(/diverge/i);
@@ -4268,6 +4523,8 @@ describe('executarCli', () => {
     expect(mdDiv).toContain('OK final (estado real): não');
     expect(mdDiv).not.toMatch(/OK final[^:\n]*:\s*sim/i);
     expect(mdDiv).toContain('Estado real do destino (--aplicar): não verificado/divergente');
+    expect(mdDiv).toContain('- Pendências bloqueantes: 1');
+    expect(mdDiv.match(/^- \[PENDENTE\]/gm)).toHaveLength(1);
     expect(mdDiv).not.toContain('Nenhuma pendência bloqueante.');
     expect(mdDiv).toContain('Status de gravação: recusada pré-gravação');
     expect(mdDiv).toContain('Recusa pré-gravação:');
@@ -4276,6 +4533,8 @@ describe('executarCli', () => {
     expect(payloadDiv.okDepois).toBe(false);
     expect(payloadDiv.okProjetado).toBe(true);
     expect(payloadDiv.destinoDivergente).toBe(true);
+    expect(payloadDiv.pendencias).toHaveLength(1);
+    expect(payloadDiv.pendencias[0].codigo).toBe('persistencia-destino-divergente');
     expect(payloadDiv.gravacoes).toEqual({ filas: false, estado: false });
     expect(payloadDiv.tipoErro).toBe('recusa-pre-gravacao');
     expect(payloadDiv.erro).toMatch(/diverge/i);
@@ -4298,6 +4557,8 @@ describe('executarCli', () => {
     expect(mdJsonInv).toContain('OK final (estado real): não');
     expect(mdJsonInv).not.toMatch(/OK final[^:\n]*:\s*sim/i);
     expect(mdJsonInv).toContain('Estado real do destino (--aplicar): não verificado/divergente');
+    expect(mdJsonInv).toContain('- Pendências bloqueantes: 1');
+    expect(mdJsonInv.match(/^- \[PENDENTE\]/gm)).toHaveLength(1);
     expect(mdJsonInv).not.toContain('Nenhuma pendência bloqueante.');
     expect(mdJsonInv).toContain('Status de gravação: recusada pré-gravação');
     expect(mdJsonInv).toContain('Recusa pré-gravação:');
@@ -4306,6 +4567,8 @@ describe('executarCli', () => {
     expect(payloadJsonInv.okDepois).toBe(false);
     expect(payloadJsonInv.okProjetado).toBe(true);
     expect(payloadJsonInv.destinoDivergente).toBe(true);
+    expect(payloadJsonInv.pendencias).toHaveLength(1);
+    expect(payloadJsonInv.pendencias[0].codigo).toBe('persistencia-destino-divergente');
     expect(payloadJsonInv.gravacoes).toEqual({ filas: false, estado: false });
     expect(payloadJsonInv.tipoErro).toBe('recusa-pre-gravacao');
     expect(payloadJsonInv.erro).toMatch(/JSON inválido/i);
@@ -4337,6 +4600,8 @@ describe('executarCli', () => {
     expect(mdIlegivel).toContain('OK final (estado real): não');
     expect(mdIlegivel).not.toMatch(/OK final[^:\n]*:\s*sim/i);
     expect(mdIlegivel).toContain('Estado real do destino (--aplicar): não verificado/divergente');
+    expect(mdIlegivel).toContain('- Pendências bloqueantes: 1');
+    expect(mdIlegivel.match(/^- \[PENDENTE\]/gm)).toHaveLength(1);
     expect(mdIlegivel).not.toContain('Nenhuma pendência bloqueante.');
     expect(mdIlegivel).toContain('Status de gravação: recusada pré-gravação (erro de leitura)');
     expect(mdIlegivel).toContain('Erro de leitura pré-gravação:');
@@ -4345,9 +4610,175 @@ describe('executarCli', () => {
     expect(payloadIlegivel.okDepois).toBe(false);
     expect(payloadIlegivel.okProjetado).toBe(true);
     expect(payloadIlegivel.destinoDivergente).toBe(true);
+    expect(payloadIlegivel.pendencias).toHaveLength(1);
+    expect(payloadIlegivel.pendencias[0].codigo).toBe('persistencia-destino-divergente');
     expect(payloadIlegivel.gravacoes).toEqual({ filas: false, estado: false });
     expect(payloadIlegivel.tipoErro).toBe('erro-leitura-destino');
     expect(payloadIlegivel.erro).toMatch(/Falha ao ler destino de --aplicar/i);
+  });
+
+  it('I26: snapshot limpo + destino --aplicar inexistente (ENOENT) cuja criação falha (temporário ou rename) retorna okDepois:false e ausência de persistência explícita em markdown e JSON', () => {
+    const snapLimpo = criarSnapshotBase();
+
+    // 1) Falha ao gravar arquivo temporário para destino inexistente.
+    const memFalhaTemp = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapLimpo),
+    });
+    const codeFalhaTemp = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas-novo.json', '--estado', 'estado.json'],
+      {
+        ...memFalhaTemp.io,
+        writeFile: (caminho, conteudo, opcoes) => {
+          if (path.basename(caminho).startsWith('.filas-novo.json.tmp.')) {
+            throw new Error('EACCES: permissão negada ao criar temporário');
+          }
+          memFalhaTemp.io.writeFile(caminho, conteudo, opcoes);
+        },
+      },
+    );
+    expect(codeFalhaTemp).toBe(1);
+    expect(memFalhaTemp.arquivos.has('filas-novo.json')).toBe(false);
+    expect(memFalhaTemp.arquivos.has('estado.json')).toBe(false);
+    const [mdTemp, , jsonTemp] = memFalhaTemp.saidas;
+    expect(mdTemp).toContain('OK inicial: sim');
+    expect(mdTemp).toContain('OK final (estado real): não');
+    expect(mdTemp).not.toMatch(/OK final[^:\n]*:\s*sim/i);
+    expect(mdTemp).toContain(
+      'Estado real do destino (--aplicar): inexistente (criação falhou; ausência de persistência)',
+    );
+    expect(mdTemp).toContain('- Pendências bloqueantes: 1');
+    expect(mdTemp.match(/^- \[PENDENTE\]/gm)).toHaveLength(1);
+    expect(mdTemp).not.toContain('Nenhuma pendência bloqueante.');
+    expect(mdTemp).toContain('Status de gravação: falha');
+    expect(mdTemp).toContain('Erro de gravação:');
+    const payloadTemp = JSON.parse(jsonTemp);
+    expect(payloadTemp.okAntes).toBe(true);
+    expect(payloadTemp.okDepois).toBe(false);
+    expect(payloadTemp.okProjetado).toBe(true);
+    expect(payloadTemp.destinoNaoPersistido).toBe(true);
+    expect(payloadTemp.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadTemp.tipoErro).toBe('erro-gravacao');
+    expect(payloadTemp.pendencias).toHaveLength(1);
+    expect(payloadTemp.pendencias[0].codigo).toBe('persistencia-destino-nao-criado');
+    expect(payloadTemp.erro).toMatch(/EACCES|temporário/i);
+
+    // 2) Falha no rename para destino inexistente (limpa temporário e lock).
+    const memFalhaRename = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapLimpo),
+    });
+    const codeFalhaRename = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas-novo.json', '--estado', 'estado.json'],
+      {
+        ...memFalhaRename.io,
+        rename: (origem, destino) => {
+          if (destino === path.resolve('filas-novo.json')) {
+            throw new Error('EIO: falha simulada no rename');
+          }
+          memFalhaRename.io.rename(origem, destino);
+        },
+      },
+    );
+    expect(codeFalhaRename).toBe(1);
+    expect(memFalhaRename.arquivos.has('filas-novo.json')).toBe(false);
+    expect(memFalhaRename.arquivos.has('estado.json')).toBe(false);
+    expect(
+      memFalhaRename.arquivos
+        .listarEntradas()
+        .filter((p) => p.endsWith('.lock') || path.basename(p).includes('.tmp.')),
+    ).toEqual([]);
+    const [mdRename, , jsonRename] = memFalhaRename.saidas;
+    expect(mdRename).toContain('OK inicial: sim');
+    expect(mdRename).toContain('OK final (estado real): não');
+    expect(mdRename).not.toMatch(/OK final[^:\n]*:\s*sim/i);
+    expect(mdRename).toContain(
+      'Estado real do destino (--aplicar): inexistente (criação falhou; ausência de persistência)',
+    );
+    expect(mdRename).toContain('- Pendências bloqueantes: 1');
+    expect(mdRename.match(/^- \[PENDENTE\]/gm)).toHaveLength(1);
+    expect(mdRename).not.toContain('Nenhuma pendência bloqueante.');
+    const payloadRename = JSON.parse(jsonRename);
+    expect(payloadRename.okAntes).toBe(true);
+    expect(payloadRename.okDepois).toBe(false);
+    expect(payloadRename.okProjetado).toBe(true);
+    expect(payloadRename.destinoNaoPersistido).toBe(true);
+    expect(payloadRename.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadRename.tipoErro).toBe('erro-gravacao');
+    expect(payloadRename.pendencias).toHaveLength(1);
+    expect(payloadRename.pendencias[0].codigo).toBe('persistencia-destino-nao-criado');
+    expect(payloadRename.erro).toMatch(/EIO|rename/i);
+
+    // 3) Regressão positiva: destino inexistente criado com sucesso retorna okDepois:true, exit 0 e sem destinoNaoPersistido.
+    const memCriacaoOk = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapLimpo),
+    });
+    const codeCriacaoOk = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas-novo.json', '--estado', 'estado.json'],
+      memCriacaoOk.io,
+    );
+    expect(codeCriacaoOk).toBe(0);
+    expect(memCriacaoOk.arquivos.has('filas-novo.json')).toBe(true);
+    expect(memCriacaoOk.arquivos.has('estado.json')).toBe(true);
+    const [mdCriacaoOk, , jsonCriacaoOk] = memCriacaoOk.saidas;
+    expect(mdCriacaoOk).toContain('OK final (após correções aplicadas): sim');
+    expect(mdCriacaoOk).toContain('- Pendências bloqueantes: 0');
+    expect(mdCriacaoOk).toContain('- Nenhuma pendência bloqueante.');
+    const payloadCriacaoOk = JSON.parse(jsonCriacaoOk);
+    expect(payloadCriacaoOk.okDepois).toBe(true);
+    expect(payloadCriacaoOk.destinoNaoPersistido).toBeUndefined();
+    expect(payloadCriacaoOk.pendencias).toEqual([]);
+    expect(payloadCriacaoOk.gravacoes).toEqual({ filas: true, estado: true });
+
+    // 4) Distinção: destino já existente e consistente cuja regravação falha preserva arquivo existente sem marcar destinoNaoPersistido.
+    const filasExistentes = JSON.stringify(snapLimpo.filas);
+    const memExistenteFalha = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snapLimpo),
+      'filas.json': filasExistentes,
+    });
+    const codeExistenteFalha = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas.json'],
+      {
+        ...memExistenteFalha.io,
+        rename: () => {
+          throw new Error('EIO: falha ao substituir destino existente');
+        },
+      },
+    );
+    expect(codeExistenteFalha).toBe(1);
+    expect(memExistenteFalha.arquivos.get('filas.json')).toBe(filasExistentes);
+    const [mdExistente, , jsonExistente] = memExistenteFalha.saidas;
+    expect(mdExistente).not.toContain('inexistente (criação falhou; ausência de persistência)');
+    const payloadExistente = JSON.parse(jsonExistente);
+    expect(payloadExistente.destinoNaoPersistido).toBeUndefined();
+    expect(payloadExistente.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadExistente.tipoErro).toBe('erro-gravacao');
+  });
+
+  it('Menor chefe + M2 voto: pendência sintética de persistência mantém contagem consistente em formatarRelatorio (cabeçalho vs seção) e no JSON', () => {
+    const snapLimpo = criarSnapshotBase();
+    const baseLimpa = reconciliarECorrigir(snapLimpo, { aplicar: false });
+
+    const mdDivergenteDireto = formatarRelatorio(baseLimpa, { destinoDivergente: true });
+    expect(mdDivergenteDireto).toContain('- OK final (estado real): não');
+    expect(mdDivergenteDireto).toContain('- Pendências bloqueantes: 1');
+    expect(mdDivergenteDireto.match(/^- \[PENDENTE\]/gm)).toHaveLength(1);
+    expect(mdDivergenteDireto).toContain('`persistencia-destino-divergente`');
+
+    const mdNaoPersistidoDireto = formatarRelatorio(baseLimpa, { destinoNaoPersistido: true });
+    expect(mdNaoPersistidoDireto).toContain('- OK final (estado real): não');
+    expect(mdNaoPersistidoDireto).toContain('- Pendências bloqueantes: 1');
+    expect(mdNaoPersistidoDireto.match(/^- \[PENDENTE\]/gm)).toHaveLength(1);
+    expect(mdNaoPersistidoDireto).toContain('`persistencia-destino-nao-criado`');
+
+    // Negativo: sem divergência nem falha de criação, contagem permanece 0 e sem [PENDENTE].
+    const mdLimpoDireto = formatarRelatorio(baseLimpa);
+    expect(mdLimpoDireto).toContain('- OK final (estado real): sim');
+    expect(mdLimpoDireto).toContain('- Pendências bloqueantes: 0');
+    expect(mdLimpoDireto).toContain('- Nenhuma pendência bloqueante.');
+    expect(mdLimpoDireto.match(/^- \[PENDENTE\]/gm)).toBeNull();
   });
 });
 
