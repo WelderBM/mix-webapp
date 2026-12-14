@@ -26,6 +26,7 @@
 //
 // Não é workflow, não usa secrets e não autoriza merge nenhum.
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,7 +34,7 @@ import { pathToFileURL } from "node:url";
 export const STATUSES = ["active", "merged", "abandoned"];
 const PROTECTED_BRANCHES = ["dev", "master", "main"];
 const SHA_RE = /^[0-9a-f]{40}$/i;
-const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
 
 function fail(message) {
   throw new Error(`frentes: ${message}`);
@@ -86,7 +87,13 @@ function normalizeWorktree(value) {
   if (!wt.startsWith("/") && !/^[A-Za-z]:\//.test(wt)) {
     fail(`worktree deve ser caminho absoluto: ${value}`);
   }
-  return wt.replace(/\/+$/, "");
+  const resolved = path.posix.normalize(wt).replace(/\/+$/, "");
+  try {
+    // mesmo diretório físico via symlink/alias vira o mesmo caminho
+    return realpathSync(resolved).replace(/\\/g, "/").replace(/\/+$/, "");
+  } catch {
+    return resolved;
+  }
 }
 
 export function validateEntry(input, now = new Date()) {
@@ -95,7 +102,7 @@ export function validateEntry(input, now = new Date()) {
   }
   const agent = requireNonEmptyString(input.agent, "agent");
   const branch = requireNonEmptyString(input.branch, "branch");
-  if (!BRANCH_RE.test(branch) || branch.includes("..")) {
+  if (!BRANCH_RE.test(branch) || branch.includes("..") || branch.endsWith(".lock")) {
     fail(`branch inválida: ${branch}`);
   }
   if (PROTECTED_BRANCHES.includes(branch)) {
@@ -180,6 +187,10 @@ export function findCollisions(entries) {
  */
 export function registerEntry(registry, input, now = new Date()) {
   const entry = validateEntry({ ...input, status: "active" }, now);
+  const preexisting = findCollisions(registry.entries);
+  if (preexisting.length > 0) {
+    fail(`registro já inconsistente, resolva antes de registrar: ${preexisting.map((c) => `${c.a} × ${c.b}`).join(" | ")}`);
+  }
   const collisions = findCollisions([...registry.entries, entry])
     .filter((c) => c.a === entry.branch || c.b === entry.branch);
   if (collisions.length > 0) {
@@ -196,6 +207,9 @@ export function registerEntry(registry, input, now = new Date()) {
  * fica no registro (histórico auditável); nada é apagado aqui.
  */
 export function closeEntry(registry, branch, outcome, now = new Date()) {
+  if (outcome?.status !== "merged" && outcome?.status !== "abandoned") {
+    fail("close exige status merged ou abandoned");
+  }
   const idx = registry.entries.findIndex(
     (e) => e.branch === branch && e.status === "active",
   );
@@ -218,16 +232,24 @@ export function closeEntry(registry, branch, outcome, now = new Date()) {
  * alvos de qualquer outra frente ativa. Frente não registrada falha.
  */
 export function checkChangedFiles(entries, branch, changedFiles) {
+  const collisions = findCollisions(entries);
+  if (collisions.length > 0) {
+    return { ok: false, violations: collisions.map((c) => `registro inconsistente: ${c.a} × ${c.b}: ${c.reasons.join("; ")}`) };
+  }
   const own = entries.find((e) => e.branch === branch && e.status === "active");
   if (!own) {
     return { ok: false, violations: [`frente não registrada (ou já arquivada): ${branch}`] };
   }
   if (!Array.isArray(changedFiles)) fail("changedFiles deve ser uma lista");
+  if (changedFiles.length === 0) {
+    return { ok: false, violations: ["nenhum arquivo alterado informado: check sem lista não prova nada"] };
+  }
   const others = entries.filter((e) => e.status === "active" && e.branch !== branch);
   const violations = [];
   for (let i = 0; i < changedFiles.length; i++) {
     const file = normalizeTarget(changedFiles[i]);
-    if (!own.targets.some((t) => targetsOverlap(t, file))) {
+    // contenção direcional: arquivo dentro do alvo; ancestral do alvo não basta
+    if (!own.targets.some((t) => file === t || file.startsWith(`${t}/`))) {
       violations.push(`${file}: fora dos alvos declarados de ${branch} (${own.targets.join(", ")})`);
     }
     for (const other of others) {
@@ -295,6 +317,9 @@ export async function readRegistry(filePath) {
   } catch {
     fail(`registro ${filePath} não é JSON válido; recusando operar`);
   }
+  if (parsed != null && typeof parsed === "object" && parsed.version !== 1) {
+    fail(`registro ${filePath} com version desconhecida (${parsed.version}); recusando operar`);
+  }
   if (parsed == null || typeof parsed !== "object" || !Array.isArray(parsed.entries)) {
     fail(`registro ${filePath} sem lista de entries; recusando operar`);
   }
@@ -322,8 +347,13 @@ export async function updateRegistry(filePath, mutate) {
   try {
     const next = mutate(await readRegistry(filePath));
     const tmpPath = `${filePath}.tmp-${process.pid}`;
-    await writeFile(tmpPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
-    await rename(tmpPath, filePath);
+    try {
+      await writeFile(tmpPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+      await rename(tmpPath, filePath);
+    } catch (err) {
+      await rm(tmpPath, { force: true });
+      throw err;
+    }
     return next;
   } finally {
     await lock.close();
@@ -344,9 +374,10 @@ export function defaultRegistryPath(cwd = process.cwd()) {
     ).trim();
     if (common) return path.join(common, "mami-frentes.json");
   } catch {
-    // fora de um repo: cai no caminho local abaixo
+    // sem git-common-dir não há registro compartilhado: um caminho local
+    // divergente por worktree fingiria isolamento. Fail-closed.
   }
-  return path.join(cwd, ".mami", "frentes.json");
+  fail("não achei o git-common-dir (rode dentro do repo ou passe --file/MAMI_FRENTES_FILE)");
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────
@@ -373,10 +404,87 @@ export function parseArgs(argv) {
       case "--status": opts.status = take(); break;
       case "--reason": opts.reason = take(); break;
       case "--merged-sha": opts.mergedSha = take(); break;
+      case "--clean": opts.workingTreeClean = true; break;
+      case "--dirty": opts.workingTreeClean = false; break;
+      case "--merged-into-dev": opts.mergedIntoDev = true; break;
+      case "--open-pr": opts.openPr = true; break;
+      case "--no-open-pr": opts.openPr = false; break;
+      case "--keep-listed": opts.keepListed = true; break;
+      case "--not-keep-listed": opts.keepListed = false; break;
       default: fail(`argumento desconhecido: ${flag}`);
     }
   }
   return opts;
+}
+
+// ── Verificação contra o Git real (CLI) ───────────────────────────────
+// Registro autodeclarado não basta: register/check conferem branch e
+// worktree reais, senão erro operacional (branch errada declarada)
+// fingiria isolamento.
+
+function gitOut(args, cwd) {
+  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+}
+
+function verifyWorktreeBranch(worktree, branch) {
+  let top, current, dirty;
+  try {
+    top = gitOut(["rev-parse", "--show-toplevel"], worktree);
+    current = gitOut(["branch", "--show-current"], worktree);
+    dirty = gitOut(["status", "--porcelain"], worktree);
+  } catch {
+    fail(`worktree ${worktree} não é um checkout git verificável; crie com scripts/wt-new.mjs antes de registrar`);
+  }
+  let topReal = top;
+  try { topReal = realpathSync(top); } catch { /* mantém top */ }
+  if (topReal.replace(/\\/g, "/").replace(/\/+$/, "") !== normalizeWorktree(worktree)) {
+    fail(`worktree declarado ${worktree} não é a raiz do checkout (${top})`);
+  }
+  if (current !== branch) {
+    fail(`branch declarada ${branch} difere da branch real do worktree (${current || "HEAD destacado"})`);
+  }
+  if (dirty !== "") {
+    fail(`worktree ${worktree} está sujo ao registrar; frente nova começa limpa (trabalho alheio não se herda)`);
+  }
+}
+
+function verifyCurrentBranch(branch) {
+  let current;
+  try {
+    current = gitOut(["branch", "--show-current"], process.cwd());
+  } catch {
+    fail("check fora de um checkout git; rode dentro do worktree da frente");
+  }
+  if (current !== branch) {
+    fail(`branch declarada ${branch} difere da branch atual (${current || "HEAD destacado"})`);
+  }
+}
+
+/** Arquivos alterados reais: commits da fatia vs dev + working tree. */
+function deriveChangedFiles() {
+  const files = new Set();
+  try {
+    for (const f of gitOut(["diff", "--name-only", "dev...HEAD"], process.cwd()).split("\n")) {
+      if (f.trim()) files.add(f.trim());
+    }
+  } catch {
+    fail("não consegui derivar alterados de dev...HEAD; passe --changed explicitamente");
+  }
+  // sem trim: a 1ª linha do porcelain pode começar com espaço (" M arquivo")
+  const status = execFileSync("git", ["status", "--porcelain"], { cwd: process.cwd(), encoding: "utf8" });
+  for (const line of status.split("\n")) {
+    if (line.trim()) files.add(line.slice(3).trim().split(" -> ").pop());
+  }
+  return [...files];
+}
+
+function verifyMergedSha(mergedSha) {
+  try {
+    execFileSync("git", ["cat-file", "-e", `${mergedSha}^{commit}`], { encoding: "utf8" });
+    execFileSync("git", ["merge-base", "--is-ancestor", mergedSha, "dev"], { encoding: "utf8" });
+  } catch {
+    fail(`mergedSha ${mergedSha} não é commit ancestral de dev neste checkout; arquivamento recusado`);
+  }
 }
 
 async function main(argv) {
@@ -384,19 +492,24 @@ async function main(argv) {
   const file = opts.file ?? process.env.MAMI_FRENTES_FILE ?? defaultRegistryPath();
   switch (opts.command) {
     case "register": {
+      verifyWorktreeBranch(requireNonEmptyString(opts.worktree, "worktree"), requireNonEmptyString(opts.branch, "branch"));
       const registry = await updateRegistry(file, (r) => registerEntry(r, opts));
       const entry = registry.entries[registry.entries.length - 1];
       console.log(JSON.stringify({ registered: entry, summary: summarize(registry.entries) }));
       return;
     }
     case "check": {
+      const branch = requireNonEmptyString(opts.branch, "branch");
+      verifyCurrentBranch(branch);
       const registry = await readRegistry(file);
-      const result = checkChangedFiles(registry.entries, requireNonEmptyString(opts.branch, "branch"), opts.changed);
+      const changed = opts.changed.length > 0 ? opts.changed : deriveChangedFiles();
+      const result = checkChangedFiles(registry.entries, branch, changed);
       console.log(JSON.stringify(result));
       if (!result.ok) process.exitCode = 2;
       return;
     }
     case "close": {
+      if (opts.status === "merged") verifyMergedSha(requireNonEmptyString(opts.mergedSha, "mergedSha"));
       const registry = await updateRegistry(file, (r) =>
         closeEntry(r, requireNonEmptyString(opts.branch, "branch"), opts));
       console.log(JSON.stringify({ summary: summarize(registry.entries) }));
@@ -412,8 +525,18 @@ async function main(argv) {
       if (summary.collisions.length > 0) process.exitCode = 2;
       return;
     }
+    case "cleanup-check": {
+      const registry = await readRegistry(file);
+      const branch = requireNonEmptyString(opts.branch, "branch");
+      const entry = [...registry.entries].reverse().find((e) => e.branch === branch);
+      if (!entry) fail(`nenhuma frente registrada na branch ${branch}`);
+      const decision = cleanupDecision(entry, opts);
+      console.log(JSON.stringify({ branch, status: entry.status, ...decision }));
+      if (!decision.eligible) process.exitCode = 2;
+      return;
+    }
     default:
-      fail("uso: frentes.mjs register|check|close|list|verify [--file <registro>] ... (ver docs/mami/frentes.md)");
+      fail("uso: frentes.mjs register|check|close|cleanup-check|list|verify [--file <registro>] ... (ver docs/mami/frentes.md)");
   }
 }
 

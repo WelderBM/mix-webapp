@@ -36,11 +36,13 @@ node scripts/mami/frentes.mjs register \
 # colisão com frente ativa (mesma branch, mesmo worktree ou alvo
 # sobreposto, incl. diretório ancestral) → recusado na hora, exit 2
 
-# 3. antes do push: prova de não-colisão dos arquivos alterados
-node scripts/mami/frentes.mjs check --branch feat/minha-fatia \
-  --changed scripts/mami/frentes.mjs --changed docs/mami/frentes.md
-# tocar alvo de outra frente ativa, sair do escopo declarado ou não
-# estar registrado → {"ok":false,...}, exit 2
+# 3. antes do push, dentro do worktree: prova de não-colisão.
+# Sem --changed, os alterados são derivados do git (dev...HEAD +
+# working tree) — lista parcial declarada à mão não é a prova padrão.
+node scripts/mami/frentes.mjs check --branch feat/minha-fatia
+# tocar alvo de outra frente ativa, sair do escopo declarado, não
+# estar registrado ou branch atual diferente da declarada
+# → {"ok":false,...} / erro, exit 2
 
 # 4. ao mergear ou abandonar: arquivar (nunca apagar a entrada)
 node scripts/mami/frentes.mjs close --branch feat/minha-fatia \
@@ -49,7 +51,10 @@ node scripts/mami/frentes.mjs close --branch feat/outra \
   --status abandoned --reason "pausada; trabalho fica na branch"
 ```
 
-`merged` exige `--merged-sha` (40 hex); `abandoned` exige `--reason`
+O `register` confere contra o git real: o worktree precisa ser a raiz
+de um checkout, na branch declarada e limpo — declaração que diverge
+do checkout é recusada. `merged` exige `--merged-sha` (40 hex) que
+seja commit ancestral de `dev` neste checkout; `abandoned` exige `--reason`
 dizendo onde ficou o trabalho. Arquivar libera branch, worktree e
 alvos para uma frente nova; o histórico fica no registro.
 
@@ -61,8 +66,14 @@ só frente **mergeada**, com working tree limpo, branch confirmada
 mergeada em `dev`, sem PR aberto e fora da keep-list é elegível.
 Frente abandonada ou não mergeada **nunca** é limpa automaticamente —
 trabalho não mergeado se preserva na branch/worktree até decisão
-humana. Fato não verificado conta como impedimento
-(`cleanupDecision` em `scripts/mami/frentes.mjs`).
+humana. Fato não verificado conta como impedimento. Antes de
+`wt-clean --yes`, a decisão do registro é consultável e sai com
+exit 2 se não for elegível:
+
+```bash
+node scripts/mami/frentes.mjs cleanup-check --branch feat/minha-fatia \
+  --clean --merged-into-dev --no-open-pr --not-keep-listed
+```
 
 ## Evidência em fração
 
@@ -71,8 +82,10 @@ node scripts/mami/frentes.mjs verify
 # {"active":2,"isolated":2,"fraction":"2/2","collisions":[],"merged":5,"abandoned":1}
 ```
 
-`fraction` é frentes ativas sem colisão / frentes ativas, para o
-painel/ledger do piloto (#614). Colisão presente (ex.: registro
+`fraction` é frentes ativas registradas sem colisão / frentes ativas
+registradas, para o painel/ledger do piloto (#614) — frente que não
+se registrou não entra no denominador, então a fração mede o
+registro, não dispensa a reserva na issue. Colisão presente (ex.: registro
 legado editado à mão) sai listada em `collisions` e o comando retorna
 exit 2. Registro corrompido ou entrada inválida também falha fechado,
 sem ignorar nada em silêncio; se sobrar `mami-frentes.json.lock` de um

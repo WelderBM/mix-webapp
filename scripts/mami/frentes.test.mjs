@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -196,5 +197,84 @@ describe("persistência (registro compartilhado entre worktrees)", () => {
       ...frenteB, targets: frenteA.targets,
     }, NOW))).rejects.toThrow(/colisão/);
     expect((await readRegistry(file)).entries).toHaveLength(1);
+  });
+});
+
+describe("regressões da revisão cruzada", () => {
+  it("check sem arquivos não prova nada; ancestral do alvo não passa", () => {
+    const r = registerEntry(empty, frenteA, NOW);
+    expect(checkChangedFiles(r.entries, frenteA.branch, []).ok).toBe(false);
+    expect(checkChangedFiles(r.entries, frenteA.branch, ["scripts"]).ok).toBe(false);
+    expect(checkChangedFiles(r.entries, frenteA.branch, ["scripts/mami"]).ok).toBe(false);
+  });
+
+  it("registro já inconsistente barra check e novo registro", () => {
+    const entries = [
+      validateEntry(frenteA, NOW),
+      validateEntry({ ...frenteB, targets: ["docs/mami/frentes.md"] }, NOW),
+    ];
+    expect(checkChangedFiles(entries, frenteA.branch, ["scripts/mami/frentes.mjs"]).ok).toBe(false);
+    expect(() => registerEntry({ version: 1, entries }, {
+      agent: "gemini", branch: "feat/outra", worktree: "/tmp/wt9", targets: ["src/x.ts"],
+    }, NOW)).toThrow(/já inconsistente/);
+    const dup = [validateEntry(frenteA, NOW), validateEntry({ ...frenteA, agent: "codex" }, NOW)];
+    expect(checkChangedFiles(dup, frenteA.branch, ["scripts/mami/frentes.mjs"]).ok).toBe(false);
+  });
+
+  it("close sem status ou active é recusado; branch inválida também", () => {
+    const r = registerEntry(empty, frenteA, NOW);
+    expect(() => closeEntry(r, frenteA.branch, {}, NOW)).toThrow(/merged ou abandoned/);
+    expect(() => closeEntry(r, frenteA.branch, { status: "active" }, NOW)).toThrow(/merged ou abandoned/);
+    for (const branch of ["feat//x", "feat/x/", "feat/x.lock", "feat/.x"]) {
+      expect(() => validateEntry({ ...frenteA, branch }, NOW)).toThrow(/branch/);
+    }
+  });
+
+  it("version desconhecida do registro falha fechado", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "frentes-"));
+    const file = path.join(dir, "reg.json");
+    await writeFile(file, JSON.stringify({ version: 99, entries: [] }), "utf8");
+    await expect(readRegistry(file)).rejects.toThrow(/version/);
+  });
+});
+
+describe("CLI contra git real (caos ponta a ponta)", () => {
+  it("registra, detecta colisão e check deriva alterados do git", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "frentes-cli-"));
+    const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    const cli = (args) => {
+      try {
+        return { code: 0, out: execFileSync("node", [path.resolve("scripts/mami/frentes.mjs"), ...args], { cwd: dir, encoding: "utf8" }) };
+      } catch (err) {
+        return { code: err.status, out: `${err.stdout ?? ""}${err.stderr ?? ""}` };
+      }
+    };
+    git(["init", "-b", "dev"]);
+    git(["config", "user.email", "teste@mix.local"]);
+    git(["config", "user.name", "Teste"]);
+    await writeFile(path.join(dir, "a.txt"), "a\n");
+    git(["add", "."]); git(["commit", "-m", "base"]);
+    git(["checkout", "-b", "feat/a"]);
+    const reg = path.join(dir, "reg.json");
+    // reg.json dentro do repo sujaria o worktree; registro real fica no git-common-dir
+    const regFile = path.join(dir, ".git", "mami-frentes.json");
+    void reg;
+    expect(cli(["register", "--file", regFile, "--agent", "claude", "--branch", "feat/a",
+      "--worktree", dir, "--target", "a.txt"]).code).toBe(0);
+    // branch declarada errada é recusada contra o git real
+    expect(cli(["register", "--file", regFile, "--agent", "codex", "--branch", "feat/errada",
+      "--worktree", dir, "--target", "b.txt"]).out).toMatch(/branch real/);
+    // segunda frente no mesmo arquivo: colisão antes de qualquer push
+    const colisao = cli(["register", "--file", regFile, "--agent", "codex", "--branch", "feat/a",
+      "--worktree", dir, "--target", "a.txt"]);
+    expect(colisao.code).toBe(2);
+    // check sem --changed deriva do git: só a.txt alterado passa
+    await writeFile(path.join(dir, "a.txt"), "a2\n");
+    expect(cli(["check", "--file", regFile, "--branch", "feat/a"]).code).toBe(0);
+    // sair do escopo declarado barra
+    await writeFile(path.join(dir, "fora.txt"), "x\n");
+    const fora = cli(["check", "--file", regFile, "--branch", "feat/a"]);
+    expect(fora.code).toBe(2);
+    expect(fora.out).toMatch(/fora dos alvos/);
   });
 });
