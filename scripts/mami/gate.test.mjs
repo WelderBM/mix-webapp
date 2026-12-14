@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { avaliar, formatarSaida } from "./gate.mjs";
+import { avaliar, formatarSaida, validarVereditoChefe } from "./gate.mjs";
 const sha = "a".repeat(40);
 describe("mami/gate estados", () => {
   it("liberado: CI verde + veredito 0 no SHA", () =>
@@ -72,10 +72,27 @@ describe("mami/gate revisor-chefe (#681)", () => {
       expect(formatarSaida(avaliar(dados))).toBe("pendente: aguardando veredito do revisor-chefe");
     }
   });
-  it("bloqueia outro SHA, o próprio implementador e Russell", () => {
+  it("valida implementador e head antes de aguardar o chefe", () => {
+    expect(avaliar({ ...base, vereditoChefe: null }).estado).toBe("bloqueado");
+    for (const valor of [null, 42, " ", "---", "🛠️"])
+      expect(avaliar({ ...base, implementador: valor, vereditoChefe: null }).estado).toBe("bloqueado");
+    for (const head of [undefined, null, "curto", "z".repeat(40)])
+      expect(validarVereditoChefe(null, implementador, head)).toEqual({
+        ok: false, pendente: false, motivo: "head SHA inválido",
+      });
+  });
+  it("bloqueia outro SHA e o próprio implementador após normalização", () => {
     expect(formatarSaida(revisar({ sha: "b".repeat(40) }))).toBe("bloqueado: veredito do chefe de outro SHA");
-    for (const chefe of [implementador, "  CoDeX   1 ", "russell", " Russell-sessão ", "RUSSELL_2"])
-      expect(revisar({ chefe }).estado).toBe("bloqueado");
+    for (const chefe of [implementador, "  CoDeX   1 ", "codex-1", "codex_1", "🛠️ Codex (1)"])
+      expect(revisar({ chefe }).bloqueios).toContain("chefe=implementador");
+    expect(avaliar({ ...base, implementador: "sessão",
+      vereditoChefe: { ...vereditoChefe, chefe: "sessa\u0303o" } }).bloqueios).toContain("chefe=implementador");
+  });
+  it("bloqueia Russell em qualquer posição quando delimitado por caracteres que não sejam letras", () => {
+    for (const chefe of ["russell", " Russell-sessão ", "RUSSELL_2", "russell2",
+      "@russell", "🎩 russell", "claude-russell", "rússell", "2russell3"])
+      expect(revisar({ chefe }).bloqueios).toContain("Russell não pode ser revisor-chefe");
+    expect(revisar({ chefe: "russellville" }).estado).toBe("liberado");
   });
   it("aceita acentos, aliases e combinações só de rubricas conhecidas", () => {
     for (const rubrica of ["PREÇO", "visual + dados, workflow / texto",
@@ -90,15 +107,29 @@ describe("mami/gate revisor-chefe (#681)", () => {
         expect(revisar({ [campo]: valor }).estado).toBe("bloqueado");
   });
   it("bloqueia veredito malformado e identidade ausente ou inválida", () => {
-    for (const valor of [[], "ok", 0])
+    for (const valor of [[], {}, false, "ok", 0])
       expect(avaliar({ ...entrada, vereditoChefe: valor }).estado).toBe("bloqueado");
-    for (const valor of [undefined, " ", 42]) {
+    for (const valor of [undefined, " ", 42, "---", "🛠️"]) {
       expect(revisar({ chefe: valor }).estado).toBe("bloqueado");
       expect(avaliar({ ...entrada, implementador: valor }).estado).toBe("bloqueado");
     }
-    expect(revisar({ sha: "aaaaaaa" }).estado).toBe("bloqueado");
+    for (const valor of [undefined, null, "aaaaaaa"])
+      expect(revisar({ sha: valor }).estado).toBe("bloqueado");
+  });
+  it("autorização e exceção de transição não dispensam revisão válida do chefe", () => {
+    const transicao = { de: "pronta", para: "liberada" };
+    for (const campos of [
+      { restrito: true, autorizacao: { sha } },
+      { transicao, excecaoTransicao: { ...transicao, sha } },
+    ]) {
+      const dados = { ...base, implementador, ...campos };
+      expect(avaliar(dados).estado).toBe("pendente");
+      expect(avaliar({ ...dados, vereditoChefe: {} }).estado).toBe("bloqueado");
+    }
   });
   it("chefe válido não dispensa CI, veredito genérico, autorização nem transição válida", () => {
+    expect(avaliar({ ...entrada, checks: { ci: "pending" } }).estado).toBe("pendente");
+    expect(avaliar({ ...entrada, veredito: null }).estado).toBe("pendente");
     for (const campos of [
       { checks: { ci: "failure" } }, { veredito: { bloqueantes: 1, sha } },
       { restrito: true }, { transicao: { de: "pronta", para: "liberada" } },

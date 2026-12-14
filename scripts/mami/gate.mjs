@@ -9,15 +9,18 @@
 // extraído pelo workflow para autorizacao:{sha}; só libera restrito naquele SHA,
 // nunca dispensa CI verde nem veredito 0 bloqueantes.
 //
-// Revisor-chefe (#681, rubrica #675): sem os dois campos o workflow
-// atual segue compatível. A fiação futura DEVE extrair a identidade
+// Revisor-chefe (#681, rubrica #675): modo compatível TRANSITÓRIO.
+// Se o extrator retornar undefined para ambos os campos, JSON.stringify
+// omite as duas chaves e o gate pula a revisão do chefe (fail-open).
+// #681 só encerra com a fiação em .github/workflows, autorizada pelo
+// Welder no head SHA exato, e a remoção obrigatória do fallback no mesmo PR.
+// A fiação DEVE extrair a identidade
 // declarada do implementador (família + sessão) e o comentário estruturado
 // do chefe e sempre enviar implementador e vereditoChefe. Sem comentário,
-// enviar vereditoChefe:null (pendente). Com qualquer campo a regra liga.
+// enviar vereditoChefe:null (pendente com implementador e head válidos).
 // vereditoChefe:{chefe,rubrica,bloqueantes,importantes,sha} exige chefe
 // independente, rubrica conhecida (string ou lista), ambos os contadores
-// zerados e head SHA exato. A fiação em .github/workflows é restrita e
-// exige autorização do Welder no head SHA exato.
+// zerados e head SHA exato.
 //
 // Máquina de estado das labels (#673): o estado da frente é UMA label
 // estado:* por vez, e só anda pelas transições do mapa abaixo. O gate
@@ -103,28 +106,32 @@ const RUBRICAS = new Set([
   "permissao", "workflow-permissao",
 ]);
 const identidade = (valor) =>
-  typeof valor === "string" ? valor.trim().toLowerCase().replace(/\s+/g, " ") : "";
+  typeof valor === "string"
+    ? valor.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    : "";
 const rubricaConhecida = (item) => typeof item === "string"
   && item.split(/[+,/]/).every((token) =>
     RUBRICAS.has(token.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")));
 
 export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
   const v = vereditoChefe;
-  if (v == null) return { ok: false, pendente: true, motivo: "aguardando veredito do revisor-chefe" };
   const bloquear = (motivo) => ({ ok: false, pendente: false, motivo });
+  const autor = identidade(implementador);
+  if (!autor) return bloquear("implementador ausente ou inválido");
+  if (typeof shaHead !== "string" || !/^[0-9a-f]{40}$/i.test(shaHead)) return bloquear("head SHA inválido");
+  if (v == null) return { ok: false, pendente: true, motivo: "aguardando veredito do revisor-chefe" };
   if (typeof v !== "object" || Array.isArray(v)) return bloquear("veredito do chefe malformado");
   const chefe = identidade(v.chefe);
-  const autor = identidade(implementador);
   if (!chefe) return bloquear("revisor-chefe ausente ou inválido");
-  if (!autor) return bloquear("implementador ausente ou inválido");
   if (chefe === autor) return bloquear("chefe=implementador");
-  if (/^russell($|[^\p{L}\p{N}])/u.test(chefe)) return bloquear("Russell não pode ser revisor-chefe");
+  // Dígitos delimitam o nome (russell2), letras adjacentes formam outra palavra (russellville).
+  if (/(^|[^\p{L}])russell($|[^\p{L}])/u.test(chefe)) return bloquear("Russell não pode ser revisor-chefe");
   const rubricas = Array.isArray(v.rubrica) ? v.rubrica : [v.rubrica];
   if (!rubricas.length || !rubricas.every(rubricaConhecida)) {
     return bloquear("rubrica do chefe ausente ou desconhecida");
   }
   if (typeof v.sha !== "string" || !/^[0-9a-f]{40}$/i.test(v.sha)) return bloquear("veredito do chefe sem SHA válido");
-  if (typeof shaHead !== "string" || !/^[0-9a-f]{40}$/i.test(shaHead)) return bloquear("head SHA inválido");
   if (v.sha.toLowerCase() !== shaHead.toLowerCase()) return bloquear("veredito do chefe de outro SHA");
   for (const campo of ["bloqueantes", "importantes"]) {
     if (!Number.isInteger(v[campo]) || v[campo] < 0)
