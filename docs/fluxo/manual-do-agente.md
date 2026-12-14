@@ -661,8 +661,8 @@ Depois, um teste temporário (`src/lib/zz-*.test.ts`) que importa o JSON e roda 
 
 ```bash
 R=repos/WelderBM/mix-webapp
-# abrir PR (corpo num arquivo, com "Agente: Claude" e o registro do teste)
-gh api -X POST $R/pulls -f title="feat(x): … (#N)" -f head=<branch> -f base=dev -F body=@pr.md --jq .html_url
+# abrir PR em draft (corpo num arquivo, com Agente: família+sessão/modelo e o registro do teste)
+gh api -X POST $R/pulls -f title="feat(x): … (#N)" -f head=<branch> -f base=dev -F draft=true -F body=@pr.md --jq .html_url  # draft até veredito do chefe (#675)
 # ler PR, comentários da revisão e CI
 gh api $R/pulls/<N> --jq '{state,merged,mergeable_state,sha:.head.sha}'
 gh api $R/issues/<N>/comments --jq '.[] | {user:.user.login, body:.body[0:400]}'
