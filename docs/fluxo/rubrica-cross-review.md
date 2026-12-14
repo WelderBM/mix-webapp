@@ -10,12 +10,13 @@ do PR, confere item a item e cita a rubrica usada no veredito.
   decide sobre os achados (confirma, descarta com motivo) e posta o veredito:
   `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge.
 - **Profundidade proporcional ao risco e ao travessão.** Cota apertada =
-  menos frentes, mesma qualidade: nunca encurtar a rubrica do tipo de risco
-  da fatia; o que encolhe é a quantidade de PRs, não o rigor.
+  menos frentes, mesma qualidade: nunca encurtar os itens da rubrica do tipo de risco
+  da fatia; o que encolhe é a quantidade de frentes/PRs, não o rigor.
 - **Evidência obrigatória:** o comentário de veredito cita rubrica(s)
   usada(s), head exato (SHA completo) e o que foi conferido de verdade.
   "Parece ok" sem conferir não é veredito.
-- Achado real 🔴/🟡 corrige no mesmo PR e re-revisa no head novo; veredito
+- PR sem tipo claro (só docs/fluxo): rubrica workflow + evidência mínima.
+- Achado real 🔴 bloqueante / 🟡 importante (legenda: manual, seção 9) corrige no mesmo PR e re-revisa no head novo; veredito
   de head antigo não vale para head novo.
 
 ## 1. Visual (UI, layout, imagem, CSS)
@@ -24,7 +25,7 @@ do PR, confere item a item e cita a rubrica usada no veredito.
       pro olho do Welder antes da promoção, não só o relatório.
 - [ ] Sem corte, overflow horizontal, texto truncado ou área vazia nova.
 - [ ] Foto real da loja, sem elemento criado/apagado/trocado; identidade
-      vermelha (#E3141E/#B30F1F/#6B0F1A/#FDECEC), sem degradê roxo/rosa.
+      vermelha (hex no manual de marca; conferir lá), sem degradê roxo/rosa.
 - [ ] Alt/acessibilidade preservados (nome acessível, foco, contraste AA).
 - [ ] Estado vazio, carregando e erro não quebram o cartão/página.
 
@@ -56,15 +57,15 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 - [ ] Valor inválido/ausente/não-menor volta ao preço normal; variante com
       preço próprio não herda desconto.
 - [ ] Vitrine, carrinho, checkout e JSON-LD contam a mesma história;
-      condição (dinheiro/débito/Pix) explícita ao lado do preço.
-- [ ] Nenhum valor real cadastrado sem decisão registrada da dona/Welder.
+      condição definida pela dona (ex.: dinheiro/débito/Pix) explícita ao lado do preço.
+- [ ] Nenhum valor real cadastrado sem decisão registrada da dona (registrada pelo Welder).
 
 ## 5. Texto editorial da Mix
 
 - [ ] Identidade vermelha e logo oficial (laço de cetim, sem toldo);
       Serviços Digitais Mix (roxo/lilás) não se mistura com a loja.
-- [ ] Nunca "tudo em promoção"; sem urgência inventada ("só hoje") em
-      campanha de vários dias.
+- [ ] Nunca "tudo em promoção"; sem urgência inventada (ex.: "só hoje" em
+      campanha de vários dias).
 - [ ] Balão sem associação com criança.
 - [ ] Só foto real da loja; promessa que a loja não cumpre não entra.
 - [ ] pt-BR, nome/handle oficial, WhatsApp real com DDI 55.
@@ -73,6 +74,7 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 
 ```text
 Rubrica: visual + texto editorial (#675)
+Revisor-chefe: <quem revisou, não Russell nem implementador>
 Head: <SHA completo>
 Conferido: <capturas 360/desktop, diff, CI, testes citados>
 Veredito: 0 bloqueantes | bloqueantes: <lista numerada>
