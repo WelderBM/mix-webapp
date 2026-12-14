@@ -162,12 +162,13 @@ describe("regulação", () => {
     const anterior = avaliar(43);
     const lenta = { taxaConsumoPctPorHora: 0 };
     const livre = avaliar(43, lenta);
-    for (const estado of ["bloqueado", "alerta", "recuperacao", "desconhecido"]) {
+    for (const estado of ["bloqueado", "alerta", "desconhecido"]) {
       const retida = transicionar({ estado }, livre, { agora });
       expect(retida.estado).toBe("recuperacao");
       expect(retida.eventos[0]).toMatchObject({ de: estado, para: "recuperacao",
         tipo: "travessao-recuperacao", motivo: expect.stringContaining("histerese") });
       expect(retida.log[0]).toContain("histerese");
+      expect(transicionar(retida, livre, { agora })).toEqual({ estado: "recuperacao", eventos: [], log: [] });
     }
     for (const previo of [null, livre, { estado: "lixo" }]) {
       expect(transicionar(previo, livre, { agora })).toEqual({ estado: "livre", eventos: [], log: [] });
@@ -197,6 +198,28 @@ describe("saldo semanal e precisão", () => {
     expect(calcularTravessao({ ...base, reservaSemanalPct: 27 }).pisoPct).toBe(80);
     expect(avaliar(50, { janelasAteResetSemanal: 1, reservaSemanalPct: 53 }))
       .toMatchObject({ estado: "bloqueado", motivos: ["reserva semanal atingida"] });
+  });
+
+  it("ancora saldo e janelas no início das 5h sem alterar a validade semanal", () => {
+    const dados = (restantePct, saldo) => ({
+      agente: "Codex", conversaoPpSemanalPorJanela: 10, janelasPorDia: 3,
+      janela5h: { restantePct, resetEm: reset },
+      semanal: { restantePct: saldo, resetEm: "2026-12-13T20:00:00Z" },
+    });
+    const inicio = avaliarAgente(dados(100, 10), { agora: "2026-12-13T08:00:00Z" });
+    const atual = dados(40, 4);
+    for (const resultado of [inicio, avaliarAgente(atual, { agora })]) {
+      expect(resultado).toMatchObject({ semanalEfetivoPct: 10, pisoPct: 33.33 });
+    }
+    atual.semanal.resetEm = agora;
+    expect(avaliarAgente(atual, { agora }).estado).toBe("desconhecido");
+  });
+
+  it("ignora erro decimal no cruzamento exatamente no reset", () => {
+    const resultado = avaliar(42.3, {
+      janela5h: { restantePct: 42.3, resetEm: "2026-12-13T15:00:00Z" }, taxaConsumoPctPorHora: 0.1,
+    });
+    expect(resultado).toMatchObject({ estado: "livre", pisoPct: 42, projecao: { cruzaPisoEm: null } });
   });
 
   it("mantém o piso na última janela e nas 21 janelas do Codex", () => {
@@ -267,6 +290,17 @@ describe("validação e continuidade", () => {
       expect(avaliar(45, { amostras })).toMatchObject({ estado: "desconhecido", motivos: ["amostras deve ser um array"] });
     }
     expect(avaliarAgente(leitura, { agora, idadeMaximaLeituraMin: null }).estado).toBe("desconhecido");
+  });
+
+  it("não atribui leitura velha a limite inválido e rejeita a opção na CLI", () => {
+    const dados = { ...leitura, lidoEm: "2026-12-13T11:59:00Z" };
+    for (const idadeMaximaLeituraMin of [-1, null, "0"]) {
+      const opcoes = { agora, idadeMaximaLeituraMin };
+      expect(avaliarAgente(dados, opcoes)).toMatchObject({
+        estado: "desconhecido", motivos: ["idadeMaximaLeituraMin inválida"],
+      });
+      expect(executarCli(["avaliar"], JSON.stringify({ leitura, ...opcoes })).codigo).toBe(1);
+    }
   });
 
   it("trata agora inválido conforme a interface", () => {

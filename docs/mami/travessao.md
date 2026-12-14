@@ -9,20 +9,22 @@ O travessão reserva parte da janela de 5 horas para que o consumo caiba no orç
 Todos os saldos são percentuais **restantes**. A conversão mede quantos pontos percentuais (p.p.) do semanal uma janela de 5h cheia consome.
 
 ```text
-dias = horas até o reset semanal / 24
+dias = horas do marco até o reset semanal / 24
 janelas = janelasAteResetSemanal, se informado, ou max(1, dias × janelasPorDia)
 orçamento por janela = max(0, semanal restante − reserva semanal) / janelas
 gasto permitido em 5h = orçamento por janela / conversão × 100
 piso = limitar(100 − gasto permitido em 5h, 0, 100)
 ```
 
-Em `calcularTravessao`, o semanal restante é o valor fornecido. Em `avaliarAgente`, o cálculo do piso usa uma estimativa do saldo no início da janela para evitar contar duas vezes o gasto corrente.
+Em `calcularTravessao`, o semanal restante é o valor fornecido e o marco é `agora`. Em `avaliarAgente`, o cálculo do piso usa uma estimativa do saldo no início da janela para evitar contar duas vezes o gasto corrente.
 
 ```text
 semanalEfetivo = min(100, semanal real + (100 − restante de 5h) × conversão / 100)
 ```
 
 A avaliação expõe `semanalEfetivoPct` com duas casas e calcula o piso antes desse arredondamento. O bloqueio por reserva usa sempre o saldo semanal **real**. Com uma janela, conversão 10 e reserva zero, passar de 10% semanais e 100% de 5h para 5% semanais e 50% de 5h mantém o semanal efetivo em 10% e o piso em zero.
+
+Sem `janelasAteResetSemanal`, `avaliarAgente` usa o mesmo marco para o saldo reconstruído e a contagem de dias e janelas até o reset semanal. Esse marco é o início da janela de 5h, limitado a `min(agora, reset5h − 5h)`. Com 12 horas até o reset semanal nesse marco, três janelas por dia, conversão 10 e reserva zero, o orçamento divide 10% por 1,5 janela. Quatro horas depois, com 40% de 5h e 4% semanais, o piso continua em 33,33%. Se informado, `janelasAteResetSemanal` fixa o divisor. Em ambos os casos o reset semanal precisa ser posterior a `agora`.
 
 Por padrão são três janelas por dia e reserva semanal zero. O cálculo mantém as frações até arredondar a saída a duas casas.
 
@@ -31,11 +33,11 @@ Por padrão são três janelas por dia e reserva semanal zero. O cálculo manté
 
 ## Quando intervir
 
-A API aceita instantes ISO com fuso ou objetos `Date`. Se presente, `leitura.lidoEm` inválido, futuro ou com idade superior a `opcoes.idadeMaximaLeituraMin` (15 por padrão, limite inclusivo) torna o estado desconhecido. **Sem `lidoEm`, quem chama responde pelo frescor da leitura.** Na CLI, informe `idadeMaximaLeituraMin` no nível de `agora`. O limite deve ser finito e não negativo. Omita campos numéricos opcionais para usar os padrões. Valores explícitos `null` são inválidos.
+A API aceita instantes ISO com fuso ou objetos `Date`. Se presente, `leitura.lidoEm` inválido, futuro ou com idade superior a `opcoes.idadeMaximaLeituraMin` (15 por padrão, limite inclusivo) torna o estado desconhecido. **Sem `lidoEm`, quem chama responde pelo frescor da leitura.** Na CLI, informe `idadeMaximaLeituraMin` no nível de `agora`. O limite deve ser finito e não negativo. Se for inválido, a API retorna estado desconhecido sem classificar a leitura como velha, e a CLI retorna código 1. Omita campos numéricos opcionais para usar os padrões. Valores explícitos `null` são inválidos.
 
 Com `agora` inválido, `avaliarAgente` retorna estado desconhecido, a CLI retorna código 1 e `transicionar` usa `avaliacao.avaliadoEm` se válido.
 
-A margem é o restante de 5h menos o piso. Com taxa positiva em p.p. de 5h por hora, faltam `margem / taxa × 60` minutos para o cruzamento. Só conta se ocorrer **antes** do reset. Chegar ao piso exatamente no reset não antecipa o corte.
+A margem é o restante de 5h menos o piso. Com taxa positiva em p.p. de 5h por hora, faltam `margem / taxa × 60` minutos para o cruzamento. Só conta se ocorrer **antes** do reset. Chegar ao piso exatamente no reset não antecipa o corte. A comparação tolera até 1e-12 p.p. de diferença por arredondamento numérico.
 
 | Estado | Condição |
 | --- | --- |
@@ -69,7 +71,7 @@ Entre as tarefas válidas, o plano mantém P0 e tarefas com `essencial: true`. P
 
 Em bloqueio, só passa a retomada essencial de custo zero (`tipo: "retomada"`). Em estado desconhecido, o essencial passa com aviso de continuidade e os demais ficam retidos.
 
-Guarde o estado final e o `reset5hEm` da leitura anterior. Após um estado restrito, na primeira avaliação livre com margem de pelo menos 2 p.p., `transicionar` emite `retomada-automatica`. Se o reset anterior passou, o motivo é `reset-janela`. Caso contrário é `margem-restaurada`. Abaixo de 2 p.p., uma avaliação livre após `recuperacao`, `alerta`, `bloqueado` ou `desconhecido` fica em recuperação e gera evento `travessao-recuperacao` com motivo de histerese e log, inclusive se o estado anterior já era recuperação. Com anterior ausente, inválido ou livre, a avaliação livre permanece livre sem evento. Estados anteriores inválidos contam como ausentes.
+Guarde o estado final e o `reset5hEm` da leitura anterior. Após um estado restrito, na primeira avaliação livre com margem de pelo menos 2 p.p., `transicionar` emite `retomada-automatica`. Se o reset anterior passou, o motivo é `reset-janela`. Caso contrário é `margem-restaurada`. Abaixo de 2 p.p., uma avaliação livre após `recuperacao`, `alerta`, `bloqueado` ou `desconhecido` fica em recuperação. A entrada em recuperação gera evento `travessao-recuperacao` com motivo de histerese e log. Permanecer em recuperação não gera evento nem log. Com anterior ausente, inválido ou livre, a avaliação livre permanece livre sem evento. Estados anteriores inválidos contam como ausentes.
 
 ```text
 [travessao] retomada-automatica agente=Codex de=recuperacao para=livre motivo=reset-janela em=2026-12-13T13:00:00.000Z
