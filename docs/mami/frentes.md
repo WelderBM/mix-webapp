@@ -57,7 +57,8 @@ de um checkout, na branch declarada e limpo — declaração que diverge
 do checkout é recusada. `merged` exige `--merged-sha` (40 hex) que
 prove o merge desta frente (ancestral de `dev` e contendo os
 commits da branch, por ancestralidade ou patch-id equivalente);
-feche antes de apagar a branch local; `abandoned` exige `--reason`
+feche antes de apagar a branch local (o `register` grava a base
+`baseSha` para distinguir merge de branch vazia); `abandoned` exige `--reason`
 dizendo onde ficou o trabalho. Arquivar libera branch, worktree e
 alvos para uma frente nova; o histórico fica no registro.
 

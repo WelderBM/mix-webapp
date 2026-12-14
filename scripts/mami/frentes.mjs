@@ -137,6 +137,11 @@ export function validateEntry(input, now = new Date()) {
   if (!isValidIsoTimestamp(startedAt)) fail("startedAt deve ser ISO 8601 completo e uma data real");
 
   const entry = { agent, issue, branch, worktree, targets, status, startedAt };
+  if (input.baseSha != null) {
+    const baseSha = requireNonEmptyString(input.baseSha, "baseSha").toLowerCase();
+    if (!SHA_RE.test(baseSha)) fail("baseSha deve ter 40 caracteres hexadecimais");
+    entry.baseSha = baseSha;
+  }
   if (status !== "active") {
     const closedAt = requireNonEmptyString(input.closedAt, "closedAt");
     if (!isValidIsoTimestamp(closedAt)) fail("closedAt deve ser ISO 8601 completo e uma data real");
@@ -481,7 +486,7 @@ function deriveChangedFiles() {
   return [...files];
 }
 
-function verifyMergedSha(mergedSha, branch) {
+function verifyMergedSha(mergedSha, branch, baseSha) {
   const gitOk = (args) => {
     try { execFileSync("git", args, { encoding: "utf8" }); return true; }
     catch { return false; }
@@ -492,25 +497,31 @@ function verifyMergedSha(mergedSha, branch) {
   }
   // O SHA precisa provar o merge DESTA frente, não ser um ancestral
   // qualquer de dev (ex.: o commit-base). Branch local ainda deve
-  // existir no fechamento (antes do wt-clean) e ter commits próprios
-  // já contidos em dev: por ancestralidade (merge commit) ou por
-  // patch-id equivalente (squash/rebase, via git cherry).
+  // existir no fechamento (antes do wt-clean).
   if (!gitOk(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) {
     fail(`branch ${branch} não existe localmente; feche a frente antes de apagar a branch`);
   }
-  const base = gitOut(["merge-base", "dev", branch], process.cwd());
   const tip = gitOut(["rev-parse", branch], process.cwd());
-  if (tip === base) {
-    fail(`branch ${branch} não tem commits próprios além da base; nada prova merge`);
+  if (baseSha) {
+    // base registrada no início: frente sem commits próprios não mergeou nada
+    const own = gitOut(["rev-list", "--count", `${baseSha}..${branch}`], process.cwd());
+    if (own === "0") fail(`branch ${branch} não tem commits próprios desde a base registrada; nada prova merge`);
+  } else if (mergedSha === tip) {
+    fail("sem baseSha registrada, mergedSha igual ao tip não distingue merge de branch vazia");
+  }
+  // ancestral estrito do tip = commit anterior ao trabalho, nunca o merge
+  if (mergedSha !== tip && gitOk(["merge-base", "--is-ancestor", mergedSha, branch])) {
+    fail(`mergedSha ${mergedSha} é anterior aos commits de ${branch}; não prova o merge`);
   }
   const contained = gitOk(["merge-base", "--is-ancestor", branch, mergedSha]);
   let equivalent = false;
   if (!contained) {
-    const cherry = gitOut(["cherry", "dev", branch], process.cwd());
+    // squash/rebase: equivalência por patch-id contra o SHA informado
+    const cherry = gitOut(["cherry", mergedSha, branch], process.cwd());
     equivalent = cherry !== "" && cherry.split("\n").every((l) => l.startsWith("-"));
   }
   if (!contained && !equivalent) {
-    fail(`commits de ${branch} não estão contidos em ${mergedSha}/dev; frente não mergeada não se arquiva como merged`);
+    fail(`commits de ${branch} não estão contidos em ${mergedSha}; frente não mergeada não se arquiva como merged`);
   }
 }
 
@@ -520,6 +531,8 @@ async function main(argv) {
   switch (opts.command) {
     case "register": {
       verifyWorktreeBranch(requireNonEmptyString(opts.worktree, "worktree"), requireNonEmptyString(opts.branch, "branch"));
+      try { opts.baseSha = gitOut(["merge-base", "dev", opts.branch], opts.worktree); }
+      catch { opts.baseSha = gitOut(["rev-parse", "HEAD"], opts.worktree); }
       const registry = await updateRegistry(file, (r) => registerEntry(r, opts));
       const entry = registry.entries[registry.entries.length - 1];
       console.log(JSON.stringify({ registered: entry, summary: summarize(registry.entries) }));
@@ -547,7 +560,11 @@ async function main(argv) {
       return;
     }
     case "close": {
-      if (opts.status === "merged") verifyMergedSha(requireNonEmptyString(opts.mergedSha, "mergedSha"), requireNonEmptyString(opts.branch, "branch"));
+      if (opts.status === "merged") {
+        const branch = requireNonEmptyString(opts.branch, "branch");
+        const entry = (await readRegistry(file)).entries.find((e) => e.branch === branch && e.status === "active");
+        verifyMergedSha(requireNonEmptyString(opts.mergedSha, "mergedSha"), branch, entry?.baseSha);
+      }
       const registry = await updateRegistry(file, (r) =>
         closeEntry(r, requireNonEmptyString(opts.branch, "branch"), opts));
       console.log(JSON.stringify({ summary: summarize(registry.entries) }));
