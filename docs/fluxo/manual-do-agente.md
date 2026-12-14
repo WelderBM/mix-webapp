@@ -247,7 +247,7 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
 1. **Reserva antes de começar.** Comentário na issue com o termo abaixo **e** a etiqueta neutra `reservada`. Início e Previsão sempre com data e hora de Boa Vista:
    ```
    Reserva
-   Agente: Claude | ChatGPT | Gemini
+   Agente: <família + sessão/modelo, ex.: Claude Code, Codex, agy Gemini>
    Revisor-chefe: <agente> (não Russell nem implementador, #675)
    Início: DD/MM/AAAA HH:MM
    Escopo: arquivos ou telas que vou alterar
@@ -262,7 +262,7 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
 3. **Liberação.** A reserva acaba quando o PR que fecha a issue entra no `dev` (tire a etiqueta) ou com um comentário:
    ```
    Liberação
-   Agente: Claude | ChatGPT | Gemini
+   Agente: <família + sessão/modelo, ex.: Claude Code, Codex, agy Gemini>
    Revisor-chefe: <agente> (não Russell nem implementador, #675)
    Data e hora: DD/MM/AAAA HH:MM
    Motivo: concluída | pausada | desistida | expirada
@@ -682,7 +682,7 @@ gh api -X PUT $R/pulls/<N>/merge -f merge_method=merge
 
 1. Reservar a issue (termo com revisor-chefe nomeado + etiqueta `reservada`).
 2. Branch a partir de `origin/dev`, código e testes, ritual.
-3. Commit, push e PR (base `dev`) com `Agente:` e o registro do teste.
+3. Commit, push e PR **em draft** (base `dev`) com `Agente:` e o registro do teste; tirar do draft só com veredito do revisor-chefe no head exato (#675, lacuna #681).
 4. 🅲 `subscribe_pr_activity` e encerrar o turno; os eventos acordam a sessão. Em outra IA: ler o PR pela API quando retomar.
 5. Revisão: corrigir o 🟡 (push e label `revisar`) ou fazer o merge quando estiver aprovado, verde e com veredito do chefe no head exato. Tirar a etiqueta `reservada` depois do merge.
 
