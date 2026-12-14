@@ -56,8 +56,9 @@ PR pronto → enqueue merges ─────┴→ despachar → executar frente
    `despacho.despachadoEm` ausente é carimbado no despacho. A saída traz
    `ciclo.decisao`, `ciclo.estado` (persista e devolva como
    `estadoAnterior` na próxima regulação), `contrato` e a linha `log` de
-   despacho do contrato; o item guarda `contrato { id, dono, despachadoEm,
-   expiraEm }`. Execute a frente indicada em `proxima`. Issues admitem
+   despacho do contrato; o item guarda `contrato { id, dono, porte, aceiteIds, despachadoEm,
+   expiraEm }`, e concluir exige o mesmo porte/aceite — não troca TTL nem
+   encolhe o aceite depois do despacho. Execute a frente indicada em `proxima`. Issues admitem
    frentes paralelas. Merges têm uma única vaga. A consulta `proxima` só
    mostra a primeira aguardando.
 3. Ao terminar, chame `concluir --contrato contrato.json` com a referência
@@ -65,7 +66,8 @@ PR pronto → enqueue merges ─────┴→ despachar → executar frente
    retorno: { evidencias } }` e a conclusão só fecha se o contrato
    aceitar o retorno (evidência para todo o aceite, dentro do TTL, após a
    confirmação), gravando a mesma evidência no item (`evidencias`) e na
-   linha `retorno` do `log` devolvido. Para merges, informe o mesmo SHA,
+   linha `retorno` do `log` devolvido (`logProxima` traz, separado, o log do
+   despacho da próxima quando ela sai na mesma gravação). Para merges, informe o mesmo SHA,
    em maiúsculas ou minúsculas. Uma divergência recusa toda a operação.
    A CLI aceita `--head-sha` apenas em `merges enqueue` e `merges concluir`.
    A próxima só é despachada na mesma gravação com

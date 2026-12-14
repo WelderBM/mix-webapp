@@ -329,6 +329,24 @@ describe("arquivos e CLI", () => {
     expect(await ler(arquivos, "issues")).toHaveLength(1);
   });
 
+  it("CLI negada não grava despacho e próxima negada fica aguardando", async () => {
+    for (const ref of ["1", "2"]) cli("issues", "enqueue", "--ref", ref);
+    const negada = (ref) => arquivoJson("regulacao-negada-" + ref + ".json",
+      regulacaoPara(ref, { em: new Date(), leitura: leituraLivre(new Date(), 40) }));
+    expect(cli("issues", "despachar", "--regulacao", await negada(1)).code).toBe(2);
+    expect((await ler(arquivos, "issues")).map((i) => i.estado))
+      .toEqual(["aguardando", "aguardando"]);
+    expect(cli("issues", "despachar", "--regulacao", await regulacaoCli(1)).out.proxima.ref).toBe(1);
+    const fim = cli("issues", "concluir", "--ref", "1", "--contrato", await contratoCli(1),
+      "--regulacao-proxima", await negada(2));
+    expect(fim.out).toMatchObject({
+      proxima: null, proximaSegurada: { ref: 2 },
+      resumo: { concluida: 1, aguardando: 1, despachada: 0 },
+    });
+    expect((await ler(arquivos, "issues")).map((i) => i.estado))
+      .toEqual(["concluida", "aguardando"]);
+  });
+
   it("CLI informa caminhos, próxima e códigos da auditoria e recusas", async () => {
     expect(cli("paths").out).toEqual({ issues: path.join(dir, "issues.json"), merges: path.join(dir, "merges.json") });
     expect(cli("issues", "despachar").code).toBe(2);
@@ -415,14 +433,14 @@ describe("simulação ponta a ponta #704: filas × ciclo × contrato", () => {
     expect(fim.concluida.evidencias).toEqual([{ aceiteId: "A1", evidencia: "evidência de #1" }]);
     expect(fim.contrato).toMatchObject({ estado: "fechado", podeFechar: true });
     expect(fim.contrato.evidencias).toEqual(fim.concluida.evidencias);
-    const retorno = JSON.parse(fim.log.at(-2));
+    const retorno = JSON.parse(fim.log.at(-1));
     expect(retorno).toMatchObject({ tipo: "retorno", resultado: "concluido" });
     expect(retorno.evidencias).toEqual(fim.concluida.evidencias);
     // Log completo do contrato (despacho+início+checkpoint+retorno) é aceito
     // pelo parseLog e a próxima já saiu despachada com contrato próprio.
-    expect(parseLog([...inicio.log, ...fim.log.slice(0, -1)].join("\n")).ok).toBe(true);
+    expect(parseLog([...inicio.log, ...fim.log].join("\n")).ok).toBe(true);
     expect(fim.proxima).toMatchObject({ ref: 2, estado: "despachada", contrato: { id: "frente-2" } });
-    expect(JSON.parse(fim.log.at(-1))).toMatchObject({ tipo: "despacho", id: "frente-2" });
+    expect(JSON.parse(fim.logProxima[0])).toMatchObject({ tipo: "despacho", id: "frente-2" });
   });
 
   it("concluir sem evidência, sem confirmação, tardio ou divergente não fecha", () => {
@@ -466,5 +484,84 @@ describe("simulação ponta a ponta #704: filas × ciclo × contrato", () => {
     const liberada = concluirOk("issues", inicio.itens, { ref: 1 });
     expect(liberada.proxima).toMatchObject({ ref: 2, estado: "despachada" });
     expect(liberada.proximaSegurada).toBeNull();
+  });
+});
+
+describe("correções da revisão-chefe do PR #705", () => {
+  it("concluir não troca porte/TTL nem encolhe o aceite do despacho", () => {
+    const inicio = despacharOk("issues", montar("issues", 1), {
+      regulacao: regulacaoPara(1, {
+        contrato: {
+          despacho: despachoContrato(1, {
+            porte: "pequena",
+            aceite: [
+              { id: "A1", descricao: "um" }, { id: "A2", descricao: "dois" },
+            ],
+          }),
+        },
+      }),
+    });
+    expect(inicio.proxima.contrato).toMatchObject({ porte: "pequena", aceiteIds: ["A1", "A2"] });
+    const trocado = contratoConclusao(inicio.itens, 1);
+    trocado.despacho = { ...trocado.despacho, porte: "grande" };
+    expect(() => concluirOk("issues", inicio.itens, { ref: 1, contrato: trocado }))
+      .toThrow(/divergente do registrado/);
+    const encolhido = contratoConclusao(inicio.itens, 1);
+    encolhido.despacho = {
+      ...encolhido.despacho, porte: "pequena",
+      aceite: [{ id: "A1", descricao: "um" }],
+    };
+    expect(() => concluirOk("issues", inicio.itens, { ref: 1, contrato: encolhido }))
+      .toThrow(/divergente do registrado/);
+    expect(inicio.itens[0].estado).toBe("despachada");
+  });
+
+  it("tarefa.estado rodando não contorna a regulação de despacho novo", () => {
+    const itens = montar("issues", 1);
+    expect(() => despacharOk("issues", itens, {
+      regulacao: regulacaoPara(1, {
+        leitura: leituraLivre(agora, 40), tarefa: { estado: "rodando" },
+      }),
+    })).toThrow(/despacho barrado/);
+  });
+
+  it("desbloquear após despacho limpa agente e permite redespachar a outro", () => {
+    const inicio = despacharOk("issues", montar("issues", 1));
+    const bloqueada = bloquear("issues", inicio.itens, 1, "cota do dono");
+    const livre = desbloquear("issues", bloqueada.itens, 1);
+    expect(livre.item).not.toHaveProperty("agente");
+    expect(livre.item).not.toHaveProperty("contrato");
+    const outro = "agy-gemini";
+    const redespacho = despachar("issues", livre.itens, {
+      regulacao: {
+        leituras: [{ ...leituraLivre(), agente: outro }],
+        conversoes: { [outro]: 10 },
+        tarefa: { prioridade: "P2", custoEstimadoPct: 1 },
+        contrato: { despacho: despachoContrato(1, { id: "frente-1b", dono: outro }) },
+      },
+    }, agora);
+    expect(redespacho.proxima).toMatchObject({
+      agente: outro, contrato: { id: "frente-1b", dono: outro },
+    });
+  });
+
+  it("checkpoint ignorado pelo contrato não entra no log da frente", () => {
+    const inicio = despacharOk("issues", montar("issues", 1));
+    const contrato = contratoConclusao(inicio.itens, 1, {
+      checkpoints: [
+        null,
+        { id: "frente-1", dono: "outro", nota: "forjado", em: agora.toISOString() },
+        { id: "outra", dono, nota: "de outra frente", em: agora.toISOString() },
+        {
+          id: "frente-1", dono, nota: "válido",
+          em: new Date(agora.getTime() + 5 * 60000).toISOString(),
+        },
+      ],
+    });
+    const fim = concluirOk("issues", inicio.itens, { ref: 1, contrato });
+    expect(fim.log.join("\n")).not.toContain("forjado");
+    expect(fim.log.join("\n")).not.toContain("de outra frente");
+    expect(fim.log.join("\n")).toContain("válido");
+    expect(parseLog([...inicio.log, ...fim.log].join("\n")).ok).toBe(true);
   });
 });

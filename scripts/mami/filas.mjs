@@ -84,6 +84,12 @@ export function validarItem(nome, item) {
       exigir(typeof contrato[campo] === "string" && isValidIsoTimestamp(contrato[campo]),
         "contrato." + campo + " deve ser data ISO real");
     }
+    // Porte e aceite aprovados no despacho ficam vinculados: concluir não
+    // pode trocar o TTL nem encolher o aceite depois (revisão #705).
+    exigir(["pequena", "media", "grande"].includes(contrato.porte), "contrato.porte inválido");
+    exigir(Array.isArray(contrato.aceiteIds) && contrato.aceiteIds.length > 0 &&
+      contrato.aceiteIds.every((id) => typeof id === "string" && id.trim() && id === id.trim()),
+      "contrato.aceiteIds inválido");
   }
   if ("evidencias" in item) {
     exigir(concluida, "evidencias só em item concluída");
@@ -172,30 +178,43 @@ export function despachar(nome, itens, { ref, agente, regulacao } = {}, agora = 
   const despacho = { ...regulacao.contrato.despacho };
   if (despacho.despachadoEm === undefined) despacho.despachadoEm = agora.toISOString();
   exigir(despacho.issue === alvo.ref, "contrato.issue divergente da ref da fila");
-  texto(despacho.id, "contrato.id");
-  texto(despacho.dono, "contrato.dono");
+  for (const campo of ["id", "dono"]) {
+    exigir(typeof despacho[campo] === "string" && despacho[campo].trim() &&
+      despacho[campo] === despacho[campo].trim(),
+      "contrato." + campo + " inválido (texto sem espaço nas pontas)");
+  }
   if (agente !== undefined) {
     exigir(texto(agente, "agente") === despacho.dono, "agente divergente do dono do contrato");
   }
   if (alvo.agente !== undefined) {
     exigir(alvo.agente === despacho.dono, "agente enfileirado divergente do dono do contrato");
   }
-  const tarefa = {
-    ...(objeto(regulacao.tarefa) ? regulacao.tarefa : {}),
-    id: despacho.id, agente: despacho.dono,
-    contrato: { ...regulacao.contrato, despacho },
-  };
+  // Só campos de despacho novo: `estado: "rodando"` e afins não entram,
+  // para a regulação não avaliar frente aguardando como já em execução.
+  const tarefa = { id: despacho.id, agente: despacho.dono, contrato: { ...regulacao.contrato, despacho } };
+  if (objeto(regulacao.tarefa)) {
+    for (const campo of ["prioridade", "custoEstimadoPct", "tipo", "essencial"]) {
+      if (regulacao.tarefa[campo] !== undefined) tarefa[campo] = regulacao.tarefa[campo];
+    }
+  }
   const ciclo = regularCiclo({
     agora, leituras: regulacao.leituras, tarefas: [tarefa],
     conversoes: regulacao.conversoes, estadoAnterior: regulacao.estadoAnterior,
     idadeMaximaLeituraMin: regulacao.idadeMaximaLeituraMin, exigirContrato: true,
   });
   const decisao = ciclo.despachos[0];
-  exigir(decisao.permitido, "despacho barrado: " + decisao.motivo);
+  if (!decisao.permitido) {
+    // A negativa também devolve o estado do ciclo (histerese) no erro,
+    // para o coordenador persistir mesmo quando nada foi despachado.
+    const erro = new Error("despacho barrado: " + decisao.motivo);
+    erro.ciclo = { decisao, estado: ciclo.estado, restrito: ciclo.restrito };
+    throw erro;
+  }
   const item = {
     ...alvo, estado: "despachada", despachadoEm: agora.toISOString(), agente: despacho.dono,
     contrato: {
-      id: despacho.id, dono: despacho.dono,
+      id: despacho.id, dono: despacho.dono, porte: despacho.porte,
+      aceiteIds: despacho.aceite.map((itemAceite) => itemAceite.id),
       despachadoEm: despacho.despachadoEm, expiraEm: decisao.contrato.expiraEm,
     },
   };
@@ -234,6 +253,7 @@ export function desbloquear(nome, itens, ref) {
   delete item.despachadoEm;
   // O contrato do despacho anterior não vale para o próximo: redespachar
   // exige regulação e DoR novos.
+  if ("contrato" in alvo) delete item.agente;
   delete item.contrato;
   delete item.evidencias;
   return { itens: trocar(nome, itens, alvo, item), item };
@@ -262,8 +282,12 @@ export function concluir(nome, itens, { ref, headSha, segurarProxima = false, co
   const despacho = contrato.despacho;
   exigir(despacho.issue === ref, "contrato.issue divergente da ref da fila");
   if (alvo.contrato !== undefined) {
+    const aceiteIds = Array.isArray(despacho.aceite)
+      ? despacho.aceite.map((itemAceite) => itemAceite?.id) : [];
     exigir(despacho.id === alvo.contrato.id && despacho.dono === alvo.contrato.dono &&
-      despacho.despachadoEm === alvo.contrato.despachadoEm,
+      despacho.despachadoEm === alvo.contrato.despachadoEm &&
+      despacho.porte === alvo.contrato.porte &&
+      JSON.stringify(aceiteIds) === JSON.stringify(alvo.contrato.aceiteIds),
       "contrato divergente do registrado no despacho");
   }
   if (alvo.agente !== undefined) {
@@ -278,6 +302,10 @@ export function concluir(nome, itens, { ref, headSha, segurarProxima = false, co
     despacho, reservas: contrato.reservas, confirmacao: contrato.confirmacao,
     checkpoints: contrato.checkpoints, retorno, agora: agora.toISOString(),
   });
+  if (alvo.contrato !== undefined) {
+    exigir(cicloContrato.expiraEm === alvo.contrato.expiraEm,
+      "contrato divergente do registrado no despacho");
+  }
   exigir(cicloContrato.podeFechar,
     "conclusão barrada pelo contrato: " + cicloContrato.motivos.join("; "));
   const evidencias = retorno.evidencias.map(
@@ -296,7 +324,14 @@ export function concluir(nome, itens, { ref, headSha, segurarProxima = false, co
       em: contrato.confirmacao.confirmadoEm,
     });
   }
-  for (const checkpoint of contrato.checkpoints ?? []) {
+  const inicioEm = contrato.confirmacao?.confirmadoEm ?? despacho.despachadoEm;
+  for (const checkpoint of Array.isArray(contrato.checkpoints) ? contrato.checkpoints : []) {
+    // Só checkpoint deste despacho/dono e dentro da janela entra no log;
+    // os ignorados pelo contrato não são forjados sob esta frente.
+    const emMs = objeto(checkpoint) ? Date.parse(checkpoint.em) : NaN;
+    if (!objeto(checkpoint) || checkpoint.id !== despacho.id ||
+        checkpoint.dono !== despacho.dono ||
+        !(emMs >= Date.parse(inicioEm) && emMs <= Date.parse(retorno.retornadoEm))) continue;
     registrar({
       versao: VERSAO_LOG, tipo: "checkpoint", id: despacho.id, dono: despacho.dono,
       em: checkpoint.em, nota: checkpoint.nota,
@@ -312,13 +347,14 @@ export function concluir(nome, itens, { ref, headSha, segurarProxima = false, co
     ttlMinutos: cicloContrato.ttlMinutos, expiraEm: cicloContrato.expiraEm, evidencias,
   };
   const concluida = {
-    ...alvo, estado: "concluida", concluidoEm: agora.toISOString(), evidencias,
+    ...alvo, estado: "concluida", concluidoEm: retorno.retornadoEm, evidencias,
   };
   const novas = trocar(nome, itens, alvo, concluida);
-  const segurada = (motivo) => ({
+  const segurada = (motivo, cicloEstado = null) => ({
     itens: novas, concluida, filaVazia: false, proxima: null,
     bloqueadas: resumir(novas).bloqueadas, contrato: contratoConcluido, log,
-    proximaSegurada: { ref: proxima(novas).ref, motivo },
+    logProxima: [],
+    proximaSegurada: { ref: proxima(novas).ref, motivo, cicloEstado },
   });
   // Um único resultado para persistir, sem janela entre liberar e ocupar a vaga.
   if (!segurarProxima && proxima(novas) != null) {
@@ -329,18 +365,18 @@ export function concluir(nome, itens, { ref, headSha, segurarProxima = false, co
       const despachoProxima = despachar(nome, novas, { regulacao: regulacaoProxima }, agora);
       return {
         concluida, filaVazia: false, ...despachoProxima,
-        contrato: contratoConcluido, log: [...log, ...despachoProxima.log],
+        contrato: contratoConcluido, log, logProxima: despachoProxima.log,
         proximaSegurada: null,
       };
     } catch (erro) {
-      return segurada(erro.message);
+      return segurada(erro.message, erro.ciclo?.estado ?? null);
     }
   }
   const filaVazia = novas.every(item => item.estado === "concluida");
   return {
     itens: novas, concluida, filaVazia, proxima: null,
     bloqueadas: resumir(novas).bloqueadas, contrato: contratoConcluido, log,
-    proximaSegurada: null,
+    logProxima: [], proximaSegurada: null,
   };
 }
 
@@ -546,7 +582,10 @@ if (process.argv[1] != null && path.resolve(process.argv[1]) === fileURLToPath(i
     console.log(JSON.stringify(resultado));
     if (resultado.operacionalPercent === 0) process.exitCode = 2;
   } catch (erro) {
-    console.error(JSON.stringify({ ok: false, erro: erro.message }));
+    console.error(JSON.stringify({
+      ok: false, erro: erro.message,
+      ...(erro.ciclo ? { cicloEstado: erro.ciclo.estado } : {}),
+    }));
     process.exitCode = 2;
   }
 }
