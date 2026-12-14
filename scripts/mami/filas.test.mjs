@@ -51,12 +51,16 @@ function regulacaoPara(ref, extra = {}) {
     ...(extra.estadoAnterior ? { estadoAnterior: extra.estadoAnterior } : {}),
   };
 }
-function despacharOk(nome, itens, opcoes = {}, em = agora) {
+function despacharOk(nome, itens, opcoes = {}, em) {
   const alvo = proxima(itens);
+  // Item enfileirado sem data fixa usa o relógio real; despacha nesse
+  // instante para não violar a ordem cronológica enfileirado→despachado.
+  const quando = em ?? (alvo && Date.parse(alvo.enfileiradoEm) > agora.getTime()
+    ? new Date(alvo.enfileiradoEm) : agora);
   return despachar(nome, itens, {
     ...opcoes,
-    regulacao: opcoes.regulacao ?? regulacaoPara(opcoes.ref ?? alvo?.ref ?? 1, { em }),
-  }, em);
+    regulacao: opcoes.regulacao ?? regulacaoPara(opcoes.ref ?? alvo?.ref ?? 1, { em: quando }),
+  }, quando);
 }
 function contratoConclusao(itens, ref, extra = {}) {
   const item = itens.find((i) => i.ref === ref && i.estado === "despachada");
