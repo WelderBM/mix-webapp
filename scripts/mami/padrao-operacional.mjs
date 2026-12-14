@@ -1,4 +1,14 @@
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,17 +20,36 @@ const CADENCIA_MIN_HORAS = 1;
 const CADENCIA_MAX_HORAS = 168;
 const MS_POR_HORA = 60 * 60 * 1000;
 const OFFSET_BOA_VISTA_MS = -4 * MS_POR_HORA;
+const TOLERANCIA_FUTURO_SNAPSHOT_MS = 5 * 60 * 1000;
+const MAX_SALTOS_SYMLINK = 40;
 
 const ESTADOS_FILA = new Set(['aguardando', 'despachada', 'bloqueada', 'concluida']);
 const ESTADOS_ISSUE = new Set(['open', 'closed']);
 const ESTADOS_PR = new Set(['open', 'closed', 'merged']);
 const REGEX_DONO_MULTIPLO = /[,;+/&|]|\s+(?:e|ou|and)\s+/i;
-const DONOS_PLACEHOLDER = new Set(['?', 'tbd', 'a definir', 'turma', 'equipe', 'todos']);
+const DONOS_PLACEHOLDER = new Set([
+  '?',
+  '??',
+  '-',
+  '...',
+  'tbd',
+  'todo',
+  'a definir',
+  'turma',
+  'equipe',
+  'todos',
+  'ninguém',
+  'ninguem',
+  'pendente',
+]);
+const REGEX_TEM_LETRA = /\p{L}/u;
 const REGEX_SHA40 = /^[0-9a-f]{40}$/i;
 const REGEX_SECAO_RELEITURA_GERAL = /^##\s+Releitura\b/i;
 const REGEX_SECAO_RELEITURA_EXATA = /^##\s+Releitura\s+obrigatória\s+no\s+início\s+de\s+ciclo\s*$/i;
 const REGEX_ITEM_RELEITURA_RELER = /^\s*-\s+\[([ xX])\]\s+.*\breler\b/i;
 const REGEX_SECAO_PROXIMOS_PASSOS = /^##\s+Pr[oó]ximos\s+passos\s*$/i;
+const REGEX_HEADING_PROXIMOS_PASSOS_GERAL = /^#{1,6}\s+.*\bpr[oó]ximos\s+passos\b/i;
+const REGEX_LINHA_COM_CAMPO_PASSO = /(?:^|[\s,;—–\-*(|`])(?:\*\*)?(?:dono|prazo)(?:\*\*)?\s*:/i;
 
 function parseDataIso(valor) {
   if (typeof valor !== 'string') return null;
@@ -167,33 +196,212 @@ function normalizarItemMergeParaDedupe(item) {
   return shaNormalizado !== null ? { ...item, headSha: shaNormalizado } : item;
 }
 
-function resolverCaminhoCanonico(caminho, io) {
-  const absoluto = path.resolve(caminho);
-  if (typeof io.realpath !== 'function') {
-    return absoluto;
+function normalizarDono(dono) {
+  return dono
+    .replace(/\*\*|`/g, '')
+    .trim()
+    .replace(/^[*_~]+|[*_~]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function resolverRelogioOperacionalMs(agora) {
+  if (agora === undefined || agora === null) {
+    return Date.now();
   }
-  try {
-    return path.resolve(io.realpath(caminho));
-  } catch (erro) {
-    if (erro && (erro.code === 'ENOENT' || erro.code === 'ENOTDIR')) {
-      const partesPendentes = [];
-      let atual = absoluto;
-      while (true) {
-        const pai = path.dirname(atual);
-        if (pai === atual) return absoluto;
-        partesPendentes.unshift(path.basename(atual));
-        atual = pai;
-        try {
-          const realPai = path.resolve(io.realpath(atual));
-          return path.resolve(realPai, ...partesPendentes);
-        } catch (erroPai) {
-          if (!erroPai || (erroPai.code !== 'ENOENT' && erroPai.code !== 'ENOTDIR')) {
-            return absoluto;
+  if (typeof agora === 'function') {
+    return resolverRelogioOperacionalMs(agora());
+  }
+  if (typeof agora === 'number') {
+    if (!Number.isFinite(agora)) {
+      throw new Error(`Relógio operacional inválido: ${String(agora)}`);
+    }
+    return agora;
+  }
+  const ms = parseInstanteMs(agora);
+  if (ms === null) {
+    throw new Error(`Relógio operacional inválido: ${String(agora)}`);
+  }
+  return ms;
+}
+
+function resolverCaminhoCanonico(caminho, io, saltos = 0) {
+  if (saltos > MAX_SALTOS_SYMLINK) {
+    throw new Error(
+      `Symlink inválido: limite de ${MAX_SALTOS_SYMLINK} saltos excedido ao resolver "${caminho}".`,
+    );
+  }
+  const absoluto = path.resolve(caminho);
+
+  if (typeof io.realpath === 'function') {
+    try {
+      return path.resolve(io.realpath(absoluto));
+    } catch (erro) {
+      if (erro?.code === 'ELOOP') {
+        throw new Error(`Symlink em loop detectado ao resolver "${caminho}".`);
+      }
+      if (!erro || (erro.code !== 'ENOENT' && erro.code !== 'ENOTDIR')) {
+        throw erro;
+      }
+    }
+  }
+
+  const partesPendentes = [];
+  let atual = absoluto;
+
+  while (true) {
+    if (typeof io.lstat === 'function' && typeof io.readlink === 'function') {
+      let infoLstat = null;
+      try {
+        infoLstat = io.lstat(atual);
+      } catch (erroLstat) {
+        if (erroLstat?.code === 'ELOOP') {
+          throw new Error(`Symlink em loop detectado ao resolver "${atual}".`);
+        }
+        if (!erroLstat || (erroLstat.code !== 'ENOENT' && erroLstat.code !== 'ENOTDIR')) {
+          throw erroLstat;
+        }
+      }
+
+      if (infoLstat) {
+        if (typeof infoLstat.isSymbolicLink === 'function' && infoLstat.isSymbolicLink()) {
+          const destinoLink = io.readlink(atual);
+          let dirPai = path.dirname(atual);
+          if (typeof io.realpath === 'function') {
+            try {
+              dirPai = path.resolve(io.realpath(dirPai));
+            } catch {
+              // Mantém dirPai resolvido lexicalmente se o mock não rastrear diretórios.
+            }
           }
+          const alvoResolvido = path.resolve(dirPai, destinoLink);
+          const proximo =
+            partesPendentes.length > 0
+              ? path.resolve(alvoResolvido, ...partesPendentes)
+              : alvoResolvido;
+          return resolverCaminhoCanonico(proximo, io, saltos + 1);
+        }
+
+        let baseCanonico = atual;
+        if (typeof io.realpath === 'function') {
+          try {
+            baseCanonico = path.resolve(io.realpath(atual));
+          } catch (erroReal) {
+            if (erroReal?.code === 'ELOOP') {
+              throw new Error(`Symlink em loop detectado ao resolver "${atual}".`);
+            }
+            if (!erroReal || (erroReal.code !== 'ENOENT' && erroReal.code !== 'ENOTDIR')) {
+              throw erroReal;
+            }
+          }
+        }
+        return partesPendentes.length > 0
+          ? path.resolve(baseCanonico, ...partesPendentes)
+          : baseCanonico;
+      }
+    } else if (typeof io.realpath === 'function') {
+      try {
+        const realAtual = path.resolve(io.realpath(atual));
+        return partesPendentes.length > 0
+          ? path.resolve(realAtual, ...partesPendentes)
+          : realAtual;
+      } catch (erroReal) {
+        if (erroReal?.code === 'ELOOP') {
+          throw new Error(`Symlink em loop detectado ao resolver "${atual}".`);
+        }
+        if (!erroReal || (erroReal.code !== 'ENOENT' && erroReal.code !== 'ENOTDIR')) {
+          return absoluto;
         }
       }
     }
-    return absoluto;
+
+    const pai = path.dirname(atual);
+    if (pai === atual) {
+      return partesPendentes.length > 0 ? path.resolve(atual, ...partesPendentes) : absoluto;
+    }
+    partesPendentes.unshift(path.basename(atual));
+    atual = pai;
+  }
+}
+
+function obterIdentidadeFisica(caminho, io) {
+  if (typeof io.stat !== 'function') return null;
+  try {
+    const info = io.stat(caminho);
+    if (
+      info &&
+      (typeof info.dev === 'number' || typeof info.dev === 'bigint') &&
+      (typeof info.ino === 'number' || typeof info.ino === 'bigint')
+    ) {
+      return `${String(info.dev)}:${String(info.ino)}`;
+    }
+    return null;
+  } catch (erro) {
+    if (erro?.code === 'ENOENT' || erro?.code === 'ENOTDIR') {
+      return null;
+    }
+    if (erro?.code === 'ELOOP') {
+      throw new Error(`Symlink em loop detectado ao inspecionar "${caminho}".`);
+    }
+    throw erro;
+  }
+}
+
+function caminhosColidem(a, b) {
+  if (a.canonico === b.canonico) return true;
+  if (a.identidade !== null && b.identidade !== null && a.identidade === b.identidade) {
+    return true;
+  }
+  return false;
+}
+
+function validarEsquemaEstado(valor, caminhoEstado) {
+  if (!ehObjetoPlano(valor)) {
+    throw new Error(
+      `Arquivo de estado inválido (${caminhoEstado}): esperado objeto JSON {"ultimaReconciliacaoEm": "<ISO-8601 completo com offset>"}.`,
+    );
+  }
+  const chaves = Object.keys(valor);
+  if (chaves.length !== 1 || chaves[0] !== 'ultimaReconciliacaoEm') {
+    throw new Error(
+      `Arquivo de estado inválido (${caminhoEstado}): esquema deve conter exatamente a chave "ultimaReconciliacaoEm" (sem chaves extras).`,
+    );
+  }
+  if (typeof valor.ultimaReconciliacaoEm !== 'string') {
+    throw new Error(
+      `Arquivo de estado inválido (${caminhoEstado}): "ultimaReconciliacaoEm" deve ser string ISO-8601 completa com offset.`,
+    );
+  }
+  const ms = parseInstanteMs(valor.ultimaReconciliacaoEm);
+  if (ms === null) {
+    throw new Error(
+      `Arquivo de estado inválido (${caminhoEstado}): "ultimaReconciliacaoEm" inválido ("${valor.ultimaReconciliacaoEm}"); esperado instante completo com data, hora e offset.`,
+    );
+  }
+  return { ms, iso: new Date(ms).toISOString() };
+}
+
+let contadorTempAtomico = 0;
+
+function gravarAtomicamente(caminhoDestino, conteudo, io) {
+  const dir = path.dirname(caminhoDestino);
+  const base = path.basename(caminhoDestino);
+  contadorTempAtomico += 1;
+  const nomeTemp = `.${base}.tmp.${process.pid}.${contadorTempAtomico}.${Math.random().toString(36).slice(2, 10)}`;
+  const caminhoTemp = path.join(dir, nomeTemp);
+
+  try {
+    io.writeFile(caminhoTemp, conteudo, { flag: 'wx' });
+    io.rename(caminhoTemp, caminhoDestino);
+  } catch (erro) {
+    if (typeof io.unlink === 'function') {
+      try {
+        io.unlink(caminhoTemp);
+      } catch {
+        // Melhor esforço: remove temporário órfão sem mascarar o erro original.
+      }
+    }
+    throw erro;
   }
 }
 
@@ -349,13 +557,17 @@ export function parsePadrao(markdown) {
 
   const passos = [];
   const passosMalformados = [];
+  const secoesProximosPassosInvalidas = [];
   let emProximosPassos = false;
   let contagemSecaoProximosPassos = 0;
 
   for (const linha of linhas) {
     const aparada = linha.trim();
-    if (REGEX_SECAO_PROXIMOS_PASSOS.test(aparada)) {
+    if (REGEX_HEADING_PROXIMOS_PASSOS_GERAL.test(aparada)) {
       contagemSecaoProximosPassos += 1;
+      if (!REGEX_SECAO_PROXIMOS_PASSOS.test(aparada)) {
+        secoesProximosPassosInvalidas.push(aparada);
+      }
       emProximosPassos = true;
       continue;
     }
@@ -368,7 +580,10 @@ export function parsePadrao(markdown) {
 
     const matchItem = /^\s*-\s+\[([ xX])\]\s+(\S.*)$/.exec(linha);
     if (!matchItem) {
-      if (/^\s*(?:(?:[-*+]|\d+[.)])(?:\s|\[|$)|\[[ xX]?\](?:\s|$))/.test(linha)) {
+      if (
+        /^\s*(?:(?:[-*+]|\d+[.)])(?:\s|\[|$)|\[[ xX]?\](?:\s|$))/.test(linha) ||
+        REGEX_LINHA_COM_CAMPO_PASSO.test(linha)
+      ) {
         passosMalformados.push(aparada);
       }
       continue;
@@ -419,6 +634,7 @@ export function parsePadrao(markdown) {
     temReleitura,
     passos,
     passosMalformados,
+    secoesProximosPassosInvalidas,
     contagemReavaliacao,
     contagemCadencia,
     contagemSecaoReleitura,
@@ -508,6 +724,15 @@ export function validarPadrao(entrada, { hoje } = {}) {
     );
   }
 
+  if (Array.isArray(dados.secoesProximosPassosInvalidas)) {
+    for (const tituloInvalido of dados.secoesProximosPassosInvalidas) {
+      registrar(
+        'secao-malformada',
+        `Título inválido para seção de próximos passos (use exatamente "## Próximos passos"): "${String(tituloInvalido)}".`,
+      );
+    }
+  }
+
   if (Array.isArray(dados.passosMalformados)) {
     for (const linhaMalformada of dados.passosMalformados) {
       registrar(
@@ -548,13 +773,18 @@ export function validarPadrao(entrada, { hoje } = {}) {
         registrar('passo-sem-dono', `${rotulo} não possui dono definido.`);
       } else {
         const donoLimpo = passo.dono.trim();
-        const donoNormalizado = donoLimpo.replace(/\s+/g, ' ').toLowerCase();
-        if (DONOS_PLACEHOLDER.has(donoNormalizado)) {
+        const donoSemMarkdown = normalizarDono(donoLimpo);
+        const donoNormalizado = donoSemMarkdown.toLowerCase();
+        if (
+          !donoSemMarkdown ||
+          DONOS_PLACEHOLDER.has(donoNormalizado) ||
+          !REGEX_TEM_LETRA.test(donoSemMarkdown)
+        ) {
           registrar(
             'passo-sem-dono',
-            `${rotulo} possui dono genérico/placeholder ("${donoLimpo}"); informe um único responsável nomeado.`,
+            `${rotulo} possui dono inválido ou genérico/placeholder ("${donoLimpo}"); informe um único responsável nominal com letras.`,
           );
-        } else if (REGEX_DONO_MULTIPLO.test(donoLimpo)) {
+        } else if (REGEX_DONO_MULTIPLO.test(donoSemMarkdown)) {
           registrar(
             'passo-dono-multiplo',
             `${rotulo} define múltiplos donos ("${donoLimpo}"); cada passo exige dono único.`,
@@ -1309,12 +1539,25 @@ export function formatarRelatorio(entrada, opcoes = {}) {
   }
 
   if (erroGravacao) {
-    const statusGravacao =
-      gravacoes?.filas && !gravacoes?.estado
-        ? 'sucesso parcial (filas gravadas; falha ao gravar estado)'
-        : 'falha';
+    const ehErroPosGravacao =
+      Boolean(gravacoes?.estado) ||
+      (Boolean(gravacoes?.filas) && /p[oó]s-grava[cç][aã]o/i.test(erroGravacao));
+    let statusGravacao;
+    if (ehErroPosGravacao) {
+      statusGravacao =
+        gravacoes?.filas && gravacoes?.estado
+          ? 'gravado com erro pós-gravação'
+          : gravacoes?.estado
+            ? 'estado gravado com erro pós-gravação'
+            : 'sucesso parcial (filas gravadas; erro pós-gravação)';
+    } else if (gravacoes?.filas && !gravacoes?.estado) {
+      statusGravacao = 'sucesso parcial (filas gravadas; falha ao gravar estado)';
+    } else {
+      statusGravacao = 'falha';
+    }
+    const rotuloErro = ehErroPosGravacao ? 'Erro pós-gravação' : 'Erro de gravação';
     linhas.push(`- Status de gravação: ${statusGravacao}`);
-    linhas.push(`- Erro de gravação: ${erroGravacao}`);
+    linhas.push(`- ${rotuloErro}: ${erroGravacao}`);
   }
 
   linhas.push(
@@ -1392,10 +1635,15 @@ export function formatarRelatorio(entrada, opcoes = {}) {
 function criarIoPadrao() {
   return {
     readFile: (caminho) => readFileSync(caminho, 'utf8'),
-    writeFile: (caminho, conteudo) => {
+    writeFile: (caminho, conteudo, opcoes = {}) => {
       mkdirSync(path.dirname(caminho), { recursive: true });
-      writeFileSync(caminho, conteudo, 'utf8');
+      writeFileSync(caminho, conteudo, { encoding: 'utf8', ...opcoes });
     },
+    rename: (origem, destino) => renameSync(origem, destino),
+    unlink: (caminho) => unlinkSync(caminho),
+    lstat: (caminho) => lstatSync(caminho),
+    stat: (caminho) => statSync(caminho),
+    readlink: (caminho) => readlinkSync(caminho),
     realpath: (caminho) => realpathSync(caminho),
     stdout: (texto) => console.log(texto),
     stderr: (texto) => console.error(texto),
@@ -1425,11 +1673,12 @@ export function executarCli(args, ioOverrides = {}) {
 
   if (comando === 'reconciliar') {
     const usoReconciliar =
-      'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>] [--aplicar <caminho-filas.json>]';
+      'Uso: padrao-operacional.mjs reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>] [--aplicar <caminho-filas.json>] [--simulacao]';
     let caminhoSnapshot = null;
     let caminhoPadrao = null;
     let caminhoEstado = null;
     let caminhoAplicar = null;
+    let simulacao = false;
 
     for (let i = 0; i < resto.length; i += 1) {
       const arg = resto[i];
@@ -1454,6 +1703,8 @@ export function executarCli(args, ioOverrides = {}) {
         }
         caminhoAplicar = resto[i + 1];
         i += 1;
+      } else if (arg === '--simulacao') {
+        simulacao = true;
       } else if (arg.startsWith('--')) {
         io.stderr(`Opção desconhecida: "${arg}".`);
         return 2;
@@ -1471,46 +1722,64 @@ export function executarCli(args, ioOverrides = {}) {
     }
 
     try {
+      if (simulacao && (caminhoAplicar || caminhoEstado)) {
+        throw new Error('Flag --simulacao não pode ser combinada com --aplicar ou --estado.');
+      }
+
+      const relogioMs = resolverRelogioOperacionalMs(io.agora);
+      const relogioIso = new Date(relogioMs).toISOString();
+
       // A CLI sempre lê o padrão operacional; documento ilegível ou inválido falha sem fallback silencioso.
       const caminhoPadraoEfetivo = caminhoPadrao ?? CAMINHO_PADRAO_DEFAULT;
 
-      // Antes de qualquer escrita, rejeita colisão de caminhos entre saídas (--aplicar, --estado) e entradas (snapshot, --padrao).
+      // Antes de qualquer lock ou escrita, rejeita colisão física (canônico, symlink inclusive pendente e hardlink dev+ino).
+      const inspecionarCaminho = (nome, caminho) => ({
+        nome,
+        caminho,
+        canonico: resolverCaminhoCanonico(caminho, io),
+        identidade: obterIdentidadeFisica(caminho, io),
+      });
+
       const entradasCaminho = [
-        {
-          nome: 'snapshot',
-          canonico: resolverCaminhoCanonico(caminhoSnapshot, io),
-        },
-        {
-          nome: '--padrao',
-          canonico: resolverCaminhoCanonico(caminhoPadraoEfetivo, io),
-        },
+        inspecionarCaminho('snapshot', caminhoSnapshot),
+        inspecionarCaminho('--padrao', caminhoPadraoEfetivo),
       ];
       const saidasCaminho = [];
       if (caminhoAplicar) {
-        saidasCaminho.push({
-          nome: '--aplicar',
-          canonico: resolverCaminhoCanonico(caminhoAplicar, io),
-        });
+        saidasCaminho.push(inspecionarCaminho('--aplicar', caminhoAplicar));
       }
       if (caminhoEstado) {
-        saidasCaminho.push({
-          nome: '--estado',
-          canonico: resolverCaminhoCanonico(caminhoEstado, io),
-        });
+        saidasCaminho.push(inspecionarCaminho('--estado', caminhoEstado));
       }
-      if (
-        saidasCaminho.length === 2 &&
-        saidasCaminho[0].canonico === saidasCaminho[1].canonico
-      ) {
+
+      if (saidasCaminho.length === 2 && caminhosColidem(saidasCaminho[0], saidasCaminho[1])) {
         throw new Error(
-          `Colisão de caminhos: --aplicar e --estado apontam para o mesmo arquivo (${saidasCaminho[0].canonico}).`,
+          `Colisão de caminhos: --aplicar e --estado apontam para o mesmo arquivo físico (${saidasCaminho[0].canonico}).`,
         );
       }
       for (const saida of saidasCaminho) {
         for (const entrada of entradasCaminho) {
-          if (saida.canonico === entrada.canonico) {
+          if (caminhosColidem(saida, entrada)) {
             throw new Error(
-              `Colisão de caminhos: ${saida.nome} não pode apontar para o mesmo arquivo de ${entrada.nome} (${saida.canonico}).`,
+              `Colisão de caminhos: ${saida.nome} não pode apontar para o mesmo arquivo físico de ${entrada.nome} (${saida.canonico}).`,
+            );
+          }
+        }
+      }
+
+      const locksPlanejados = saidasCaminho.map((saida) =>
+        inspecionarCaminho(`lock de ${saida.nome}`, `${saida.caminho}.lock`),
+      );
+      if (locksPlanejados.length === 2 && caminhosColidem(locksPlanejados[0], locksPlanejados[1])) {
+        throw new Error(
+          `Colisão de caminhos: locks de --aplicar e --estado apontam para o mesmo arquivo físico (${locksPlanejados[0].canonico}).`,
+        );
+      }
+      for (const lockInfo of locksPlanejados) {
+        for (const alvo of [...entradasCaminho, ...saidasCaminho]) {
+          if (caminhosColidem(lockInfo, alvo)) {
+            throw new Error(
+              `Colisão de caminhos: ${lockInfo.nome} não pode colidir com ${alvo.nome} (${lockInfo.canonico}).`,
             );
           }
         }
@@ -1519,12 +1788,8 @@ export function executarCli(args, ioOverrides = {}) {
       const snapshot = JSON.parse(io.readFile(caminhoSnapshot));
       const markdownPadrao = io.readFile(caminhoPadraoEfetivo);
 
-      const agoraValidacao =
-        ehObjetoPlano(snapshot) && snapshot.agora !== undefined ? snapshot.agora : io.agora;
-      const validacaoPadrao = validarPadrao(
-        markdownPadrao,
-        agoraValidacao !== undefined ? { hoje: agoraValidacao } : undefined,
-      );
+      // Valida padrão operacional exclusivamente pelo relógio operacional (nunca por snapshot.agora).
+      const validacaoPadrao = validarPadrao(markdownPadrao, { hoje: new Date(relogioMs) });
       if (!validacaoPadrao.ok) {
         const resumoProblemas = validacaoPadrao.problemas
           .map((p) => `${p.codigo}: ${p.detalhe}`)
@@ -1532,116 +1797,203 @@ export function executarCli(args, ioOverrides = {}) {
         throw new Error(`Padrão operacional inválido (${caminhoPadraoEfetivo}): ${resumoProblemas}`);
       }
 
-      let estadoLido = null;
-      if (caminhoEstado) {
-        let conteudoEstado = null;
-        try {
-          conteudoEstado = io.readFile(caminhoEstado);
-        } catch (erro) {
-          if (erro && erro.code === 'ENOENT') {
-            conteudoEstado = null;
-          } else {
-            throw erro;
-          }
+      validarEstruturaSnapshot(snapshot);
+      const { cadenciaHoras } = resolverCadenciaDetalhada(snapshot, markdownPadrao);
+
+      if (snapshot.agora !== undefined) {
+        const snapshotAgoraMs = parseInstanteMs(snapshot.agora);
+        if (snapshotAgoraMs === null) {
+          throw new Error(`Snapshot inválido: "agora" inválido (${String(snapshot.agora)}).`);
         }
-        if (conteudoEstado !== null && conteudoEstado !== undefined) {
-          const parsedEstado = JSON.parse(conteudoEstado);
-          if (!ehObjetoPlano(parsedEstado)) {
-            throw new Error(`Arquivo de estado inválido (${caminhoEstado}): esperado objeto JSON.`);
-          }
-          estadoLido = parsedEstado;
+        if (snapshotAgoraMs - relogioMs > TOLERANCIA_FUTURO_SNAPSHOT_MS) {
+          throw new Error(
+            `Snapshot inválido: "agora" (${new Date(snapshotAgoraMs).toISOString()}) está mais de 5 minutos no futuro em relação ao relógio operacional (${relogioIso}); persistência recusada.`,
+          );
+        }
+        if (!simulacao && relogioMs - snapshotAgoraMs > cadenciaHoras * MS_POR_HORA) {
+          throw new Error(
+            `Snapshot expirado: "agora" (${new Date(snapshotAgoraMs).toISOString()}) é mais velho que a cadência efetiva (${cadenciaHoras}h) em relação ao relógio operacional (${relogioIso}); use --simulacao para análise histórica sem persistência.`,
+          );
         }
       }
 
-      let snapshotEfetivo = snapshot;
-      if (ehObjetoPlano(snapshot)) {
+      const locksOrdenados = [...locksPlanejados].sort((a, b) =>
+        a.canonico.localeCompare(b.canonico),
+      );
+      const locksAdquiridos = [];
+      const gravacoes = { filas: false, estado: false };
+      let erroGravacao = null;
+      let erroLiberacaoLock = null;
+      let resultado = null;
+
+      try {
+        const conteudoLock = `${JSON.stringify({ pid: process.pid, criadoEm: relogioIso })}\n`;
+        for (const lockInfo of locksOrdenados) {
+          try {
+            io.writeFile(lockInfo.caminho, conteudoLock, { flag: 'wx' });
+            locksAdquiridos.push(lockInfo.caminho);
+          } catch (erro) {
+            if (erro?.code === 'EEXIST') {
+              throw new Error(
+                `Lock exclusivo já existente (${lockInfo.caminho}); execução recusada sem escrever.`,
+              );
+            }
+            throw new Error(
+              `Falha ao adquirir lock exclusivo (${lockInfo.caminho}): ${erro.message}`,
+            );
+          }
+        }
+
+        // --estado existente é sempre lido e validado sob lock no esquema estrito {ultimaReconciliacaoEm}.
+        let estadoLido = null;
+        let estadoExistenteMs = null;
+        let estadoExistenteIso = null;
+        if (caminhoEstado) {
+          let conteudoEstado = null;
+          try {
+            conteudoEstado = io.readFile(caminhoEstado);
+          } catch (erro) {
+            if (erro && erro.code === 'ENOENT') {
+              conteudoEstado = null;
+            } else {
+              throw erro;
+            }
+          }
+          if (conteudoEstado !== null && conteudoEstado !== undefined) {
+            let parsedEstado;
+            try {
+              parsedEstado = JSON.parse(conteudoEstado);
+            } catch (erroJson) {
+              throw new Error(
+                `Arquivo de estado inválido (${caminhoEstado}): JSON malformado (${erroJson.message}).`,
+              );
+            }
+            const estadoValidado = validarEsquemaEstado(parsedEstado, caminhoEstado);
+            estadoLido = parsedEstado;
+            estadoExistenteMs = estadoValidado.ms;
+            estadoExistenteIso = estadoValidado.iso;
+          }
+        }
+
         const ultimaEfetiva =
           snapshot.ultimaReconciliacaoEm === undefined && estadoLido
             ? estadoLido.ultimaReconciliacaoEm
             : snapshot.ultimaReconciliacaoEm;
-        const agoraEfetivo =
-          snapshot.agora === undefined && io.agora !== undefined ? io.agora : snapshot.agora;
+        const agoraReconciliacao = simulacao ? (snapshot.agora ?? relogioIso) : relogioIso;
 
-        snapshotEfetivo = {
+        const snapshotEfetivo = {
           ...snapshot,
           ...(ultimaEfetiva !== undefined ? { ultimaReconciliacaoEm: ultimaEfetiva } : {}),
-          ...(agoraEfetivo !== undefined ? { agora: agoraEfetivo } : {}),
+          agora: agoraReconciliacao,
         };
-      }
 
-      let resultado = reconciliarECorrigir(snapshotEfetivo, {
-        padrao: markdownPadrao,
-        aplicar: false,
-      });
+        resultado = reconciliarECorrigir(snapshotEfetivo, {
+          padrao: markdownPadrao,
+          aplicar: false,
+        });
 
-      // Se --aplicar aponta para destino existente, exige igualdade profunda com as filas do snapshot antes de gravar.
-      if (caminhoAplicar) {
-        let conteudoDestino = null;
-        try {
-          conteudoDestino = io.readFile(caminhoAplicar);
-        } catch (erro) {
-          if (erro && erro.code === 'ENOENT') {
-            conteudoDestino = null;
-          } else {
-            throw erro;
-          }
-        }
-        if (conteudoDestino !== null && conteudoDestino !== undefined) {
-          let parsedDestino;
+        // Se --aplicar aponta para destino existente, exige igualdade profunda com as filas do snapshot antes de gravar.
+        if (caminhoAplicar) {
+          let conteudoDestino = null;
           try {
-            parsedDestino = JSON.parse(conteudoDestino);
-          } catch (erroJson) {
-            throw new Error(
-              `Destino de --aplicar (${caminhoAplicar}) contém JSON inválido: ${erroJson.message}`,
-            );
+            conteudoDestino = io.readFile(caminhoAplicar);
+          } catch (erro) {
+            if (erro && erro.code === 'ENOENT') {
+              conteudoDestino = null;
+            } else {
+              throw erro;
+            }
           }
-          const filasEsperadas = {
-            issues: snapshotEfetivo.filas.issues,
-            merges: snapshotEfetivo.filas.merges,
-          };
-          if (!saoProfundamenteIguais(parsedDestino, filasEsperadas)) {
-            throw new Error(
-              `Destino de --aplicar (${caminhoAplicar}) diverge das filas do snapshot; recusa sobrescrever sem novo snapshot.`,
-            );
+          if (conteudoDestino !== null && conteudoDestino !== undefined) {
+            let parsedDestino;
+            try {
+              parsedDestino = JSON.parse(conteudoDestino);
+            } catch (erroJson) {
+              throw new Error(
+                `Destino de --aplicar (${caminhoAplicar}) contém JSON inválido: ${erroJson.message}`,
+              );
+            }
+            const filasEsperadas = {
+              issues: snapshotEfetivo.filas.issues,
+              merges: snapshotEfetivo.filas.merges,
+            };
+            if (!saoProfundamenteIguais(parsedDestino, filasEsperadas)) {
+              throw new Error(
+                `Destino de --aplicar (${caminhoAplicar}) diverge das filas do snapshot; recusa sobrescrever sem novo snapshot.`,
+              );
+            }
+          }
+        }
+
+        // --estado nunca regride: se tentaria gravar instante <= existente, recusa antes de persistir e mantém estado.
+        const tentariaGravarEstado =
+          Boolean(caminhoEstado) && (caminhoAplicar ? resultado.okProjetado : resultado.okDepois);
+        const estadoRegrediria =
+          tentariaGravarEstado && estadoExistenteMs !== null && relogioMs <= estadoExistenteMs;
+
+        if (estadoRegrediria) {
+          erroGravacao = `Recusa ao atualizar estado (${caminhoEstado}): instante operacional (${relogioIso}) não é posterior ao registrado (${estadoExistenteIso}); estado mantido sem regressão.`;
+          io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
+        } else {
+          if (caminhoAplicar) {
+            let filasGravadasAgora = false;
+            try {
+              gravarAtomicamente(
+                caminhoAplicar,
+                `${JSON.stringify(resultado.filasResultantes, null, 2)}\n`,
+                io,
+              );
+              filasGravadasAgora = true;
+              gravacoes.filas = true;
+              resultado = reconciliarECorrigir(
+                { ...snapshotEfetivo, agora: resultado.relatorio.geradoEm },
+                {
+                  padrao: markdownPadrao,
+                  aplicar: true,
+                },
+              );
+            } catch (erro) {
+              erroGravacao = filasGravadasAgora
+                ? `Erro pós-gravação das filas (${caminhoAplicar}): ${erro.message}`
+                : `Falha ao gravar filas (${caminhoAplicar}): ${erro.message}`;
+              io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
+            }
+          }
+
+          // --estado só avança sem erro de gravação, com okDepois=true, carimbado pelo relógio operacional e estritamente crescente.
+          if (caminhoEstado && !erroGravacao && resultado.okDepois) {
+            if (estadoExistenteMs !== null && relogioMs <= estadoExistenteMs) {
+              erroGravacao = `Recusa ao atualizar estado (${caminhoEstado}): instante operacional (${relogioIso}) não é posterior ao registrado (${estadoExistenteIso}); estado mantido sem regressão.`;
+              io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
+            } else {
+              try {
+                gravarAtomicamente(
+                  caminhoEstado,
+                  `${JSON.stringify({ ultimaReconciliacaoEm: relogioIso }, null, 2)}\n`,
+                  io,
+                );
+                gravacoes.estado = true;
+              } catch (erro) {
+                erroGravacao = `Falha ao gravar estado (${caminhoEstado}): ${erro.message}`;
+                io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
+              }
+            }
+          }
+        }
+      } finally {
+        for (let i = locksAdquiridos.length - 1; i >= 0; i -= 1) {
+          try {
+            io.unlink(locksAdquiridos[i]);
+          } catch (erroUnlink) {
+            const msgLock = `Erro pós-gravação ao liberar lock (${locksAdquiridos[i]}): ${erroUnlink.message}`;
+            erroLiberacaoLock = erroLiberacaoLock ? `${erroLiberacaoLock}; ${msgLock}` : msgLock;
+            io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${msgLock}`);
           }
         }
       }
 
-      const gravacoes = { filas: false, estado: false };
-      let erroGravacao = null;
-
-      if (caminhoAplicar) {
-        try {
-          io.writeFile(
-            caminhoAplicar,
-            `${JSON.stringify(resultado.filasResultantes, null, 2)}\n`,
-          );
-          gravacoes.filas = true;
-          resultado = reconciliarECorrigir(
-            { ...snapshotEfetivo, agora: resultado.relatorio.geradoEm },
-            {
-              padrao: markdownPadrao,
-              aplicar: true,
-            },
-          );
-        } catch (erro) {
-          erroGravacao = `Falha ao gravar filas (${caminhoAplicar}): ${erro.message}`;
-          io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
-        }
-      }
-
-      // --estado só avança sem erro de gravação e com okDepois=true (aplicar bem-sucedido ou zero correções propostas; exceção atrasada curada permanece).
-      if (caminhoEstado && !erroGravacao && resultado.okDepois) {
-        try {
-          io.writeFile(
-            caminhoEstado,
-            `${JSON.stringify({ ultimaReconciliacaoEm: resultado.relatorio.geradoEm }, null, 2)}\n`,
-          );
-          gravacoes.estado = true;
-        } catch (erro) {
-          erroGravacao = `Falha ao gravar estado (${caminhoEstado}): ${erro.message}`;
-          io.stderr(`Erro ao reconciliar (${caminhoSnapshot}): ${erroGravacao}`);
-        }
+      if (erroLiberacaoLock) {
+        erroGravacao = erroGravacao ? `${erroGravacao}; ${erroLiberacaoLock}` : erroLiberacaoLock;
       }
 
       io.stdout(formatarRelatorio(resultado, { gravacoes, erro: erroGravacao }));
@@ -1673,14 +2025,32 @@ export function executarCli(args, ioOverrides = {}) {
   }
 
   io.stderr(
-    `Comando desconhecido: "${comando ?? ''}". Use "validar [caminho]" ou "reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>] [--aplicar <caminho-filas.json>]".`,
+    `Comando desconhecido: "${comando ?? ''}". Use "validar [caminho]" ou "reconciliar <snapshot.json> [--padrao <caminho>] [--estado <caminho>] [--aplicar <caminho-filas.json>] [--simulacao]".`,
   );
   return 2;
 }
 
-const executadoDireto =
-  Boolean(process.argv[1]) &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+function resolverCaminhoExecucao(caminho, realpathFn = realpathSync) {
+  try {
+    return path.resolve(realpathFn(caminho));
+  } catch {
+    return path.resolve(caminho);
+  }
+}
+
+export function ehExecutadoDireto(
+  argv1 = process.argv[1],
+  metaUrl = import.meta.url,
+  realpathFn = realpathSync,
+) {
+  if (!argv1) return false;
+  return (
+    resolverCaminhoExecucao(argv1, realpathFn) ===
+    resolverCaminhoExecucao(fileURLToPath(metaUrl), realpathFn)
+  );
+}
+
+const executadoDireto = ehExecutadoDireto();
 
 if (executadoDireto) {
   process.exitCode = executarCli(process.argv.slice(2));
