@@ -83,5 +83,6 @@ Revisor-chefe: <quem revisou, não Russell nem implementador>
 Head: <SHA completo>
 Conferido: <capturas 360/desktop, diff, CI, testes citados>
 Achados: importantes/menores/descartados com motivo
+Importantes abertos: 0 | <lista>
 Veredito: 0 bloqueantes | bloqueantes: <lista numerada>
 ```
