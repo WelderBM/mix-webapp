@@ -8,14 +8,16 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 
 - **Revisor-chefe único, nunca o Russell e nunca quem implementou.** Ele
   decide sobre os achados (confirma, descarta com motivo) e posta o veredito:
-  `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive o automático: quem despacha só deixa o
-  pr-gate mergear depois do veredito postado no head exato. Honestidade:
+  `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive o automático: quem despacha segura o PR
+  em draft até o veredito postado no head exato e só então tira do draft. Honestidade:
   hoje o pr-gate ainda não confere identidade do chefe nem head do veredito
   dele (lacuna #681); até lá é regra de processo, não trava mecânica.
-  Chefe é nomeado na reserva da issue e nunca é o autor dos commits do PR.
+  Chefe é nomeado na reserva da issue e nunca é o implementador — identidade
+  pelo campo `Agente:` da reserva/PR, porque os commits saem como WelderBM.
 - **Profundidade proporcional ao risco e ao travessão**: risco baixo
-  (docs/texto) = checklist do tipo + CI; risco alto (visual, dados,
-  workflow, preço) = checklist + rodada 2 ou prova extra do tipo
+  (docs de processo, checklist de workflow) = checklist do tipo + CI;
+  risco alto (visual, dados, workflow, preço, texto que aparece ao
+  cliente) = checklist + rodada 2 ou prova extra do tipo
   (preview, teste de erro, fail-closed). E ao travessão (piso de bateria 5h que
   não se cruza, pra cota semanal durar até o reset). Cota apertada =
   menos frentes, mesma qualidade: nunca encurtar os itens da rubrica do tipo de risco
@@ -91,7 +93,7 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 ```text
 Rubrica: visual + texto editorial (#675)
 Revisor-chefe: <quem revisou, nem o Russell nem o implementador>
-Autor dos commits: <quem implementou>
+Implementador (campo Agente): <quem implementou>
 Head: <SHA completo>
 Conferido: <capturas 360/desktop, diff, CI, testes citados>
 Achados: importantes/menores/descartados com motivo
