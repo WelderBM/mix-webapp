@@ -8,7 +8,9 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 
 - **Revisor-chefe único, nunca o Russell e nunca quem implementou.** Ele
   decide sobre os achados (confirma, descarta com motivo) e posta o veredito:
-  `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge.
+  `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge — inclusive
+  o automático do pr-gate, que só libera com o veredito postado no head exato.
+  Chefe é nomeado na reserva da issue e nunca é o autor dos commits do PR.
 - **Profundidade proporcional ao risco e ao travessão** (limite imaginário
   de cota 5h para a semanal durar até o reset). Cota apertada =
   menos frentes, mesma qualidade: nunca encurtar os itens da rubrica do tipo de risco
@@ -32,6 +34,7 @@ do PR, confere item a item e cita a rubrica usada no veredito.
       Poppins na vitrine.
 - [ ] Alt/acessibilidade preservados (nome acessível, foco, contraste AA).
 - [ ] Estado vazio, carregando e erro não quebram o cartão/página.
+- [ ] Balão sem associação com criança, também em foto/banner.
 
 ## 2. Dados / Firestore
 
