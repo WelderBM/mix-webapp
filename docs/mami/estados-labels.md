@@ -55,8 +55,9 @@ O JSON de entrada do `gate.mjs` ganha dois campos opcionais:
   `bloqueado` (fail-closed).
 - `labels:[...]` — retrato pós-transição. Mais de uma `estado:*`
   (estado ambíguo), `estado:*` desconhecida, ou retrato divergindo do
-  `para` declarado: `bloqueado`. Sem nenhuma `estado:*` o gate não
-  opina (migração gradual das frentes antigas).
+  `para` declarado, ou retrato sem a label do destino quando há
+  `transicao` declarada: `bloqueado`. Sem `transicao` e sem nenhuma
+  `estado:*` o gate não opina (migração gradual das frentes antigas).
 - Sem `transicao`/`labels` o comportamento anterior não muda — é o
   que mantém o workflow atual funcionando sem tocar arquivo restrito.
 
@@ -90,5 +91,7 @@ tempo real. A fiação — workflow lendo as labels do PR/issue, derivando
 a transição e extraindo a linha `Dono: autorizo transição ...`, mais
 criar as labels `estado:*` no repo e incluí-las nas protegidas do
 dry-run de etiquetas — é a fatia seguinte, com autorização do dono
-para o arquivo restrito. Até lá, vale a disciplina do mapa acima +
+para o arquivo restrito. Requisito dessa fiação: o `de` da transição
+tem que ser derivado pelo workflow das labels anteriores reais,
+nunca aceito de declaração de quem pede a transição. Até lá, vale a disciplina do mapa acima +
 reserva do AGENTS.md §7.

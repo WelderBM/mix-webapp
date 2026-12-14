@@ -135,6 +135,10 @@ export function avaliar(d) {
       const atuais = [...new Set(deEstado.map(normalizarEstado).filter(Boolean))];
       if (atuais.length > 1) {
         bloqueios.push(`estado ambíguo: mais de uma label de estado (${atuais.map(rotulo).join(", ")}); o estado é uma label estado:* por vez`);
+      } else if (transicao?.ok && atuais.length === 0) {
+        // retrato pós-transição informado tem que carregar o destino:
+        // declarar a transição sem a label do para não prova nada.
+        bloqueios.push(`labels divergem da transição: retrato sem ${rotulo(transicao.para)} (destino declarado da transição)`);
       } else if (atuais.length === 1 && transicao?.ok && atuais[0] !== transicao.para) {
         bloqueios.push(`labels divergem da transição: retrato está em ${rotulo(atuais[0])}, transição declarada termina em ${rotulo(transicao.para)}`);
       }
@@ -144,9 +148,10 @@ export function avaliar(d) {
   return { estado, bloqueios, pendencias, excecoes };
 }
 export function formatarSaida(r) {
-  const detalhe = r.bloqueios.length ? r.bloqueios.join("; ")
-    : r.pendencias.length ? r.pendencias.join("; ")
-    : r.excecoes?.length ? `dev (exceção do dono: ${r.excecoes.join(", ")})` : "dev";
+  const base = r.bloqueios.length ? r.bloqueios.join("; ")
+    : r.pendencias.length ? r.pendencias.join("; ") : "dev";
+  // exceção aplicada nunca some da saída, nem em pendente/bloqueado
+  const detalhe = r.excecoes?.length ? `${base} (exceção do dono: ${r.excecoes.join(", ")})` : base;
   return `${r.estado}: ${detalhe}`;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

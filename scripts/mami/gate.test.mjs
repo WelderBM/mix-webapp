@@ -126,7 +126,9 @@ describe("mami/gate máquina de estado das labels (#673)", () => {
     const excecaoTransicao = { sha, de: "pronta", para: "liberada" };
     expect(avaliar({ ...base, checks: { ci: "failure" }, transicao, excecaoTransicao }).estado).toBe("bloqueado");
     expect(avaliar({ ...base, veredito: { bloqueantes: 1, sha }, transicao, excecaoTransicao }).estado).toBe("bloqueado");
-    expect(avaliar({ ...base, restrito: true, transicao, excecaoTransicao }).estado).toBe("bloqueado");
+    const restrito = avaliar({ ...base, restrito: true, transicao, excecaoTransicao });
+    expect(restrito.estado).toBe("bloqueado");
+    expect(restrito.bloqueios.join("; ")).toContain("arquivo restrito");
     expect(avaliar({ ...base, restrito: true, autorizacao: { sha }, transicao }).estado).toBe("bloqueado");
   });
   it("retrato de labels: uma estado:* por vez, desconhecida e divergência bloqueiam", () => {
@@ -140,6 +142,12 @@ describe("mami/gate máquina de estado das labels (#673)", () => {
     expect(divergente.estado).toBe("bloqueado");
     expect(divergente.bloqueios.join("; ")).toContain("estado:liberada");
     expect(avaliar({ ...base, transicao: { de: "pronta", para: "em-dev" }, labels: ["estado:em-dev", "reservada"] }).estado).toBe("liberado");
+    // transição declarada + retrato sem a label do destino: bloqueia
+    expect(avaliar({ ...base, transicao: { de: "pronta", para: "em-dev" }, labels: ["autonomo"] }).estado).toBe("bloqueado");
+    // exceção aplicada aparece na saída também em pendente (nunca silenciosa)
+    const pendente = avaliar({ ...base, checks: { ci: "pending" }, transicao: { de: "pronta", para: "liberada" }, excecaoTransicao: { sha, de: "pronta", para: "liberada" } });
+    expect(pendente.estado).toBe("pendente");
+    expect(formatarSaida(pendente)).toContain("exceção do dono");
   });
   it("sem transicao/labels o comportamento antigo não muda (workflow atual)", () => {
     expect(avaliar(base).estado).toBe("liberado");
