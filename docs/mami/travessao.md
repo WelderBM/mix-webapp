@@ -1,6 +1,6 @@
 # Travessão preditivo
 
-Esta é a **fatia 1** da #689, responsável pela decisão. A **fatia 2** ligará o módulo ao despachante e à regulação. A integração segue pendente.
+Esta é a **fatia 1** da #689, responsável pela decisão. A **fatia 2** entregou a integração com o [despachante e a regulação](despachante.md) na #698.
 
 O travessão reserva parte da janela de 5 horas para que o consumo caiba no orçamento semanal. Com piso de 42%, esperar uma leitura de 31% ou 26% já deixa a reserva comprometida. A decisão de reduzir trabalho vem antes, pelo tempo que falta até o piso.
 
@@ -168,7 +168,7 @@ Saída em stdout, com código 2. As linhas de log também vão para stderr.
 
 ## Integração e limites
 
-Na fatia 2, a cada ciclo de regulação de 15 min, avalie cada agente, aplique a transição e guarde o resultado. Consulte novamente antes de despachar e ao receber leitura nova de reset ou desbloqueio. Para alcançar o alerta de 5 min entre ciclos, programe nova consulta para cinco minutos antes de `cruzaPisoEm` e recalcule com dados atuais. O despachante deverá executar as ações e a retomada usando `transicao.estado`, que já considera a histerese.
+A cada ciclo de regulação de 15 min, avalie cada agente, aplique a transição e guarde o resultado. Consulte novamente antes de despachar e ao receber leitura nova de reset ou desbloqueio. Para alcançar o alerta de 5 min entre ciclos, programe nova consulta para cinco minutos antes de `cruzaPisoEm` e recalcule com dados atuais. O coordenador executa as ações e a retomada usando `transicao.estado`, que já considera a histerese.
 
 A taxa explícita deve ser um número finito não negativo. Se presente, `amostras` deve ser um array mesmo com taxa explícita. Sem taxa explícita, forneça `amostras` com `em` e `restante5hPct`. Só contam amostras válidas até agora, a partir da última subida do saldo. Em cada instante vale o maior saldo antes de detectar subidas. São necessários dois instantes distintos. Mudanças bruscas de ritmo podem antecipar o cruzamento.
 
