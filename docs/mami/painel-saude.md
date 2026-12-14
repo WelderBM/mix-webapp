@@ -12,11 +12,8 @@ uma parada em curso, quais gatilhos já dispararam.
 Não é:
 
 - autorização de merge nem substituto de revisão; o painel só descreve;
-- coleta automática. O painel não lê o GitHub sozinho. A entrada é o JSON
-  documentado abaixo, montado por quem roda a CLI. A fiação da coleta
-  automática dos eventos do GitHub (merges, reverts, paradas) para gerar esse
-  JSON é um follow-up nomeado: "MAMI: coleta automática de eventos para o
-  painel de saúde", ainda não aberto nem implementado.
+- coleta automática. A [coleta de eventos do GitHub](coleta-painel.md)
+  gera o JSON de entrada documentado abaixo.
 
 As funções exportadas são puras: não leem relógio, disco nem rede. Entrada
 inválida (timestamp fora do ISO 8601 estrito com fuso, data inexistente como
@@ -157,6 +154,12 @@ parada tolerada antes no dia e soma do dia abaixo de 30 min).
 
 Os números só valem para os eventos fornecidos na entrada. Evento não
 registrado não entra na conta: sem medição não é zero. Em particular,
+`percentualTempoParado` pode passar de 100% porque o numerador soma esperas
+simultâneas de frentes diferentes. O indicador mede a soma das esperas registradas,
+não a fração do relógio em que houve parada. Nas 48 horas até 14/12/2026 às
+11h28 UTC, foram 1037,6% com 50 esperas, muitas iniciadas antes da janela
+e recortadas ao período.
+
 `percentualTempoParado` tem a janela como denominador, então uma entrada sem
 paradas resulta em 0.0%, o que significa "nenhuma parada registrada na
 entrada", não "nenhuma parada aconteceu".
