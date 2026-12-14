@@ -75,7 +75,12 @@ export default function HomeClient({
   return (
     <main className="min-h-screen bg-slate-50 pb-8" style={themeStyles}>
       <StoreHeader />
-      <div className="mx-auto max-w-6xl">
+      <div
+        className={cn(
+          "mx-auto max-w-6xl",
+          activeSections.length > 0 && "[&:not(:empty)+#vitrines]:mt-4"
+        )}
+      >
         <RibbonUsageCarousel page="home" />
       </div>
 
