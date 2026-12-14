@@ -17,7 +17,8 @@ do PR, confere item a item e cita a rubrica usada no veredito.
   usada(s), head exato (SHA completo) e o que foi conferido de verdade.
   "Parece ok" sem conferir não é veredito.
 - PR sem tipo claro (só docs/fluxo): rubrica workflow + evidência mínima.
-- Achado real 🔴 bloqueante / 🟡 importante (legenda: manual, seção 9) corrige no mesmo PR e re-revisa no head novo; veredito
+- Achado real 🔴 bloqueante / 🟡 importante (legenda: manual, seção 9) corrige no mesmo PR e re-revisa no head novo; importante também segura o
+  merge, "0 bloqueantes" sozinho não libera com 🟡 aberto; veredito
   de head antigo não vale para head novo.
 
 ## 1. Visual (UI, layout, imagem, CSS)
