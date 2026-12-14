@@ -561,6 +561,7 @@ function processarLinhaComentarioHtml(linha, emComentarioHtmlInicial) {
 function extrairLinhasForaDeCodigo(linhas, linhasDefinicao) {
   const resultado = [];
   const linhasOriginaisSemComentario = [];
+  const fechosComentarioMultilinha = new Set();
   const cercasIndentadas = [];
   const comentariosHtmlInlineAbertos = [];
   let cercaAtiva = null;
@@ -618,6 +619,9 @@ function extrairLinhasForaDeCodigo(linhas, linhasDefinicao) {
 
     // Comentários HTML: bloco multilinha só abre com ^ {0,3}<!--; código inline só protege a abertura e, dentro de comentário, o primeiro --> fecha.
     const estadoLinha = processarLinhaComentarioHtml(linha, emComentarioHtml);
+    // I86: a linha inteira do fecho pertence ao tipo 2. Preserve a sobra
+    // para títulos HTML já abertos, sem iniciar outro bloco Markdown.
+    if (emComentarioHtml && !estadoLinha.emComentarioHtml) fechosComentarioMultilinha.add(i);
     emComentarioHtml = estadoLinha.emComentarioHtml;
     if (estadoLinha.inlineAberto) {
       comentariosHtmlInlineAbertos.push(linha);
@@ -634,6 +638,7 @@ function extrairLinhasForaDeCodigo(linhas, linhasDefinicao) {
   return {
     linhas: resultado,
     linhasOriginaisSemComentario,
+    fechosComentarioMultilinha,
     blocoCodigoAberto: cercaAtiva !== null,
     cercasIndentadas,
     comentarioHtmlAberto: emComentarioHtml,
@@ -2569,10 +2574,10 @@ function encontrarHeadingsHtml(
     });
   };
 
-  // I79/I84: no bloco tipo 6, só atravessamos comentário com o prefixo
+  // I79/I89/I90: sem continuação preguiçosa no tipo 6. Toda linha exige o prefixo
   // completo do container. O texto oculto nunca entra no título.
   const interrompeHtml = (j, texto) => {
-    if (linhas[j] !== null) return REGEX_BRANCO_ASCII.test(texto);
+    if (linhas[j] !== null && REGEX_BRANCO_ASCII.test(texto)) return true;
     return removerContextoContinuacao(fonte[j], estrutura, {
       exigirListaMinimo: true,
       exigirCitacao: true,
@@ -3083,11 +3088,26 @@ function encontrarHeadingsHtml(
   return encontrados;
 }
 
+// I86/I87: o recuo da abertura é relativo ao container que a linha mantém.
+// A sobra após o fecho não muda o tipo do bloco. Dentro de HTML tipo 6,
+// encontrarHeadingsHtml continua lendo a sobra visível.
+function classificarComentario(original, visivel, estrutura, fechaMultilinha) {
+  if (fechaMultilinha) return 'bloco';
+  if (visivel === original || visivel === '') return null;
+  const { resto, col } = resolverContextoLinha(original, estrutura);
+  const { texto, nivelLista } = analisarContextoContainer(resto, col);
+  // Um marcador novo continua visível para a validação de passos.
+  if (nivelLista > 0 && visivel !== null) return null;
+  if (/^ {0,3}<!--/.test(texto)) return 'bloco';
+  if (visivel === null) return /^ {4,}<!--/.test(texto) ? 'inline' : 'bloco';
+  return null;
+}
+
 function detectarSetext(
   linhas,
   linhasOriginaisSemComentario,
   indice,
-  { fonte, linhasDefinicao, incluirLista = false, estruturaBase = [], definicoesReferencia = null } = {},
+  { fonte, fechosComentarioMultilinha, linhasDefinicao, incluirLista = false, estruturaBase = [], definicoesReferencia = null } = {},
 ) {
   let estrutura = [];
   let textoInicial = '';
@@ -3125,7 +3145,12 @@ function detectarSetext(
 
   for (let j = indice + 1; j < linhas.length; j += 1) {
     // Um comentário tipo 2 interrompe o parágrafo antes do sublinhado.
-    if (linhas[j] === null || linhasDefinicao.has(j)) break;
+    if (linhasDefinicao.has(j)) break;
+    const comentario = classificarComentario(
+      fonte[j], linhas[j], estrutura, fechosComentarioMultilinha.has(j),
+    );
+    if (comentario === 'bloco') break;
+    if (comentario === 'inline') continue;
     const tipoSublinhado = obterTipoSublinhadoSetextContainer(
       linhasOriginaisSemComentario,
       j,
@@ -3205,6 +3230,7 @@ export function parsePadrao(markdown) {
   const {
     linhas,
     linhasOriginaisSemComentario,
+    fechosComentarioMultilinha,
     blocoCodigoAberto,
     cercasIndentadas,
     comentarioHtmlAberto,
@@ -3240,7 +3266,14 @@ export function parsePadrao(markdown) {
   let itemListaReleitura = null;
   for (let i = 0; i < linhas.length; i += 1) {
     if (continuacoesDefinicao.has(i)) continue;
-    const ocultada = linhas[i] === null;
+    const baseRel = itemListaReleitura
+      ? [{ tipo: 'lista', largura: itemListaReleitura.indentConteudo }]
+      : [];
+    const comentario = classificarComentario(
+      fonte[i], linhas[i], baseRel, fechosComentarioMultilinha.has(i),
+    );
+    if (comentario === 'inline') continue;
+    const ocultada = comentario === 'bloco';
     const linha = ocultada || linhasDefinicao.has(i) ? fonte[i] : linhas[i];
     // I78: linha só com NBSP/U+2003/FF não é branca e `\u00a0## Releitura` é parágrafo, não seção.
     const aparada = aparaBrancoAscii(linha);
@@ -3268,7 +3301,11 @@ export function parsePadrao(markdown) {
       }
       continue;
     }
-    if (!emCitacao && REGEX_SECAO_RELEITURA_GERAL.test(aparada)) {
+    const recuo = calcularIndentacaoLinha(linha);
+    const noItem = !emCitacao && itemListaReleitura !== null && recuo >= itemListaReleitura.indentConteudo;
+    const recuoRelativo = noItem ? recuo - itemListaReleitura.indentConteudo : recuo;
+
+    if (!emCitacao && recuoRelativo < 4 && REGEX_SECAO_RELEITURA_GERAL.test(aparada)) {
       contagemSecaoReleitura += 1;
       emReleituraValida = REGEX_SECAO_RELEITURA_EXATA.test(aparada);
       itemListaReleitura = null;
@@ -3277,11 +3314,7 @@ export function parsePadrao(markdown) {
     const matchAtxRel = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(textoSemCitacao);
     if (matchAtxRel) {
       const nivelAtxRel = matchAtxRel[1].length;
-      const dentroDeItemIndentado =
-        !emCitacao &&
-        itemListaReleitura !== null &&
-        calcularIndentacaoLinha(linha) >= itemListaReleitura.indentConteudo;
-      if (dentroDeItemIndentado) {
+      if (noItem) {
         itemListaReleitura.viuLinhaEmBranco = true;
       } else if (!emCitacao) {
         itemListaReleitura = null;
@@ -3291,13 +3324,10 @@ export function parsePadrao(markdown) {
       }
       continue;
     }
-    const headingsHtml = encontrarHeadingsHtml(linhas, i, [], { fonte });
-    const primeiroTopoHtml = headingsHtml.find((h) => h.ehInicioLinha && !h.emContainer);
+    const headingsHtml = encontrarHeadingsHtml(linhas, i, baseRel, { fonte, ignorarCodigoIndentado: true });
+    const primeiroTopoHtml = headingsHtml.find((h) => h.ehInicioLinha || (noItem && h.ehInicioConteudo));
     if (primeiroTopoHtml) {
-      const dentroDeItemIndentado =
-        itemListaReleitura !== null &&
-        calcularIndentacaoLinha(linha) >= itemListaReleitura.indentConteudo;
-      if (dentroDeItemIndentado) {
+      if (noItem) {
         itemListaReleitura.viuLinhaEmBranco = true;
       } else {
         itemListaReleitura = null;
@@ -3328,7 +3358,9 @@ export function parsePadrao(markdown) {
     if (!emContinuacaoPreguicosaRel) {
       const setextRel = detectarSetext(linhas, linhasOriginaisSemComentario, i, {
         fonte,
+        fechosComentarioMultilinha,
         incluirLista: false,
+        estruturaBase: noItem ? baseRel : [],
         linhasDefinicao,
       });
       if (setextRel) {
@@ -3374,7 +3406,13 @@ export function parsePadrao(markdown) {
     // definição aberta na linha inicial — que já fixou pilhaContainers como na coleta e não abriu
     // parágrafo. Não abre/fecha container nem vira heading, item de lista ou passo próprio.
     if (continuacoesDefinicao.has(i)) continue;
-    if (linhas[i] === null) {
+    const comentario = classificarComentario(
+      fonte[i], linhas[i], pilhaContainers, fechosComentarioMultilinha.has(i),
+    );
+    if (comentario === 'inline') continue;
+    if (comentario === 'bloco') {
+      // A sobra não inicia parágrafo, mas um passo visível ainda precisa ser validado.
+      if (emProximosPassos && linhas[i] !== null) coletarPasso(linhas[i], linhas[i].trim());
       pilhaContainers = resolverContextoLinha(fonte[i], pilhaContainers).prefixoAtivo;
       emParagrafo = false;
       continue;
@@ -3520,6 +3558,7 @@ export function parsePadrao(markdown) {
     if (!emContinuacaoPreguicosa) {
       const setext = detectarSetext(linhas, linhasOriginaisSemComentario, i, {
         fonte,
+        fechosComentarioMultilinha,
         incluirLista: true,
         linhasDefinicao,
         estruturaBase: resPilha.prefixoAtivo,
@@ -3567,7 +3606,11 @@ export function parsePadrao(markdown) {
 
     if (!emProximosPassos) continue;
 
-    // 6) Coleta passos (inclusive sob citação quando seção em citação/lista foi aberta) e linhas malformadas.
+    coletarPasso(linha, aparada);
+  }
+
+  function coletarPasso(linha, aparada) {
+    // Coleta passos (inclusive sob citação quando seção em citação/lista foi aberta) e linhas malformadas.
     const linhaItem = /^[ \t]*>/.test(linha) ? removerPrefixoCitacaoFlexivel(linha) : linha;
     const matchItem = /^[ \t]*-[ \t]+\[([ xX])\][ \t]+(\S.*)$/.exec(linhaItem);
     if (!matchItem) {
@@ -3577,7 +3620,7 @@ export function parsePadrao(markdown) {
       ) {
         passosMalformados.push(aparada);
       }
-      continue;
+      return;
     }
 
     const concluido = matchItem[1].toLowerCase() === 'x';

@@ -5646,6 +5646,79 @@ lazy
         }
       });
 
+    it.each(['', '<!-- a --> x', '   <!--a-->x', '   <!-- c -->'])(
+      'I86/I87: %j interrompe o parágrafo com até três colunas', (linha) => {
+        for (const titulo of ['Resumo', 'Próximos passos']) {
+          const md = FIXTURE_PADRAO_VALIDO + `\n${titulo}\n${linha}\n===\n\n${vencido}`;
+          expect(validarSecoes(md, 1)).toEqual(['passo-vencido']);
+        }
+        expect(validarItem(`- texto\n${linha}\nNotas\n===\n${reler}`).ok).toBe(false);
+        conferir(`> <h2>Próximos\n${linha}\n> passos</h2>`, false);
+      });
+
+    it.each(['', '<!-- a\nb -->', '<!-- a\nb --> x', '   <!-- a\nb\n    c -->x'])(
+      'I86: o fechamento multilinha em %j não inicia outro setext', (bloco) => {
+        const base = FIXTURE_PADRAO_VALIDO;
+        expect(validarSecoes(base + `\nResumo\n${bloco}\n===\n\n${vencido}`, 1)).toEqual(['passo-vencido']);
+        expect(validarSecoes(base + `\nPróximos passos\n${bloco}\n===\n`, 1)).toEqual([]);
+        expect(validarItem(`- texto\n${bloco}\n===\n${reler}`).ok).toBe(true);
+        conferir(`- <h2>Próximos\n${bloco}\n  passos</h2>`, false);
+        conferir(`> <h2>Próximos\n${bloco}\n> passos</h2>`, false);
+      });
+
+    it.each(['<!-- a -->', '<!-- a\nb -->'])('I86: valida passo após %j', (bloco) => {
+      expect(validarSecoes(FIXTURE_PADRAO_VALIDO + `\n${bloco} ${vencido}`, 1)).toEqual(['passo-vencido']);
+    });
+
+    it('I86/I79: o tipo 6 mantém a sobra visível do fechamento no mesmo item', () => {
+      conferir('- <h2>Próximos\n  <!-- a\n  b --> passos</h2>', true);
+    });
+
+    it.each(['    x', '    <!-- c -->', '\t<!-- c -->', '     <!-- c -->'])(
+      'I87: %j continua o parágrafo setext', (linha) => {
+        const md = FIXTURE_PADRAO_VALIDO + `\n## Outra\n\nPróximos passos\n${linha}\n===\n\n${vencido}`;
+        expect(validarSecoes(md, 2)).toEqual(['secao-duplicada', 'secao-malformada', 'passo-vencido']);
+        expect(validarSecoes(FIXTURE_PADRAO_VALIDO + `\nNotas\n${linha}\n===\n\n- livre`, 1)).toEqual([]);
+      });
+
+    it.each(['    ', '\t', '- texto\n\n      '])('I88: código com prefixo %j', (prefixo) => {
+      for (const titulo of ['Releitura obrigatória no início de ciclo', 'Próximos passos']) {
+        for (const exemplo of [`## ${titulo}`, `<h2>${titulo}</h2>`, `${titulo}\n    ===`]) {
+          expect(validarSecoes(FIXTURE_PADRAO_VALIDO + `\n## Outra\n\n${prefixo}${exemplo}`, 1)).toEqual([]);
+        }
+      }
+    });
+
+    it('I88: código no item preserva a validação do próprio passo', () => {
+      const codigo = '\n\n      ## Releitura obrigatória no início de ciclo';
+      expect(validarSecoes(FIXTURE_PADRAO_VALIDO + codigo, 1)).toEqual([]);
+      for (const fim of ['', codigo, '\n\n      ## Próximos passos']) {
+        expect(validarSecoes(FIXTURE_PADRAO_VALIDO + '\n- texto' + fim, 1)).toEqual(['passo-malformado']);
+      }
+    });
+
+    it.each([1, 2, 3])('I88: %i espaços ainda permitem duplicada', (n) => {
+      const md = FIXTURE_PADRAO_VALIDO + `\n## Outra\n\n${' '.repeat(n)}## Releitura obrigatória no início de ciclo`;
+      expect(validarSecoes(md, 1)).toEqual(['secao-duplicada']);
+    });
+
+    it.each(['', '<!-- nota -->', '<!-- nota --> x', 'texto'])(
+      'I89: %j encerra HTML do item na releitura', (linha) => {
+        for (const inicio of ['texto', '[r]: /x']) {
+          const base = `- ${inicio}\n  <h2>Outra`;
+          const r = validarItem(`${base}\n${linha}\n## Outra seção\n</h2>\n${reler}`);
+          expect(r.problemas.map((p) => p.codigo)).toEqual(['releitura-ausente']);
+          expect(validarItem(`${base}\n  <!-- nota -->\n  ## Outra seção\n  </h2>\n${reler}`).ok).toBe(true);
+        }
+      });
+
+    it.each(['', '\n', '<!-- nota -->\n', 'texto solto\n'])(
+      'I90: HTML exige recuo do item antes do passo com %j', (meio) => {
+        const base = FIXTURE_PADRAO_VALIDO + '  <h2>Outra\n';
+        expect(validarSecoes(base + meio + vencido + '\n</h2>', 1)).toEqual(['passo-vencido']);
+        expect(validarSecoes(base + '  continua\n  </h2>', 1)).toEqual([]);
+      });
+
     it('I79: preserva a citação através do comentário e respeita branco relativo real', () => {
       conferir('> <h2>Próximos\n> <!-- nota -->\n> passos</h2>', true);
       conferir('> <h2>Próximos\n>   \n> passos</h2>', false);
