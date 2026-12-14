@@ -15,7 +15,10 @@
 // - despacho: { id, issue, criterio, aceite: [{ id, descricao }], dono,
 //   arquivos: [paths relativos], porte, despachadoEm, tentativa, itemParada? }
 // - reservas: [{ id, dono, arquivos, ativa }] vindas do registro de frentes
-//   (entrada pura; este módulo não lê nem grava o registro).
+//   (entrada pura; este módulo não lê nem grava o registro). Em avaliarCiclo
+//   só reservas ausentes (undefined) valem lista vazia; null barra.
+// Identificadores (id, dono, aceite.id) não aceitam espaço nas pontas.
+// Caminhos são comparados sem diferenciar maiúsculas de minúsculas.
 // - confirmacao: { id, dono, confirmadoEm }
 // - checkpoints: [{ id, dono, em, nota }]
 // - retorno: { id, dono, retornadoEm, resultado, evidencias: [{ aceiteId, evidencia }] }
@@ -41,6 +44,15 @@ function texto(valor) {
   return typeof valor === "string" && valor.trim() !== "";
 }
 
+// Identificador: texto não vazio e sem espaço nas pontas ("A1" ≠ " A1 ").
+function identificador(valor) {
+  return texto(valor) && valor === valor.trim();
+}
+
+function tentativaEsgotada(valor) {
+  return Number.isInteger(valor) && valor > LIMITE_TENTATIVAS;
+}
+
 function objeto(valor) {
   return typeof valor === "object" && valor !== null && !Array.isArray(valor);
 }
@@ -49,10 +61,11 @@ function ausente(valor) {
   return valor === undefined || valor === null;
 }
 
-// Date.parse sozinho aceita formatos locais e normaliza até 30 de fevereiro.
+// Date.parse sozinho aceita formatos locais e normaliza até 30 de fevereiro
+// e T24:00. Hora 00-23, minuto/segundo 00-59 e fuso ±(00-14):(00-59).
 function instante(valor) {
   if (typeof valor !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(valor)) {
+      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.test(valor)) {
     return NaN;
   }
   const dia = valor.slice(0, 10);
@@ -80,9 +93,13 @@ function caminho(valor) {
 }
 
 // Mesmo caminho ou diretório ancestral, com fronteira de segmento:
-// "a/b" colide com "a/b/c", mas "a/b" não colide com "a/bc".
+// "a/b" colide com "a/b/c", mas "a/b" não colide com "a/bc". Sem diferenciar
+// caixa: "Scripts/Mami" colide com "scripts/mami/x.mjs" (fail-closed em
+// sistema de arquivos case-insensitive).
 function sobrepoe(a, b) {
-  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 }
 
 function validarArquivos(lista) {
@@ -99,11 +116,13 @@ function validarArquivos(lista) {
       erros.push(`arquivo ${indice + 1}: caminho relativo inválido (absoluto, "..", "." ou vazio)`);
       continue;
     }
-    if (vistos.has(alvo)) {
+    // Duplicado comparado sem caixa; a grafia original segue no retorno.
+    const chave = alvo.toLowerCase();
+    if (vistos.has(chave)) {
       erros.push(`arquivo duplicado: ${alvo}`);
       continue;
     }
-    vistos.add(alvo);
+    vistos.add(chave);
     arquivos.push(alvo);
   }
   return { arquivos, erros };
@@ -117,8 +136,8 @@ function validarAceite(aceite) {
   const vistos = new Set();
   for (let indice = 0; indice < aceite.length; indice += 1) {
     const item = aceite[indice];
-    if (!objeto(item) || !texto(item.id)) {
-      erros.push(`aceite ${indice + 1}: sem id`);
+    if (!objeto(item) || !identificador(item.id)) {
+      erros.push(`aceite ${indice + 1}: sem id válido (texto sem espaço nas pontas)`);
       continue;
     }
     if (vistos.has(item.id)) {
@@ -131,7 +150,7 @@ function validarAceite(aceite) {
   return erros;
 }
 
-function conflitosDeDono(id, arquivos, reservas) {
+function conflitosDeDono(id, dono, arquivos, reservas) {
   if (!Array.isArray(reservas)) return ["reservas inválidas: não dá para provar dono exclusivo"];
   const motivos = [];
   for (let indice = 0; indice < reservas.length; indice += 1) {
@@ -142,16 +161,23 @@ function conflitosDeDono(id, arquivos, reservas) {
       continue;
     }
     if (!reserva.ativa) continue;
-    if (!texto(reserva.id) || !texto(reserva.dono)) {
-      motivos.push(`${posicao}: ativa sem id ou dono`);
+    if (!identificador(reserva.id) || !identificador(reserva.dono)) {
+      motivos.push(`${posicao}: ativa sem id ou dono válido`);
       continue;
     }
-    // A própria frente não conflita consigo mesma.
-    if (texto(id) && reserva.id === id) continue;
+    // Fail-closed: arquivos da reserva são validados antes de qualquer dispensa,
+    // inclusive a da própria frente.
     const alvo = validarArquivos(reserva.arquivos);
     if (alvo.erros.length > 0) {
       motivos.push(`${posicao} (${reserva.id}): arquivos inválidos, dono exclusivo não verificável`);
       continue;
+    }
+    if (reserva.id === id) {
+      // A própria frente (mesmo id E mesmo dono) não conflita consigo mesma.
+      if (identificador(dono) && reserva.dono === dono) continue;
+      motivos.push(
+        `conflito de dono exclusivo: frente ${reserva.id} ainda reservada por ${reserva.dono}`,
+      );
     }
     for (const meu of arquivos) {
       for (const dele of alvo.arquivos) {
@@ -177,11 +203,11 @@ export function validarDoR(despacho, reservas = []) {
   }
   const { id, issue, criterio, aceite, dono, arquivos, porte, despachadoEm, tentativa } = despacho;
   const motivos = [];
-  if (!texto(id)) motivos.push("id ausente ou inválido");
+  if (!identificador(id)) motivos.push("id ausente ou inválido (texto sem espaço nas pontas)");
   if (!Number.isInteger(issue) || issue <= 0) motivos.push("issue deve ser inteiro positivo");
   if (!texto(criterio)) motivos.push("critério ausente");
   motivos.push(...validarAceite(aceite));
-  if (!texto(dono)) motivos.push("dono ausente ou inválido");
+  if (!identificador(dono)) motivos.push("dono ausente ou inválido (texto sem espaço nas pontas)");
   const alvo = validarArquivos(arquivos);
   motivos.push(...alvo.erros);
   const ttlMinutos = ttlParaPorte(porte);
@@ -196,7 +222,7 @@ export function validarDoR(despacho, reservas = []) {
   if (!ausente(despacho.itemParada) && itemParada(despacho.itemParada) === null) {
     motivos.push(`itemParada desconhecido na lista de parada: ${String(despacho.itemParada)}`);
   }
-  motivos.push(...conflitosDeDono(id, alvo.arquivos, reservas));
+  motivos.push(...conflitosDeDono(id, dono, alvo.arquivos, reservas));
   const expiraEm = ttlMinutos !== null && Number.isFinite(inicio)
     ? iso(inicio + ttlMinutos * MINUTO_MS)
     : null;
@@ -302,11 +328,23 @@ export function validarRetorno(despacho, retorno) {
     }
   }
   if (motivos.length === 0) return { podeFechar: true, escalonar: false, escalonamento: null, motivos };
-  const escalonamento = decidirEscalonamento({
-    motivo: motivos[0],
-    tentativa: objeto(despacho) ? despacho.tentativa : undefined,
-    itemParada: objeto(despacho) ? despacho.itemParada : undefined,
-  });
+  const tentativa = objeto(despacho) ? despacho.tentativa : undefined;
+  // Erro de preenchimento de DoR não acorda humanos: vai ao coordenador.
+  // Exceção: tentativa acima do limite segue a ordem com item de parada.
+  const escalonamento = !dor.podeDespachar && !tentativaEsgotada(tentativa)
+    ? {
+        escalonar: true,
+        destino: "coordenador",
+        ordem: [...ORDEM_ESCALONAMENTO],
+        acordarWelder: false,
+        acordarDona: false,
+        motivo: `despacho inválido: escalonar ao coordenador sem acordar humanos (${motivos[0]})`,
+      }
+    : decidirEscalonamento({
+        motivo: motivos[0],
+        tentativa,
+        itemParada: objeto(despacho) ? despacho.itemParada : undefined,
+      });
   return { podeFechar: false, escalonar: true, escalonamento, motivos };
 }
 
@@ -380,7 +418,8 @@ export function avaliarCiclo(entrada) {
   };
   if (!objeto(entrada)) return { ...base, estado: "barrado-dor", motivos: ["entrada inválida"] };
   const { despacho, confirmacao, checkpoints, retorno } = entrada;
-  const reservas = ausente(entrada.reservas) ? [] : entrada.reservas;
+  // Só reservas ausentes valem lista vazia; null barra (fail-closed), como em validarDoR.
+  const reservas = entrada.reservas === undefined ? [] : entrada.reservas;
   const dor = validarDoR(despacho, reservas);
   const comum = { ...base, ttlMinutos: dor.ttlMinutos, expiraEm: dor.expiraEm };
   const escalonado = (motivos, escalonamento) => ({
@@ -393,8 +432,13 @@ export function avaliarCiclo(entrada) {
   if (!dor.podeDespachar) {
     const tentativa = objeto(despacho) ? despacho.tentativa : undefined;
     // Tentativa acima do limite: além de barrar, o impasse sobe.
-    if (Number.isInteger(tentativa) && tentativa > LIMITE_TENTATIVAS) {
-      const esc = decidirEscalonamento({ motivo: "tentativas esgotadas na entrada", tentativa });
+    // O item de parada decide se acorda quem autoriza; desconhecido cai no coordenador.
+    if (tentativaEsgotada(tentativa)) {
+      const esc = decidirEscalonamento({
+        motivo: "tentativas esgotadas na entrada",
+        tentativa,
+        itemParada: despacho.itemParada,
+      });
       return { ...comum, estado: "barrado-dor", motivos: dor.motivos, ...sinais(esc) };
     }
     return { ...comum, estado: "barrado-dor", motivos: dor.motivos };
@@ -457,7 +501,18 @@ export function avaliarCiclo(entrada) {
     if (momento < confirmadoEm) {
       return escalonado([...motivos, "retorno anterior à confirmação de início"], COORDENADOR);
     }
-    const linhaDoTempo = [confirmadoEm, ...marcos.filter((marco) => marco <= momento), momento];
+    // Retorno é terminal: checkpoint válido depois dele é inconsistência, não fecha.
+    const posteriores = marcos.filter((marco) => marco > momento);
+    if (posteriores.length > 0) {
+      return escalonado(
+        [
+          ...motivos,
+          `checkpoint posterior ao retorno (${iso(posteriores[0])} > ${iso(momento)}): inconsistência temporal, não fecha`,
+        ],
+        COORDENADOR,
+      );
+    }
+    const linhaDoTempo = [confirmadoEm, ...marcos, momento];
     const registrados = atrasosDeCheckpoint(linhaDoTempo, intervaloMs)
       .map((motivo) => `${motivo} (registrado; não barra o fechamento)`);
     return {
@@ -496,9 +551,9 @@ function errosEvento(evento) {
   const erros = [];
   if (evento.versao !== VERSAO_LOG) erros.push(`versao deve ser ${VERSAO_LOG}`);
   if (!TIPOS_LOG.includes(evento.tipo)) erros.push(`tipo fora de ${TIPOS_LOG.join("|")}`);
-  if (!texto(evento.id)) erros.push("id ausente");
+  if (!identificador(evento.id)) erros.push("id ausente");
   if (!Number.isFinite(instante(evento.em))) erros.push("em ausente ou não é ISO 8601 com fuso");
-  if (!texto(evento.dono)) erros.push("dono ausente");
+  if (!identificador(evento.dono)) erros.push("dono ausente");
   if (evento.tipo === "despacho") {
     if (!Number.isInteger(evento.issue) || evento.issue <= 0) erros.push("issue inválida");
     if (ttlParaPorte(evento.porte) === null) erros.push("porte inválido");
@@ -507,19 +562,30 @@ function errosEvento(evento) {
   } else if (evento.tipo === "checkpoint") {
     if (!texto(evento.nota)) erros.push("checkpoint sem nota");
   } else if (evento.tipo === "retorno") {
+    if (!RESULTADOS.includes(evento.resultado)) {
+      erros.push(`resultado ausente ou fora de ${RESULTADOS.join("|")}`);
+    }
     const { evidencias } = evento;
-    if (!Array.isArray(evidencias) || evidencias.length === 0) {
-      erros.push("retorno sem evidências");
-    } else {
-      for (let indice = 0; indice < evidencias.length; indice += 1) {
-        const item = evidencias[indice];
-        if (!objeto(item) || !texto(item.aceiteId) || !texto(item.evidencia)) {
-          erros.push(`evidência ${indice + 1} inválida`);
+    if (evento.resultado === "concluido" && (!Array.isArray(evidencias) || evidencias.length === 0)) {
+      erros.push("retorno concluido sem evidências");
+    } else if (!ausente(evidencias)) {
+      if (!Array.isArray(evidencias)) {
+        erros.push("evidencias não é lista");
+      } else {
+        const vistos = new Set();
+        for (let indice = 0; indice < evidencias.length; indice += 1) {
+          const item = evidencias[indice];
+          if (!objeto(item) || !identificador(item.aceiteId) || !texto(item.evidencia)) {
+            erros.push(`evidência ${indice + 1} inválida`);
+            continue;
+          }
+          if (vistos.has(item.aceiteId)) {
+            erros.push(`evidência ${indice + 1}: aceiteId ${item.aceiteId} duplicado`);
+            continue;
+          }
+          vistos.add(item.aceiteId);
         }
       }
-    }
-    if (!ausente(evento.resultado) && !RESULTADOS.includes(evento.resultado)) {
-      erros.push("resultado inválido");
     }
   } else if (evento.tipo === "escalonamento") {
     if (!DESTINOS.includes(evento.destino)) erros.push(`destino fora de ${DESTINOS.join("|")}`);
@@ -569,10 +635,15 @@ export function parseLog(textoLog) {
   if (itens.length > 0) {
     const primeiro = itens[0].evento;
     if (primeiro.tipo !== "despacho") erros.push("primeiro evento deve ser despacho");
+    // Retorno concluido precisa caber em despacho.em + TTL do porte (limite exato incluído).
+    const ttl = primeiro.tipo === "despacho" ? ttlParaPorte(primeiro.porte) : null;
+    const limiteTtl = ttl === null ? NaN : instante(primeiro.em) + ttl * MINUTO_MS;
     let anterior = -Infinity;
     let temInicio = false;
     let temRetorno = false;
     let terminal = null;
+    // Depois de retorno falhou/bloqueado só cabe o escalonamento que o segue.
+    let soEscalonamento = null;
     for (let indice = 0; indice < itens.length; indice += 1) {
       const { numero, evento } = itens[indice];
       const onde = `linha ${numero}`;
@@ -581,7 +652,11 @@ export function parseLog(textoLog) {
       const momento = instante(evento.em);
       if (momento < anterior) erros.push(`${onde}: fora de ordem cronológica`);
       anterior = Math.max(anterior, momento);
-      if (terminal !== null) erros.push(`${onde}: evento após ${terminal} (terminal)`);
+      if (terminal !== null) {
+        erros.push(`${onde}: evento após ${terminal} (terminal)`);
+      } else if (soEscalonamento !== null && evento.tipo !== "escalonamento") {
+        erros.push(`${onde}: após ${soEscalonamento} só cabe escalonamento`);
+      }
       if (evento.tipo === "despacho") {
         if (indice > 0) erros.push(`${onde}: despacho repetido ou fora da primeira posição`);
       } else if (evento.tipo === "inicio") {
@@ -593,7 +668,14 @@ export function parseLog(textoLog) {
         if (!temInicio) erros.push(`${onde}: retorno antes do inicio`);
         if (temRetorno) erros.push(`${onde}: retorno repetido`);
         temRetorno = true;
-        terminal = "retorno";
+        if (evento.resultado === "concluido") {
+          if (!(momento <= limiteTtl)) {
+            erros.push(`${onde}: retorno concluido fora do TTL (circuit-breaker), não fecha`);
+          }
+          terminal = "retorno concluido";
+        } else {
+          soEscalonamento = `retorno ${evento.resultado}`;
+        }
       } else if (evento.tipo === "escalonamento") {
         terminal = "escalonamento";
       }

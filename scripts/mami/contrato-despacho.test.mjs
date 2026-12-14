@@ -138,6 +138,16 @@ describe("validarDoR", () => {
     [{ tentativa: 1.5 }, /tentativa/],
     [{ tentativa: 4 }, /limite/],
     [{ itemParada: "inventado" }, /itemParada/],
+    [{ arquivos: ["a.md", "A.md"] }, /duplicado/],
+    [{ arquivos: ["docs/Mami/x.md", "docs/mami/X.md"] }, /duplicado/],
+    [{ id: " frente-691-a " }, /^id/],
+    [{ dono: " agente-codex " }, /dono/],
+    [{ aceite: [{ id: " A1 ", descricao: "x" }] }, /aceite 1/],
+    [{ despachadoEm: "2026-12-14T24:00:00Z" }, /despachadoEm/],
+    [{ despachadoEm: "2026-12-14T10:60:00Z" }, /despachadoEm/],
+    [{ despachadoEm: "2026-12-14T10:00:60Z" }, /despachadoEm/],
+    [{ despachadoEm: "2026-12-14T10:00:00+15:00" }, /despachadoEm/],
+    [{ despachadoEm: "2026-12-14T10:00:00+03:60" }, /despachadoEm/],
   ];
   for (const [extra, padrao] of casos) {
     it(`barra ${JSON.stringify(extra)}`, () => {
@@ -192,6 +202,48 @@ describe("validarDoR", () => {
     expect(
       validarDoR(despachoBase(), [{ id: "x", dono: "y", arquivos: ["../a"], ativa: true }]).podeDespachar,
     ).toBe(false);
+  });
+
+  it("reserva ativa com o mesmo id e outro dono barra (dono exclusivo)", () => {
+    const sobreposta = [
+      { id: ID, dono: "agente-claude", arquivos: ["scripts/mami/contrato-despacho.mjs"], ativa: true },
+    ];
+    const r = validarDoR(despachoBase(), sobreposta);
+    expect(r.podeDespachar).toBe(false);
+    expect(temMotivo(r, /agente-claude/)).toBe(true);
+    const semSobreposicao = [{ id: ID, dono: "agente-claude", arquivos: ["outro/arquivo.md"], ativa: true }];
+    const s = validarDoR(despachoBase(), semSobreposicao);
+    expect(s.podeDespachar).toBe(false);
+    expect(temMotivo(s, /ainda reservada por agente-claude/)).toBe(true);
+  });
+
+  it("reserva da própria frente com arquivos inválidos fecha", () => {
+    const reservas = [{ id: ID, dono: DONO, arquivos: ["../x.md"], ativa: true }];
+    expect(validarDoR(despachoBase(), reservas).podeDespachar).toBe(false);
+  });
+
+  it("reserva ativa com id ou dono com espaço nas pontas fecha", () => {
+    const reservas = [{ id: ` ${ID} `, dono: DONO, arquivos: ["outro/x.md"], ativa: true }];
+    expect(validarDoR(despachoBase(), reservas).podeDespachar).toBe(false);
+    const dono = [{ id: "frente-outra", dono: " agente-y ", arquivos: ["outro/x.md"], ativa: true }];
+    expect(validarDoR(despachoBase(), dono).podeDespachar).toBe(false);
+  });
+
+  it("conflito por diferença de caixa barra preservando a grafia original", () => {
+    const diretorio = [{ id: "frente-outra", dono: "agente-claude", arquivos: ["Scripts/Mami"], ativa: true }];
+    const r = validarDoR(despachoBase(), diretorio);
+    expect(r.podeDespachar).toBe(false);
+    expect(temMotivo(r, /scripts\/mami\/contrato-despacho\.mjs colide com Scripts\/Mami/)).toBe(true);
+    const arquivo = [
+      { id: "frente-outra", dono: "agente-claude", arquivos: ["DOCS/mami/Contrato-Despacho.md"], ativa: true },
+    ];
+    expect(validarDoR(despachoBase(), arquivo).podeDespachar).toBe(false);
+  });
+
+  it("aceita hora e fuso nos limites reais", () => {
+    for (const despachadoEm of ["2026-12-14T23:59:59Z", "2026-12-14T10:00:00+14:00", "2026-12-14T10:00:00-12:00"]) {
+      expect(validarDoR(despachoBase({ despachadoEm })).podeDespachar).toBe(true);
+    }
   });
 });
 
@@ -313,6 +365,28 @@ describe("validarRetorno", () => {
     expect(validarRetorno(undefined, retornoBase(10)).podeFechar).toBe(false);
     expect(validarRetorno(despachoBase({ aceite: [] }), retornoBase(10)).podeFechar).toBe(false);
   });
+
+  it("erro de DoR escala ao coordenador sem acordar humanos, mesmo com itemParada", () => {
+    for (const itemParada of ["producao", "politica-loja"]) {
+      const r = validarRetorno(despachoBase({ aceite: [], itemParada }), retornoBase(10));
+      expect(r.podeFechar).toBe(false);
+      expect(r.escalonar).toBe(true);
+      expect(r.escalonamento.destino).toBe("coordenador");
+      expect(r.escalonamento.acordarWelder).toBe(false);
+      expect(r.escalonamento.acordarDona).toBe(false);
+    }
+  });
+
+  it("tentativa acima do limite escala conforme a lista de parada", () => {
+    const welder = validarRetorno(despachoBase({ tentativa: 4, itemParada: "producao" }), retornoBase(10));
+    expect(welder.podeFechar).toBe(false);
+    expect(welder.escalonamento.destino).toBe("Welder");
+    expect(welder.escalonamento.acordarWelder).toBe(true);
+    const chefe = validarRetorno(despachoBase({ tentativa: 4 }), retornoBase(10));
+    expect(chefe.escalonamento.destino).toBe("revisor-chefe");
+    expect(chefe.escalonamento.acordarWelder).toBe(false);
+    expect(chefe.escalonamento.acordarDona).toBe(false);
+  });
 });
 
 describe("avaliarCiclo", () => {
@@ -329,6 +403,54 @@ describe("avaliarCiclo", () => {
     expect(r.escalonar).toBe(true);
     expect(r.destinoEscalonamento).toBe("revisor-chefe");
     expect(r.acordarWelder).toBe(false);
+  });
+
+  it("tentativa acima do limite com item de parada acorda quem autoriza", () => {
+    const welder = avaliarCiclo({ despacho: despachoBase({ tentativa: 4, itemParada: "producao" }), agora: em(1) });
+    expect(welder.estado).toBe("barrado-dor");
+    expect(welder.escalonar).toBe(true);
+    expect(welder.destinoEscalonamento).toBe("Welder");
+    expect(welder.acordarWelder).toBe(true);
+    expect(welder.acordarDona).toBe(false);
+    const dona = avaliarCiclo({ despacho: despachoBase({ tentativa: 4, itemParada: "politica-loja" }), agora: em(1) });
+    expect(dona.destinoEscalonamento).toBe("dona");
+    expect(dona.acordarDona).toBe(true);
+    expect(dona.acordarWelder).toBe(false);
+    const desconhecido = avaliarCiclo({
+      despacho: despachoBase({ tentativa: 4, itemParada: "inventado" }),
+      agora: em(1),
+    });
+    expect(desconhecido.estado).toBe("barrado-dor");
+    expect(desconhecido.destinoEscalonamento).toBe("coordenador");
+    expect(desconhecido.acordarWelder).toBe(false);
+    expect(desconhecido.acordarDona).toBe(false);
+  });
+
+  it("DoR inválida com item de parada só barra, sem acordar ninguém", () => {
+    const r = avaliarCiclo({ despacho: despachoBase({ criterio: "", itemParada: "producao" }), agora: em(1) });
+    expect(r.estado).toBe("barrado-dor");
+    expect(r.escalonar).toBe(false);
+    expect(r.acordarWelder).toBe(false);
+    expect(r.acordarDona).toBe(false);
+  });
+
+  it("reservas null barram na entrada; só reservas ausentes valem lista vazia", () => {
+    const nulo = avaliarCiclo({ despacho: despachoBase(), reservas: null, agora: em(0) });
+    expect(nulo.estado).toBe("barrado-dor");
+    expect(nulo.podeDespachar).toBe(false);
+    expect(temMotivo(nulo, /reservas inválidas/)).toBe(true);
+    expect(avaliarCiclo({ despacho: despachoBase(), agora: em(0) }).estado).toBe("aguardando-confirmacao");
+  });
+
+  it("reserva ativa do mesmo id com outro dono barra na entrada", () => {
+    const r = avaliarCiclo({
+      despacho: despachoBase(),
+      reservas: [{ id: ID, dono: "agente-claude", arquivos: ["scripts/mami/contrato-despacho.mjs"], ativa: true }],
+      agora: em(0),
+    });
+    expect(r.estado).toBe("barrado-dor");
+    expect(r.podeDespachar).toBe(false);
+    expect(temMotivo(r, /agente-claude/)).toBe(true);
   });
 
   it("aguarda confirmação dentro do SLA, inclusive no limite exato", () => {
@@ -356,6 +478,56 @@ describe("avaliarCiclo", () => {
     expect(r.estado).toBe("escalonado");
     expect(r.escalonar).toBe(true);
   });
+
+  const confirmacoesInvalidas = [
+    ["outro id", confirmacao(1, { id: "outra" }), /outro despacho/],
+    ["data inválida", confirmacao(1, { confirmadoEm: "2026-12-14T10:01:00" }), /confirmadoEm/],
+    ["anterior ao despacho", confirmacao(-1), /anterior ao despacho/],
+    ["futura em relação a agora", confirmacao(10), /futuro/],
+  ];
+  for (const [nome, conf, padrao] of confirmacoesInvalidas) {
+    it(`confirmação ignorada (${nome}) não confirma e o silêncio escala após o SLA`, () => {
+      const r = avaliarCiclo({ despacho: despachoBase(), confirmacao: conf, agora: em(3) });
+      expect(r.estado).toBe("aguardando-confirmacao");
+      expect(r.podeFechar).toBe(false);
+      expect(temMotivo(r, /confirmação ignorada/)).toBe(true);
+      expect(temMotivo(r, padrao)).toBe(true);
+      const depois = avaliarCiclo({
+        despacho: despachoBase(),
+        confirmacao: conf,
+        agora: em(SLA_CONFIRMACAO_MIN + 1),
+      });
+      expect(depois.estado).toBe("escalonado");
+      expect(depois.podeFechar).toBe(false);
+      expect(temMotivo(depois, /silêncio não aprova/)).toBe(true);
+    });
+  }
+
+  const checkpointsInvalidos = [
+    ["outro dono", { ...checkpoint(8), dono: "intruso" }, /outro dono/],
+    ["outro id", { ...checkpoint(8), id: "outra" }, /outro despacho/],
+    ["sem nota", checkpoint(8, "  "), /sem nota/],
+    ["data inválida", { ...checkpoint(8), em: "2026-12-14T10:08:00" }, /em ausente ou inválido/],
+    ["anterior à confirmação", checkpoint(0), /anterior à confirmação/],
+    ["futuro em relação a agora", checkpoint(12), /futuro/],
+    ["não objeto", null, /inválido/],
+  ];
+  for (const [nome, cp, padrao] of checkpointsInvalidos) {
+    it(`checkpoint ignorado (${nome}) não renova o prazo`, () => {
+      const r = avaliarCiclo({
+        despacho: despachoBase(),
+        confirmacao: confirmacao(1),
+        checkpoints: [cp],
+        agora: em(11),
+      });
+      expect(r.estado).toBe("escalonado");
+      expect(r.destinoEscalonamento).toBe("coordenador");
+      expect(r.acordarWelder).toBe(false);
+      expect(temMotivo(r, /checkpoint 1 ignorado/)).toBe(true);
+      expect(temMotivo(r, padrao)).toBe(true);
+      expect(temMotivo(r, /checkpoint atrasado/)).toBe(true);
+    });
+  }
 
   it("em execução informa o próximo checkpoint", () => {
     const semCheckpoint = avaliarCiclo({ despacho: despachoBase(), confirmacao: confirmacao(1), agora: em(5) });
@@ -413,6 +585,35 @@ describe("avaliarCiclo", () => {
     });
     expect(r.estado).toBe("escalonado");
     expect(r.podeFechar).toBe(false);
+    expect(r.destinoEscalonamento).toBe("coordenador");
+  });
+
+  it("retorno anterior à confirmação vai ao coordenador e não fecha", () => {
+    const r = avaliarCiclo({
+      despacho: despachoBase({ itemParada: "producao" }),
+      confirmacao: confirmacao(3),
+      retorno: retornoBase(2),
+      agora: em(5),
+    });
+    expect(r.estado).toBe("escalonado");
+    expect(r.podeFechar).toBe(false);
+    expect(r.destinoEscalonamento).toBe("coordenador");
+    expect(r.acordarWelder).toBe(false);
+    expect(temMotivo(r, /anterior à confirmação/)).toBe(true);
+  });
+
+  it("checkpoint válido posterior ao retorno impede o fechamento", () => {
+    const r = avaliarCiclo({
+      despacho: despachoBase(),
+      confirmacao: confirmacao(1),
+      checkpoints: [checkpoint(8), checkpoint(21)],
+      retorno: retornoBase(20),
+      agora: em(22),
+    });
+    expect(r.estado).toBe("escalonado");
+    expect(r.podeFechar).toBe(false);
+    expect(r.destinoEscalonamento).toBe("coordenador");
+    expect(temMotivo(r, /checkpoint posterior ao retorno/)).toBe(true);
   });
 
   it("retorno válido com checkpoint atrasado fecha e registra o atraso", () => {
@@ -457,8 +658,26 @@ describe("formatarLog", () => {
       evDespacho(0, { arquivos: ["../x.md"] }),
       evDespacho(0, { tentativa: 4 }),
       evDespacho(0, { porte: "enorme" }),
+      ev("retorno", 3, { evidencias: [{ aceiteId: "A1", evidencia: "ok" }] }),
+      ev("retorno", 3, { resultado: "concluido", evidencias: [] }),
+      ev("retorno", 3, {
+        resultado: "concluido",
+        evidencias: [{ aceiteId: "A1", evidencia: "a" }, { aceiteId: "A1", evidencia: "b" }],
+      }),
+      ev("retorno", 3, { resultado: "falhou", evidencias: "nenhuma" }),
+      ev("retorno", 3, {
+        resultado: "falhou",
+        evidencias: [{ aceiteId: "A1", evidencia: "a" }, { aceiteId: "A1", evidencia: "b" }],
+      }),
+      { ...ev("inicio", 1), id: ` ${ID} ` },
+      { ...ev("inicio", 1), em: "2026-12-14T24:00:00Z" },
     ];
     for (const evento of invalidos) expect(formatarLog(evento)).toBeNull();
+  });
+
+  it("retorno falhou ou bloqueado pode ser logado sem evidências", () => {
+    expect(typeof formatarLog(ev("retorno", 3, { resultado: "falhou" }))).toBe("string");
+    expect(typeof formatarLog(ev("retorno", 3, { resultado: "bloqueado", evidencias: [] }))).toBe("string");
   });
 
   it("evento cíclico devolve null em vez de lançar", () => {
@@ -484,6 +703,25 @@ describe("parseLog", () => {
     expect(r.ok).toBe(true);
   });
 
+  it("escalonamento após retorno falhou ou bloqueado é sequência válida", () => {
+    for (const resultado of ["falhou", "bloqueado"]) {
+      const r = parseLog(
+        jsonl([
+          evDespacho(0),
+          ev("inicio", 1),
+          ev("retorno", 5, { resultado }),
+          ev("escalonamento", 6, { destino: "coordenador", motivo: `retorno ${resultado}` }),
+        ]),
+      );
+      expect(r.ok).toBe(true);
+    }
+  });
+
+  it("retorno concluido no limite exato do TTL é aceito", () => {
+    expect(parseLog(jsonl([evDespacho(0), ev("inicio", 1), evRetorno(25)])).ok).toBe(true);
+    expect(parseLog(jsonl([evDespacho(0, { porte: "media" }), ev("inicio", 1), evRetorno(50)])).ok).toBe(true);
+  });
+
   const invalidos = [
     ["não texto", undefined],
     ["vazio", ""],
@@ -503,6 +741,45 @@ describe("parseLog", () => {
     ["id diferente", jsonl([evDespacho(0), { ...ev("inicio", 1), id: "outra" }])],
     ["dono diferente", jsonl([evDespacho(0), { ...ev("inicio", 1), dono: "intruso" }])],
     ["fora de ordem cronológica", jsonl([evDespacho(0), ev("inicio", 5), ev("checkpoint", 3, { nota: "x" })])],
+    [
+      "retorno sem resultado",
+      jsonl([evDespacho(0), ev("inicio", 1), ev("retorno", 5, { evidencias: [{ aceiteId: "A1", evidencia: "ok" }] })]),
+    ],
+    [
+      "escalonamento após retorno concluido",
+      jsonl([
+        evDespacho(0),
+        ev("inicio", 1),
+        evRetorno(5),
+        ev("escalonamento", 6, { destino: "coordenador", motivo: "x" }),
+      ]),
+    ],
+    [
+      "checkpoint após retorno falhou",
+      jsonl([evDespacho(0), ev("inicio", 1), ev("retorno", 5, { resultado: "falhou" }), ev("checkpoint", 6, { nota: "x" })]),
+    ],
+    [
+      "evento após o escalonamento que segue retorno falhou",
+      jsonl([
+        evDespacho(0),
+        ev("inicio", 1),
+        ev("retorno", 5, { resultado: "falhou" }),
+        ev("escalonamento", 6, { destino: "coordenador", motivo: "x" }),
+        ev("checkpoint", 7, { nota: "x" }),
+      ]),
+    ],
+    ["retorno concluido fora do TTL", jsonl([evDespacho(0), ev("inicio", 1), evRetorno(26)])],
+    [
+      "retorno com aceiteId duplicado",
+      jsonl([
+        evDespacho(0),
+        ev("inicio", 1),
+        ev("retorno", 5, {
+          resultado: "concluido",
+          evidencias: [{ aceiteId: "A1", evidencia: "a" }, { aceiteId: "A1", evidencia: "b" }],
+        }),
+      ]),
+    ],
   ];
   for (const [nome, texto] of invalidos) {
     it(`rejeita: ${nome}`, () => {
@@ -608,6 +885,17 @@ describe("simulação ponta a ponta do aceite #691", () => {
     expect(r.destinoEscalonamento).toBe("revisor-chefe");
     expect(r.acordarWelder).toBe(false);
     expect(r.acordarDona).toBe(false);
+
+    const linhas = [
+      evDespacho(0, { tentativa: LIMITE_TENTATIVAS }),
+      ev("inicio", 1),
+      ev("retorno", 10, { resultado: "falhou", evidencias: [] }),
+      ev("escalonamento", 11, { destino: r.destinoEscalonamento, motivo: r.motivos[0] }),
+    ].map(formatarLog);
+    expect(linhas.every((linha) => typeof linha === "string")).toBe(true);
+    const log = parseLog(linhas.join("\n"));
+    expect(log.ok).toBe(true);
+    expect(log.eventos.map((e) => e.tipo)).toEqual(["despacho", "inicio", "retorno", "escalonamento"]);
   });
 
   it("item da lista de parada escala acordando quem autoriza", () => {

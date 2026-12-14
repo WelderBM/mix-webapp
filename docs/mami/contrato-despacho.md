@@ -22,18 +22,20 @@ Regra de ouro: **silêncio ou timeout nunca aprova**. Entrada inválida ou ausen
 
 | Campo | Exigência |
 |---|---|
-| `id` | Texto não vazio (identifica a frente/despacho). |
+| `id` | Texto não vazio e sem espaço nas pontas (identifica a frente/despacho). |
 | `issue` | Inteiro > 0. |
 | `criterio` | Texto não vazio (o que precisa ficar pronto). |
-| `aceite` | Lista não vazia de `{ id, descricao }`, com `id` único e descrição em texto. Buraco de array conta como item inválido. |
-| `dono` | Texto não vazio: o agente dono exclusivo. |
-| `arquivos` | Lista não vazia de caminhos relativos ao repo. Não aceita caminho absoluto, drive (`C:`), `\`, segmento vazio, `.` ou `..`, nem duplicado. |
+| `aceite` | Lista não vazia de `{ id, descricao }`, com `id` único, sem espaço nas pontas, e descrição em texto. Buraco de array conta como item inválido. |
+| `dono` | Texto não vazio e sem espaço nas pontas: o agente dono exclusivo. |
+| `arquivos` | Lista não vazia de caminhos relativos ao repo. Não aceita caminho absoluto, drive (`C:`), `\`, segmento vazio, `.` ou `..`, nem duplicado. O duplicado é comparado sem diferenciar maiúsculas de minúsculas (`a.md` e `A.md` contam como o mesmo arquivo). |
 | `porte` | `pequena`, `media` ou `grande`. |
-| `despachadoEm` | ISO 8601 com fuso e data real. |
-| `tentativa` | Inteiro de 1 a `LIMITE_TENTATIVAS` (3). Acima disso barra **e** escalona ao revisor-chefe. |
+| `despachadoEm` | ISO 8601 com fuso e data real: hora de 00 a 23, minuto e segundo de 00 a 59, fuso `Z` ou de `±00:00` a `±14:59` (não aceita `T24:00`). |
+| `tentativa` | Inteiro de 1 a `LIMITE_TENTATIVAS` (3). Acima disso `validarDoR` **só barra**. Quem escalona é `avaliarCiclo` (estado `barrado-dor`) e `validarRetorno`, via `decidirEscalonamento` com o `itemParada` do despacho (veja abaixo). |
 | `itemParada` | Opcional. Se vier, precisa existir na lista de parada. |
 
-**Dono exclusivo.** Uma reserva com `ativa: true` de outra frente (`id` diferente) que tenha o mesmo arquivo ou um diretório ancestral (`a/b` contra `a/b/c`, respeitando a fronteira de segmento) barra o despacho. O motivo cita o arquivo, o arquivo reservado, o dono da reserva e a frente dela. Reserva malformada também barra, porque sem ela não dá para provar a exclusividade.
+**Dono exclusivo.** Uma reserva com `ativa: true` que tenha o mesmo arquivo ou um diretório ancestral (`a/b` contra `a/b/c`, respeitando a fronteira de segmento) barra o despacho. A comparação não diferencia maiúsculas de minúsculas (`Scripts/Mami` colide com `scripts/mami/contrato-despacho.mjs`), mas os motivos mantêm a grafia original. O motivo cita o arquivo, o arquivo reservado, o dono da reserva e a frente dela.
+
+Só a reserva da própria frente fica dispensada, e só quando `id` **e** `dono` são iguais aos do despacho. Uma reserva ativa com o mesmo `id` e outro dono barra, mesmo sem sobreposição de arquivos. Reserva malformada também barra, inclusive a da própria frente com `arquivos` inválidos ou com `id`/`dono` com espaço nas pontas, porque sem ela não dá para provar a exclusividade. `reservas` que não é lista (inclusive `null`) barra. Em `avaliarCiclo`, só `reservas` ausente (`undefined`) vale como lista vazia.
 
 ## TTL por porte e circuit-breaker
 
@@ -59,25 +61,30 @@ Sem `itemParada`, `acordarWelder` e `acordarDona` são sempre `false`. Entrada i
 
 O tipo de evento decide qual caminho o escalonamento segue:
 
-- Silêncio na confirmação, TTL estourado e retorno que não fecha passam por `decidirEscalonamento`, que considera tentativa e item de parada.
-- Checkpoint atrasado, `agora` inválido e checkpoints malformados vão direto ao coordenador.
+- Silêncio na confirmação, TTL estourado e retorno rejeitado por `validarRetorno` (`falhou`, `bloqueado`, sem evidência, tardio, `id` ou dono que não conferem) passam por `decidirEscalonamento`, que considera tentativa e item de parada.
+- `tentativa` acima de 3: `validarDoR` só barra. `avaliarCiclo` (estado `barrado-dor`) e `validarRetorno` escalonam via `decidirEscalonamento` com o `itemParada` do despacho. Sem item de parada vai ao revisor-chefe. Com item, vai a quem autoriza (`producao` acorda Welder, `politica-loja` acorda a dona). Com item desconhecido, vai ao coordenador sem acordar ninguém.
+- Qualquer outro erro de DoR em `validarRetorno` vai ao coordenador sem acordar humanos, mesmo com `itemParada`, porque erro de preenchimento não acorda Welder nem a dona. Em `avaliarCiclo`, DoR inválida só barra (`barrado-dor`, sem escalonar).
+- Vão direto ao coordenador, sem passar por `decidirEscalonamento`: checkpoint atrasado, `agora` inválido ou anterior ao despacho, checkpoints que não são lista, retorno no futuro em relação a `agora`, retorno anterior à confirmação de início e checkpoint válido posterior ao retorno.
 
 ## Confirmação, checkpoints e evidência (`avaliarCiclo`)
 
 Estados possíveis:
 
-- `barrado-dor`: DoR inválida ou conflito de dono.
+- `barrado-dor`: DoR inválida ou conflito de dono, inclusive `reservas: null`.
 - `aguardando-confirmacao`: ainda não chegou confirmação `{ id, dono, confirmadoEm }` válida, e o prazo de 5 min (o SLA de reconhecimento do #699) não venceu. No limite exato de 5 min ainda está aguardando.
 - `escalonado`: entra aqui em qualquer um destes casos:
   - nenhuma confirmação depois de 5 min (silêncio não aprova) ou confirmação fora do SLA;
   - TTL estourado sem retorno válido;
   - mais de `ceil(TTL/3)` min sem checkpoint;
   - retorno `falhou` ou `bloqueado`, ou retorno sem evidência ou tardio;
+  - retorno no futuro em relação a `agora`, retorno anterior à confirmação, ou checkpoint válido posterior ao retorno (inconsistência temporal: o retorno é terminal);
   - `agora` inválido ou anterior ao despacho.
 - `em-execucao`: confirmado, dentro do TTL e com checkpoint em dia. Informa `proximoCheckpointEm`, que é o menor entre o último evento + intervalo e `expiraEm`.
 - `fechado`: retorno válido, com evidência para todos os itens do aceite, dentro do TTL e depois da confirmação.
 
-Checkpoint (`{ id, dono, em, nota }`) inválido é ignorado e registrado em `motivos`.
+Confirmação inválida é ignorada e registrada em `motivos` como "confirmação ignorada". Isso vale para outro `id`, outro dono, `confirmadoEm` inválido, confirmação anterior ao despacho, no futuro em relação a `agora` ou fora do SLA. Ela não confirma: passado o SLA, o caso vira silêncio.
+
+Checkpoint (`{ id, dono, em, nota }`) inválido é ignorado e registrado em `motivos`. Isso vale para outro `id`, outro dono, checkpoint sem nota, `em` inválido, anterior à confirmação ou no futuro em relação a `agora`. Checkpoint ignorado **não renova** o prazo de checkpoint.
 
 **Escolha documentada.** Durante a execução, checkpoint atrasado escalona ao coordenador. Mesmo assim, um retorno válido com evidência completa dentro do TTL **fecha**, e o atraso fica registrado em `motivos` com a marca "registrado; não barra o fechamento". O motivo é que a evidência prova o aceite e o checkpoint só prova que o agente estava vivo.
 
@@ -90,7 +97,7 @@ Checkpoint (`{ id, dono, em, nota }`) inválido é ignorado e registrado em `mot
 - `retornadoEm` é ISO válido, não é anterior ao despacho e não passou de `expiraEm`;
 - `evidencias` cobre **todos** os ids do aceite com texto não vazio, sem `aceiteId` desconhecido ou duplicado.
 
-Se não fecha, devolve `escalonar: true` com a decisão de `decidirEscalonamento`.
+Se não fecha, devolve `escalonar: true`. Com DoR válida ou `tentativa` acima do limite, a decisão vem de `decidirEscalonamento`. Com qualquer outro erro de DoR, vai ao coordenador sem acordar humanos. `avaliarCiclo` ainda exige que o retorno não esteja no futuro em relação a `agora`, que não seja anterior à confirmação e que não haja checkpoint válido depois dele. Esses três casos vão direto ao coordenador.
 
 ## Log JSONL
 
@@ -98,7 +105,7 @@ Cada linha traz `{ versao: 1, tipo, id, em, dono, ... }`, com `tipo` em `despach
 
 - `despacho`: `issue`, `porte`, `arquivos`, `tentativa`.
 - `checkpoint`: `nota`.
-- `retorno`: `evidencias` não vazias; `resultado` é opcional, mas se vier precisa ser válido.
+- `retorno`: `resultado` é obrigatório (`concluido | falhou | bloqueado`). Com `concluido`, `evidencias` precisa ser não vazia. Com `falhou` ou `bloqueado`, `evidencias` é opcional. Quando vier, cada item tem `aceiteId` (sem espaço nas pontas) e `evidencia` em texto, sem `aceiteId` duplicado.
 - `escalonamento`: `destino` (`coordenador | revisor-chefe | Welder | dona`) e `motivo`.
 
 Regras de sequência que `parseLog` aplica:
@@ -108,7 +115,9 @@ Regras de sequência que `parseLog` aplica:
 - A ordem cronológica não pode decrescer.
 - `inicio` aparece no máximo uma vez e vem antes de qualquer checkpoint ou retorno.
 - `retorno` aparece no máximo uma vez.
-- `retorno` e `escalonamento` são terminais: nada pode vir depois deles.
+- `retorno` com `concluido` precisa estar dentro do TTL (`em` do despacho + `ttlParaPorte(porte)`, com o limite exato incluído) e é terminal: nada vem depois dele.
+- Depois de `retorno` com `falhou` ou `bloqueado`, só pode vir o `escalonamento` que o segue.
+- `escalonamento` é terminal.
 - `escalonamento` sem `inicio` é válido (é o caso do silêncio).
 
 Qualquer erro deixa `ok = false`.
