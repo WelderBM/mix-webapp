@@ -9,7 +9,8 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 - **Revisor-chefe único, nunca o Russell e nunca quem implementou.** Ele
   decide sobre os achados (confirma, descarta com motivo) e posta o veredito:
   `0 bloqueantes` ou a lista de bloqueantes. Sem chefe, sem merge.
-- **Profundidade proporcional ao risco e ao travessão.** Cota apertada =
+- **Profundidade proporcional ao risco e ao travessão** (limite imaginário
+  de cota 5h para a semanal durar até o reset). Cota apertada =
   menos frentes, mesma qualidade: nunca encurtar os itens da rubrica do tipo de risco
   da fatia; o que encolhe é a quantidade de frentes/PRs, não o rigor.
 - **Evidência obrigatória:** o comentário de veredito cita rubrica(s)
@@ -57,8 +58,9 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 - [ ] Valor inválido/ausente/não-menor volta ao preço normal; variante com
       preço próprio não herda desconto.
 - [ ] Vitrine, carrinho, checkout e JSON-LD contam a mesma história;
-      condição definida pela dona (ex.: dinheiro/débito/Pix) explícita ao lado do preço.
-- [ ] Nenhum valor real cadastrado sem decisão registrada da dona (registrada pelo Welder).
+      condição definida pela dona no cadastro (ex.: dinheiro/débito/Pix),
+      explícita e não fixa no código ao lado do preço.
+- [ ] Nenhum valor real cadastrado sem decisão da dona registrada em issue/comentário.
 
 ## 5. Texto editorial da Mix
 
@@ -77,5 +79,6 @@ Rubrica: visual + texto editorial (#675)
 Revisor-chefe: <quem revisou, não Russell nem implementador>
 Head: <SHA completo>
 Conferido: <capturas 360/desktop, diff, CI, testes citados>
+Achados: importantes/menores/descartados com motivo
 Veredito: 0 bloqueantes | bloqueantes: <lista numerada>
 ```
