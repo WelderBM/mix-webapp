@@ -2357,6 +2357,625 @@ ${encerramento}
       });
     }
   });
+
+  it('I29: decodifica entidades nomeadas case-insensitive e HTML5 (&NonBreakingSpace;, &NBSP;, &Oacute;) em ATX/HTML/setext sem decodificar entidade desconhecida', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo: variantes de caixa e entidades HTML5 de espaço/invisíveis em ATX, HTML e setext.
+    const variantesEntidadesI29 = [
+      '## Próximos&NonBreakingSpace;passos',
+      '## Próximos&NBSP;passos',
+      '## Pr&Oacute;ximos passos',
+      '## Pr&oacute;ximos&ThinSpace;passos',
+      '## Pr&ZeroWidthSpace;óximos&emsp13;passos',
+      '<h2>Próximos&NonBreakingSpace;passos</h2>',
+      '<h2>Pr&Oacute;ximos&NBSP;passos</h2>',
+      'Próximos&NonBreakingSpace;passos\n===',
+      'Pr&Oacute;ximos&NBSP;passos\n---',
+    ];
+    for (const titulo of variantesEntidadesI29) {
+      const md = `${baseComOutraSecao}
+${titulo}
+- [ ] Passo escondido I29 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: entidade desconhecida não fabrica seção; entidades em prosa, código inline, bloco cercado e comentário seguem legítimas.
+    const mdNegativoI29 = `${baseComOutraSecao}
+## Próximos&EntidadeDesconhecida;passos
+- [ ] Item fora de próximos passos
+
+Os próximos&NonBreakingSpace;passos e Pr&Oacute;ximos passos em prosa seguem válidos.
+Não usar \`## Próximos&NonBreakingSpace;passos\` nem \`<h2>Pr&Oacute;ximos&NBSP;passos</h2>\`.
+
+\`\`\`markdown
+## Próximos&NonBreakingSpace;passos
+- [ ] Exemplo em código — dono: TBD — prazo: 2020-01-01
+\`\`\`
+
+<!--
+## Próximos&NonBreakingSpace;passos
+- [ ] Exemplo comentado — dono: TBD — prazo: 2020-01-01
+-->
+`;
+    expect(parsePadrao(mdNegativoI29).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoI29, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I30: tag de abertura HTML fechando ">" em linha própria (<h2\\n>Próximos passos</h2>) reprova e coleta passos sem quebrar citação nem prosa com ">"', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo: '<h2\n>Próximos passos</h2>' e variantes (indentado, com atributo, corpo multilinha, citado).
+    const variantesI30 = [
+      '<h2\n>Próximos passos</h2>\n- [ ] Passo escondido I30 — dono: TBD — prazo: 2020-01-01',
+      '<h2\n  >Próximos passos</h2>\n- [ ] Passo escondido I30 indent — dono: TBD — prazo: 2020-01-01',
+      '<h2\n id="x"\n>Próximos passos</h2>\n- [ ] Passo escondido I30 attr — dono: TBD — prazo: 2020-01-01',
+      '<h2 title="a > b"\n>Próximos passos</h2>\n- [ ] Passo escondido I30 aspas — dono: TBD — prazo: 2020-01-01',
+      '<h2\n>\nPróximos passos\n</h2>\n- [ ] Passo escondido I30 corpo — dono: TBD — prazo: 2020-01-01',
+      '> <h2\n> >Próximos passos</h2>\n> - [ ] Passo escondido I30 citado — dono: TBD — prazo: 2020-01-01',
+    ];
+    for (const bloco of variantesI30) {
+      const md = `${baseComOutraSecao}
+${bloco}
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Positivo (seção única): reprova como secao-malformada sem secao-duplicada e coleta passo.
+    const mdUnicaI30 = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+<h2
+>Próximos passos</h2>
+- [ ] Passo único — dono: Russell — prazo: 2026-12-20
+`;
+    const resUnicaI30 = validarPadrao(mdUnicaI30, { hoje: '2026-12-14' });
+    expect(resUnicaI30.ok).toBe(false);
+    expect(resUnicaI30.problemas.map((p) => p.codigo)).toContain('secao-malformada');
+    expect(resUnicaI30.problemas.map((p) => p.codigo)).not.toContain('secao-duplicada');
+
+    // Negativo: citação de prosa comum, expressão com '>' e '<h2\n>Outra seção</h2>' seguem válidos; '> ## Próximos passos' segue reprovado.
+    const mdNegativoI30 = `${baseComOutraSecao}
+<h2
+>Referências extras</h2>
+- [ ] Item fora de próximos passos
+
+> Os próximos passos serão acompanhados na revisão.
+Quando a > b, seguir fluxo normal.
+`;
+    expect(validarPadrao(mdNegativoI30, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+
+    const mdCitacaoAtxI30 = `${baseComOutraSecao}
+> ## Próximos passos
+> - [ ] Passo citado preservado — dono: TBD — prazo: 2020-01-01
+`;
+    const resCitacaoAtxI30 = validarPadrao(mdCitacaoAtxI30, { hoje: '2026-12-14' });
+    expect(resCitacaoAtxI30.ok).toBe(false);
+    expect(resCitacaoAtxI30.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['secao-duplicada', 'secao-malformada', 'passo-sem-dono', 'passo-vencido']),
+    );
+  });
+
+  it('I31: examina todos os headings HTML consecutivos na mesma linha após fechamento multilinha (incl. texto intermediário) sem falsos positivos', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo: segundo/terceiro heading após fechamento multilinha (colado, com conteúdo intermediário, encadeado ou com abertura multilinha).
+    const variantesI31 = [
+      '<h2>Notas\n</h2><h2>Próximos passos</h2>',
+      '<h2>Notas\n</h2> texto intermediário <h2>Próximos passos</h2>',
+      '<h2>Notas\n</h2><h3>Referências\n</h3><h2>Próximos passos</h2>',
+      '<h2\n>Notas</h2><h2>Próximos passos</h2>',
+      '<h2>Notas\n</h2><h2>Próximos\npassos</h2>',
+    ];
+    for (const bloco of variantesI31) {
+      const md = `${baseComOutraSecao}
+${bloco}
+- [ ] Passo escondido I31 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: headings consecutivos de outras seções, código inline após fechamento e prosa após fechamento seguem válidos.
+    const mdNegativoI31 = `${baseComOutraSecao}
+<h2>Notas
+</h2><h2>Referências</h2>
+- [ ] Item fora de próximos passos
+
+<h2>Mais notas
+</h2> texto mencionando \`<h2>Próximos passos</h2>\` em código inline.
+
+<h2>Resumo
+</h2> os próximos passos seguem na seção oficial.
+`;
+    expect(parsePadrao(mdNegativoI31).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoI31, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I32 / I-H-ênfase: normaliza marcadores de ênfase/tachado/crase em títulos (ATX/setext/HTML) sem falso positivo em prosa nem em identificadores com underscore', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo: ATX, setext e HTML com *, **, _, __, ~~ e código inline.
+    const variantesEnfase = [
+      '## **Próximos** passos',
+      '## Próximos *passos*',
+      '## _Próximos_ passos',
+      '## __Próximos__ passos',
+      '## ~~Próximos~~ passos',
+      '## `Próximos` passos',
+      '## **_Próximos_** *passos*',
+      '## Pr**ó**ximos passos',
+      '_Próximos_ passos\n===',
+      '**Próximos**\n*passos*\n---',
+      '~~Próximos~~ passos\n===',
+      '<h2>**Próximos** passos</h2>',
+      '<h2>_Próximos_ passos</h2>',
+      '<h2><b>Próximos</b> *passos*</h2>',
+    ];
+    for (const titulo of variantesEnfase) {
+      const md = `${baseComOutraSecao}
+${titulo}
+- [ ] Passo escondido I32 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Positivo (seção única): título enfatizado reprova como secao-malformada sem secao-duplicada.
+    const mdUnicaEnfase = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## **Próximos** passos
+- [ ] Passo único — dono: Russell — prazo: 2026-12-20
+`;
+    const resUnicaEnfase = validarPadrao(mdUnicaEnfase, { hoje: '2026-12-14' });
+    expect(resUnicaEnfase.ok).toBe(false);
+    expect(resUnicaEnfase.problemas.map((p) => p.codigo)).toContain('secao-malformada');
+    expect(resUnicaEnfase.problemas.map((p) => p.codigo)).not.toContain('secao-duplicada');
+
+    // Negativo: prosa com ênfase sobre "Próximos passos" e outros títulos com underscore legítimo permanecem ok.
+    const mdNegativoEnfase = `${baseComOutraSecao}
+Os **Próximos passos**, *Próximos passos*, _Próximos passos_, ~~Próximos passos~~ e \`Próximos passos\` serão acompanhados na revisão.
+
+## meu_titulo_com_underscore
+- [ ] Item fora de próximos passos
+
+## config_proximos_passos
+- [ ] Outro item fora de próximos passos
+
+## guia_proximos passos_v2
+- [ ] Mais um item fora de próximos passos
+
+## _nome_com_underscore_
+Texto auxiliar.
+`;
+    expect(parsePadrao(mdNegativoEnfase).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoEnfase, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I33: reprova heading ATX dentro de item de lista (-, *, +, ordenado, aninhado) e coleta passos sem falso positivo em itens de prosa', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo: ATX dentro de item de lista com -, *, +, 1., 1), aninhado, combinado com citação e ênfase.
+    const variantesLista = [
+      '- ## Próximos passos\n- [ ] Passo escondido I33 hifen — dono: TBD — prazo: 2020-01-01',
+      '* ## Próximos passos\n- [ ] Passo escondido I33 asterisco — dono: TBD — prazo: 2020-01-01',
+      '+ ### Próximos passos\n- [ ] Passo escondido I33 mais — dono: TBD — prazo: 2020-01-01',
+      '1. ## Próximos passos\n- [ ] Passo escondido I33 num ponto — dono: TBD — prazo: 2020-01-01',
+      '1) # Próximos passos\n- [ ] Passo escondido I33 num par — dono: TBD — prazo: 2020-01-01',
+      '- - ## Próximos passos\n- [ ] Passo escondido I33 aninhado — dono: TBD — prazo: 2020-01-01',
+      '  - ## Próximos passos\n  - [ ] Passo escondido I33 indentado — dono: TBD — prazo: 2020-01-01',
+      '> - ## Próximos passos\n> - [ ] Passo escondido I33 citado — dono: TBD — prazo: 2020-01-01',
+      '- > ## Próximos passos\n- [ ] Passo escondido I33 cit int — dono: TBD — prazo: 2020-01-01',
+      '- ## **Próximos** passos\n- [ ] Passo escondido I33 enfase — dono: TBD — prazo: 2020-01-01',
+    ];
+    for (const bloco of variantesLista) {
+      const md = `${baseComOutraSecao}
+${bloco}
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Positivo (seção única): '- ## Próximos passos' como única seção reprova como secao-malformada sem secao-duplicada.
+    const mdUnicaLista = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+- ## Próximos passos
+- [ ] Passo único — dono: Russell — prazo: 2026-12-20
+`;
+    const resUnicaLista = validarPadrao(mdUnicaLista, { hoje: '2026-12-14' });
+    expect(resUnicaLista.ok).toBe(false);
+    expect(resUnicaLista.problemas.map((p) => p.codigo)).toContain('secao-malformada');
+    expect(resUnicaLista.problemas.map((p) => p.codigo)).not.toContain('secao-duplicada');
+
+    // Positivo (dentro da seção válida): '- ## Notas' dentro de Próximos passos não fecha a seção e reprova como passo-malformado.
+    const mdAtxOutroEmLista = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+- ## Notas
+- [ ] Passo escondido após item heading — dono: TBD — prazo: 2020-01-01
+`;
+    const parsedOutroLista = parsePadrao(mdAtxOutroEmLista);
+    expect(parsedOutroLista.passos).toHaveLength(2);
+    expect(parsedOutroLista.passosMalformados).toContain('- ## Notas');
+    const resOutroLista = validarPadrao(mdAtxOutroEmLista, { hoje: '2026-12-14' });
+    expect(resOutroLista.ok).toBe(false);
+    expect(resOutroLista.problemas.map((p) => p.codigo)).toEqual(
+      expect.arrayContaining(['passo-malformado', 'passo-sem-dono', 'passo-vencido']),
+    );
+
+    // Negativo: itens comuns mencionando "Próximos passos" em prosa ou código inline e '- ## Notas' fora da seção seguem legítimos.
+    const mdNegativoLista = `${baseComOutraSecao}
+- Os próximos passos serão acompanhados na revisão.
+* Consultar próximos passos da sprint.
++ Próximos passos: ver guia operacional.
+1. Referenciar \`## Próximos passos\` na documentação.
+- ## Notas internas de exemplo
+`;
+    expect(parsePadrao(mdNegativoLista).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoLista, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('I34: thematic break e setext indentados dentro de item de lista (  ***\\n  Nota\\n  ===) não fecham a seção nem escondem passo seguinte; encerramento fora de item segue válido', () => {
+    const cabecalho = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20`;
+
+    // Positivo: thematic break indentado (***, ---, ___) seguido de setext indentado (com ou sem linha em branco) não encerra a coleta.
+    const blocosIndentados = [
+      '  ***\n  Nota\n  ===',
+      '  ***\n  Nota\n  ---',
+      '  ---\n  Nota\n  ===',
+      '  ___\n  Nota\n  ===',
+      '\n  ***\n\n  Nota\n  ===',
+      '  ***\n  Nota\n===',
+    ];
+    for (const bloco of blocosIndentados) {
+      const md = `${cabecalho}
+${bloco}
+- [ ] Passo escondido I34 — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining(['passo-sem-dono', 'passo-vencido']),
+      );
+    }
+
+    // Negativo 1: mesmo bloco indentado seguido de passo válido coleta ambos e retorna ok:true.
+    const mdValidoI34 = `${cabecalho}
+  ***
+  Nota
+  ===
+- [ ] Segundo passo válido — dono: Welder — prazo: 2026-12-21
+`;
+    expect(parsePadrao(mdValidoI34).passos).toHaveLength(2);
+    expect(validarPadrao(mdValidoI34, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+
+    // Negativo 2: thematic break e setext na coluna 0 (fora do recuo do item) ou ATX de outra seção continuam encerrando legitimamente.
+    for (const encerramento of [
+      '***\nNota\n===',
+      '---\nNota\n---',
+      '\nNota\n===',
+      '## Aceite e evidência',
+    ]) {
+      const mdForaDeItem = `${cabecalho}
+${encerramento}
+- [ ] Item fora de próximos passos
+`;
+      expect(parsePadrao(mdForaDeItem).passos).toHaveLength(1);
+      expect(validarPadrao(mdForaDeItem, { hoje: '2026-12-14' })).toEqual({
+        ok: true,
+        problemas: [],
+      });
+    }
+  });
+
+  it('I-H-setext-cont: heading HTML inline no meio da linha (Próximos\\npassos <h6></h6>\\n===) não interrompe parágrafo setext; heading HTML no início da linha continua interrompendo', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo: heading HTML inline em linha de continuação ou inicial de setext não interrompe o título.
+    const variantesSetextCont = [
+      'Próximos\npassos <h6></h6>\n===\n- [ ] Passo escondido setext-cont === — dono: TBD — prazo: 2020-01-01',
+      'Próximos\npassos <h6></h6>\n---\n- [ ] Passo escondido setext-cont --- — dono: TBD — prazo: 2020-01-01',
+      'Próximos\npassos <h2></h2>\n===\n- [ ] Passo escondido setext-cont h2 — dono: TBD — prazo: 2020-01-01',
+      'Próximos <h6></h6>\npassos\n===\n- [ ] Passo escondido setext-cont L1 — dono: TBD — prazo: 2020-01-01',
+      '> Próximos\n> passos <h6></h6>\n> ===\n> - [ ] Passo escondido setext-cont citado — dono: TBD — prazo: 2020-01-01',
+    ];
+    for (const bloco of variantesSetextCont) {
+      const md = `${baseComOutraSecao}
+${bloco}
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: heading HTML no início da linha interrompe legitimamente o parágrafo setext, e setext de outra seção com inline <h6></h6> encerra normalmente.
+    const mdNegativoSetextCont = `${baseComOutraSecao}
+Próximos
+<h2>Referências</h2>
+===
+- [ ] Item fora de próximos passos
+
+Notas
+finais <h6></h6>
+===
+- [ ] Outro item fora de próximos passos
+`;
+    expect(parsePadrao(mdNegativoSetextCont).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoSetextCont, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
+
+  it('CodeQL: sanitização de tags aninhadas (<scr<script>ipt>) em normalizarTextoHeading não esconde nem fabrica seção', () => {
+    const baseComOutraSecao = `# Padrão
+
+Reavaliação: 2026-12-28
+Cadência de reconciliação (horas): 6
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler antes de despachar.
+
+## Próximos passos
+- [ ] Passo válido — dono: Russell — prazo: 2026-12-20
+
+## Outra
+Texto auxiliar.
+`;
+
+    // Positivo: tags aninhadas tipo <scr<script>ipt> no título não escondem "Próximos passos".
+    const variantesAninhadas = [
+      '<h2><scr<script>ipt>Próximos passos</h2>',
+      '<h2>Próximos <scr<script>ipt>passos</h2>',
+      '## <scr<script>ipt>Próximos passos',
+      '<h2>Pr<scr<scr<script>ipt>ipt>óximos passos</h2>',
+    ];
+    for (const titulo of variantesAninhadas) {
+      const md = `${baseComOutraSecao}
+${titulo}
+- [ ] Passo escondido aninhado — dono: TBD — prazo: 2020-01-01
+`;
+      const parsed = parsePadrao(md);
+      expect(parsed.contagemSecaoProximosPassos).toBe(2);
+      expect(parsed.secoesProximosPassosInvalidas).toHaveLength(1);
+      expect(parsed.passos).toHaveLength(2);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      expect(res.ok).toBe(false);
+      expect(res.problemas.map((p) => p.codigo)).toEqual(
+        expect.arrayContaining([
+          'secao-duplicada',
+          'secao-malformada',
+          'passo-sem-dono',
+          'passo-vencido',
+        ]),
+      );
+    }
+
+    // Negativo: tags aninhadas em outros títulos ou sem espaço entre palavras não fabricam seção.
+    const mdNegativoAninhado = `${baseComOutraSecao}
+<h2><scr<script>ipt>Notas</h2>
+- [ ] Item fora de próximos passos
+
+<h2>Próximos<scr<script>ipt>passos</h2>
+- [ ] Outro item fora de próximos passos
+
+## <scr<script>ipt>Referências
+- [ ] Mais um item fora de próximos passos
+
+<h2>Próximos &lt;script&gt; passos</h2>
+- [ ] Entidades escapadas fora de próximos passos
+`;
+    expect(parsePadrao(mdNegativoAninhado).contagemSecaoProximosPassos).toBe(1);
+    expect(validarPadrao(mdNegativoAninhado, { hoje: '2026-12-14' })).toEqual({
+      ok: true,
+      problemas: [],
+    });
+  });
 });
 
 describe('resolverCadencia', () => {
