@@ -27,7 +27,9 @@ do PR, confere item a item e cita a rubrica usada no veredito.
       pro olho do Welder antes da promoção, não só o relatório.
 - [ ] Sem corte, overflow horizontal, texto truncado ou área vazia nova.
 - [ ] Foto real da loja, sem elemento criado/apagado/trocado; identidade
-      vermelha (hex no manual de marca; conferir lá), sem degradê roxo/rosa.
+      vermelha (hex em `src/lib/storefront-theme.ts` e `docs/decisoes.md`),
+      sem degradê roxo/rosa; verde só no ícone do WhatsApp, compra vermelha;
+      Poppins na vitrine.
 - [ ] Alt/acessibilidade preservados (nome acessível, foco, contraste AA).
 - [ ] Estado vazio, carregando e erro não quebram o cartão/página.
 
@@ -59,7 +61,7 @@ do PR, confere item a item e cita a rubrica usada no veredito.
 - [ ] Valor inválido/ausente/não-menor volta ao preço normal; variante com
       preço próprio não herda desconto.
 - [ ] Vitrine, carrinho, checkout e JSON-LD contam a mesma história;
-      condição definida pela dona no cadastro (ex.: dinheiro/débito/Pix),
+      condição definida pela dona no cadastro (ex.: dinheiro/Pix),
       explícita e não fixa no código ao lado do preço.
 - [ ] Nenhum valor real cadastrado sem decisão da dona registrada em issue/comentário.
 
