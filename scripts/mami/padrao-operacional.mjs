@@ -68,6 +68,7 @@ const REGEX_SECAO_RELEITURA_EXATA = /^##\s+Releitura\s+obrigatória\s+no\s+iníc
 const REGEX_ITEM_RELEITURA_RELER = /^\s*-\s+\[([ xX])\]\s+.*\breler\b/i;
 const REGEX_SECAO_PROXIMOS_PASSOS = /^##\s+Pr[oó]ximos\s+passos\s*$/i;
 const REGEX_TEXTO_PROXIMOS_PASSOS = /\bpr[oó]ximos\s+passos\b/i;
+const REGEX_MARCADOR_LISTA = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 const REGEX_SUBLINHADO_SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
 const REGEX_THEMATIC_BREAK = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 // Homóglifos/espaços visuais em branco fora de \s e \p{Cf} (U+2800 Braille Blank, U+3164/U+FFA0/U+115F/U+1160 Hangul Fillers, U+0085 NEL).
@@ -1308,6 +1309,9 @@ function consumirDestinoDefinicaoReferencia(texto, inicio) {
     }
     return -1;
   }
+  // Convenção operacional: marcador ordenado isolado também é destino literal.
+  const marcador = /^\d{1,9}\)(?=[ \t]*$)/.exec(texto.slice(inicio));
+  if (marcador) return inicio + marcador[0].length;
   let prof = 0;
   const inicioDest = i;
   while (i < len) {
@@ -1337,13 +1341,21 @@ function consumirDestinoDefinicaoReferencia(texto, inicio) {
   return i;
 }
 
+// Tipos 1–5 terminam na primeira linha com o delimitador, inclusive na abertura.
+function obterFechoHtml(texto) {
+  if (/^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/i.test(texto)) {
+    return /<\/(?:pre|script|style|textarea)>/i;
+  }
+  if (/^ {0,3}<!--/.test(texto)) return /-->/;
+  if (/^ {0,3}<\?/.test(texto)) return /\?>/;
+  if (/^ {0,3}<![A-Za-z]/.test(texto)) return />/;
+  if (/^ {0,3}<!\[CDATA\[/.test(texto)) return /\]\]>/;
+  return null;
+}
+
 function ehInicioBlocoHtml(texto) {
   return (
-    /^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/i.test(texto) ||
-    /^ {0,3}<!--/.test(texto) ||
-    /^ {0,3}<\?/.test(texto) ||
-    /^ {0,3}<![A-Za-z]/.test(texto) ||
-    /^ {0,3}<!\[CDATA\[/.test(texto) ||
+    obterFechoHtml(texto) !== null ||
     /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t]|\/?>|$)/i.test(
       texto,
     )
@@ -1352,7 +1364,7 @@ function ehInicioBlocoHtml(texto) {
 
 function ehInicioBlocoInterrompendoContinuacao(texto, textoOriginal = '') {
   if (/^ {0,3}>/.test(texto)) return true;
-  if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(texto)) return true;
+  if (ehMarcadorListaInterrompendoParagrafo(texto)) return true;
   if (/^ {0,3}#{1,6}(?:[ \t]|$)/.test(texto)) return true;
   if (/^ {0,3}(?:`{3,}[^`]*$|~{3,})/.test(texto)) return true;
   if (REGEX_THEMATIC_BREAK.test(texto) || REGEX_SUBLINHADO_SETEXT.test(texto)) return true;
@@ -1374,7 +1386,7 @@ function ehMarcadorListaInterrompendoParagrafo(texto) {
   const conteudo = match[3] ?? '';
   if (!conteudo) return false;
   if (marcador === '-' || marcador === '*' || marcador === '+') return true;
-  return marcador === '1.' || marcador === '1)';
+  return Number(marcador.slice(0, -1)) === 1;
 }
 
 function obterContinuacaoSimplesDefinicao(
@@ -1384,14 +1396,10 @@ function obterContinuacaoSimplesDefinicao(
   estrutura,
 ) {
   if (indice >= linhas.length) return null;
-  const cont =
-    estrutura.length > 0
-      ? removerContextoContinuacao(linhas[indice], estrutura, {
-          exigirListaMinimo: false,
-          exigirCitacao: false,
-        })
-      : { texto: expandirIndentacaoInicial(linhas[indice], 0) };
-  if (!cont || cont.texto.trim() === '') return null;
+  const contexto = resolverContextoLinha(linhas[indice], estrutura);
+  const texto = expandirIndentacaoInicial(contexto.resto, contexto.col);
+  if (texto.trim() === '') return null;
+  if (contexto.itemPendente && REGEX_MARCADOR_LISTA.test(texto)) return null;
   const orig = linhasOriginaisSemComentario[indice];
   const origCont =
     orig && estrutura.length > 0
@@ -1402,10 +1410,10 @@ function obterContinuacaoSimplesDefinicao(
       : orig
         ? { texto: expandirIndentacaoInicial(orig, 0) }
         : null;
-  if (ehInicioBlocoInterrompendoContinuacao(cont.texto, origCont?.texto ?? '')) {
+  if (ehInicioBlocoInterrompendoContinuacao(texto, origCont?.texto ?? '')) {
     return null;
   }
-  return cont.texto;
+  return texto;
 }
 
 function consumirTituloDefinicaoMultilinha(
@@ -1461,9 +1469,20 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
   let pilhaContainers = [];
   let emParagrafo = false;
   let cercaContainer = null;
+  let blocoHtml = null;
 
   for (let i = 0; i < linhas.length; i += 1) {
     const linha = linhas[i];
+
+    if (blocoHtml) {
+      const contexto = resolverContextoLinha(linha, blocoHtml.estrutura);
+      if (contexto.prefixoAtivo.length === blocoHtml.estrutura.length) {
+        if (blocoHtml.fecho.test(contexto.resto)) blocoHtml = null;
+        continue;
+      }
+      // O container terminou. Reprocessa a linha no nível externo.
+      blocoHtml = null;
+    }
 
     if (cercaContainer) {
       const contCerca =
@@ -1495,15 +1514,7 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
       continue;
     }
 
-    const restoExpandido = expandirIndentacaoInicial(resPilha.resto, resPilha.col);
-    const bloqueiaAberturaListaEmParagrafo =
-      emParagrafo &&
-      !/^ {0,3}>/.test(restoExpandido) &&
-      /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(restoExpandido) &&
-      !ehMarcadorListaInterrompendoParagrafo(restoExpandido);
-    const ctxResto = bloqueiaAberturaListaEmParagrafo
-      ? { estrutura: [], texto: restoExpandido, col: resPilha.col }
-      : analisarContextoContainer(resPilha.resto, resPilha.col);
+    const ctxResto = analisarRestoContainer(resPilha, emParagrafo);
     const estruturaLinha = [
       ...resPilha.prefixoAtivo,
       ...ctxResto.estrutura.map((frame) =>
@@ -1562,9 +1573,17 @@ function extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario = []) 
       continue;
     }
 
-    if (podeIniciarDefinicao && ehInicioBlocoHtml(textoLinha)) {
-      pilhaContainers = emContainerLinha ? estruturaLinha : [];
-      emParagrafo = true;
+    const fecho = obterFechoHtml(textoLinha);
+    const tagIsolada = podeIniciarDefinicao && /^ {0,3}</.test(textoLinha)
+      ? analisarTagHtmlEm(textoLinha, textoLinha.indexOf('<'))
+      : null;
+    if (ehInicioBlocoHtml(textoLinha) || (tagIsolada && !textoLinha.slice(tagIsolada.fim).trim())) {
+      // Tipos 6 e 7 terminam no primeiro branco relativo ao container.
+      if (!fecho || !fecho.test(textoLinha)) {
+        blocoHtml = { estrutura: estruturaLinha, fecho: fecho ?? /^[ \t]*$/ };
+      }
+      pilhaContainers = estruturaLinha;
+      emParagrafo = false;
       continue;
     }
 
@@ -1831,6 +1850,12 @@ function reduzirLinksMarkdownHeading(
       if (fimTag !== undefined && fimTag <= fim) {
         out += texto.slice(i, fimTag);
         i = fimTag;
+        continue;
+      }
+      // Consome o mesmo par escapado da passagem que emparelhou os colchetes.
+      if (texto[i] === '\\' && i + 1 < fim && ehPontuacaoAscii(texto[i + 1])) {
+        out += texto.slice(i, i + 2);
+        i += 2;
         continue;
       }
       const ehImagem = texto[i] === '!' && i + 1 < fim && texto[i + 1] === '[';
@@ -2298,11 +2323,27 @@ function resolverContextoLinha(linha, pilhaAnterior) {
 
   return {
     prefixoAtivo,
+    itemPendente: prefixoAtivo.length < pilhaAnterior.length &&
+      pilhaAnterior[prefixoAtivo.length].tipo === 'lista',
     resto,
     col,
     temListaPendenteSemBranco,
     faltouContainerPendente,
   };
+}
+
+function analisarRestoContainer({ resto, col, itemPendente }, emParagrafo) {
+  // Só o primeiro nível sem prefixo pode receber um item irmão. Se faltou
+  // uma citação, a lista dentro dela não autoriza abrir outra lista fora.
+  const texto = expandirIndentacaoInicial(resto, col);
+  if (
+    emParagrafo && !itemPendente &&
+    REGEX_MARCADOR_LISTA.test(texto) &&
+    !ehMarcadorListaInterrompendoParagrafo(texto)
+  ) {
+    return { estrutura: [], texto, col, nivelLista: 0 };
+  }
+  return analisarContextoContainer(resto, col);
 }
 
 function marcarListasComBranco(estrutura) {
@@ -3169,7 +3210,11 @@ export function parsePadrao(markdown) {
     }
   }
 
-  const definicoesReferencia = extrairDefinicoesReferencia(linhas, linhasOriginaisSemComentario);
+  // A coleta controla suas próprias cercas e precisa dos delimitadores HTML brutos.
+  const definicoesReferencia = extrairDefinicoesReferencia(
+    normalizado.split('\n'),
+    linhasOriginaisSemComentario,
+  );
   const passos = [];
   const passosMalformados = [];
   const secoesProximosPassosInvalidas = [];
@@ -3189,7 +3234,7 @@ export function parsePadrao(markdown) {
       continue;
     }
 
-    const ctxResto = analisarContextoContainer(resPilha.resto, resPilha.col);
+    const ctxResto = analisarRestoContainer(resPilha, emParagrafo);
     const estruturaLinha = [
       ...resPilha.prefixoAtivo,
       ...ctxResto.estrutura.map((frame) =>

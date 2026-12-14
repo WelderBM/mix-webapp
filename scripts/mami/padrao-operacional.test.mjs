@@ -5276,6 +5276,104 @@ lazy
     });
   });
 
+  describe('Rodada 16 — referências e containers nos headings', () => {
+    function conferir(bloco, detecta, sufixo = '') {
+      const passo = detecta ? '\n- [ ] Passo escondido — dono: Russell — prazo: 2020-01-01' : '';
+      const md = `${FIXTURE_PADRAO_VALIDO}\n## Outra\n\n${bloco}${passo}${sufixo}\n`;
+      expect(parsePadrao(md).contagemSecaoProximosPassos, bloco).toBe(detecta ? 2 : 1);
+      const res = validarPadrao(md, { hoje: '2026-12-14' });
+      if (detecta) {
+        expect(res.ok, bloco).toBe(false);
+        expect(res.problemas.map((p) => p.codigo), bloco).toContain('passo-vencido');
+      } else {
+        expect(res, bloco).toEqual({ ok: true, problemas: [] });
+      }
+    }
+
+    function conferirTitulo(prefixo, titulo, detecta) {
+      conferir(`${prefixo}\n\n## ${titulo}`, detecta);
+      conferir(`${prefixo}\n\n${titulo}\n===`, detecta);
+    }
+
+    it('I52: respeita a paridade dos escapes antes da imagem e do colchete', () => {
+      for (const destino of ['(/x)', '[r]', '[]', '']) {
+        for (let n = 0; n <= 4; n += 1) {
+          const interno = `${'\\'.repeat(n)}![A]${destino}`;
+          conferirTitulo('[r]: /x\n[A]: /x', `[${interno}](/y "Próximos passos")`, n % 2 === 1);
+        }
+      }
+      conferirTitulo('', '[\\?[A](/x)](/y "Próximos passos")', true);
+      conferirTitulo('', '[!\\[A\\](/x)](/y "Próximos passos")', false);
+    });
+
+    it('I55: conserva a lista citada apenas nas continuações preguiçosas', () => {
+      for (const [linha, lazy] of [
+        ['2. texto', true], ['0) texto', true], ['123456789) texto', true],
+        ['*', true], ['+', true], ['-', true], ['1.', true], ['2)', true],
+        ['1. texto', false], ['01) texto', false], ['* texto', false], ['- texto', false],
+      ]) {
+        for (const titulo of ['## Próximos passos', 'Próximos passos\n>     ===']) {
+          conferir(`> - item\n${linha}\n>\n>     ${titulo}`, lazy);
+        }
+      }
+      conferir('> > 1. item\n> 2) texto\n*\n> >\n> >     ## Próximos passos', true);
+    });
+
+    it('I57: coleta a definição de item irmão e preserva o parágrafo do mesmo item', () => {
+      for (const prefixo of [
+        '1. texto\n2. ', '0) texto\n32) ', '- texto\n- ', '> 1. texto\n> 2. ',
+        '- 1. texto\n  2. ', '> - > 1. texto\n>   > 3. ', '1. texto\n2.\n   ',
+      ]) {
+        conferirTitulo(prefixo + '[r]: /x', '[Próximos][r] passos', true);
+        conferirTitulo(prefixo + '[Próximos passos]: /x', '[N][Próximos passos]', false);
+      }
+      for (const prefixo of ['1. texto\n   ', '> 1. texto\n>    2. ', '> - texto\n2. ']) {
+        conferirTitulo(prefixo + '[Próximos passos]: /x', '[N][Próximos passos]', true);
+      }
+    });
+
+    it('I58: blocos HTML 1–5 sobrevivem ao branco até o fecho ou EOF', () => {
+      const def = '[Próximos passos]: /x';
+      const titulo = '[N][Próximos passos]';
+      for (const [abre, fecha] of [
+        ['<PRE class="x">', '</pre>'], ['<script>', '</SCRIPT>'], ['<style>', '</style>'],
+        ['<textarea>', '</textarea>'], ['<!--', '-->'], ['<?xml', '?>'],
+        ['<!DOCTYPE', '>'], ['<![CDATA[', ']]>'],
+      ]) {
+        conferirTitulo(`${abre}\n\n${def}\n${fecha}`, titulo, true);
+        conferirTitulo(`${abre}\n\n${fecha}\n${def}`, titulo, false);
+        conferirTitulo(`${abre}${fecha}\n${def}`, titulo, false);
+        // Referência anterior ao bloco para testar EOF inclusive em comentário aberto.
+        conferir(`## ${titulo}`, true, `\n\n${abre}\n\n${def}`);
+        conferirTitulo(`texto\n${abre}\n\n${def}\n${fecha}`, titulo, true);
+      }
+      conferirTitulo(`> <pre>\n>\n> ${def}\n> </pre>`, titulo, true);
+      for (const tag of ['<div>', '<custom-tag>']) {
+        conferirTitulo(`${tag}\n\n${def}`, titulo, false);
+        conferirTitulo(`${tag}\n${def}`, titulo, true);
+      }
+    });
+
+    it('I52/I54: só uma interrupção real corta destino, título ou rótulo', () => {
+      const titulo = '[[A][r]](/y "Próximos passos")';
+      for (const destino of ['*', '+', '1.', '2.', '2)', '000)']) {
+        conferirTitulo(`[r]:\n${destino}`, titulo, true);
+        conferirTitulo(`> [r]:\n> ${destino}`, titulo, true);
+      }
+      conferirTitulo('1. [r]:\n2.', titulo, false);
+      conferirTitulo('1. [r]:\n   2.', titulo, true);
+      conferirTitulo('[r]:\nx)', titulo, false);
+      for (const linha of ['2. r', '0) r', '*', '1)']) {
+        conferirTitulo(`[r]: /x "a\n${linha}\nb"`, titulo, true);
+        conferirTitulo(`[Próx\n${linha}]: /x`, `[[A][Próx ${linha}]](/y "Próximos passos")`, true);
+      }
+      for (const linha of ['1. item', '01) item', '* item', '> item', '# item', '---']) {
+        conferirTitulo(`[r]: /x "a\n${linha}\nb"`, titulo, false);
+        conferirTitulo(`[r]:\n${linha}`, titulo, false);
+      }
+    });
+  });
+
   it('I56: rótulo de definição de referência multilinha é reconhecido (quebra simples, indentação, espaços múltiplos) casando com uso em 1 linha, rejeitando linha em branco e colchete desbalanceado', () => {
     const baseComOutraSecao = `# Padrão
 
