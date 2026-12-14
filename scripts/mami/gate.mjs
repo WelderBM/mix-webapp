@@ -107,7 +107,7 @@ const RUBRICAS = new Set([
 ]);
 const identidade = (valor) =>
   typeof valor === "string"
-    ? valor.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    ? valor.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, " ").trim()
     : "";
 const rubricaConhecida = (item) => typeof item === "string"
@@ -124,9 +124,13 @@ export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
   if (typeof v !== "object" || Array.isArray(v)) return bloquear("veredito do chefe malformado");
   const chefe = identidade(v.chefe);
   if (!chefe) return bloquear("revisor-chefe ausente ou inválido");
-  if (chefe === autor) return bloquear("chefe=implementador");
-  // Dígitos delimitam o nome (russell2), letras adjacentes formam outra palavra (russellville).
-  if (/(^|[^\p{L}])russell($|[^\p{L}])/u.test(chefe)) return bloquear("Russell não pode ser revisor-chefe");
+  // Na dúvida, tratamos "codex 1 2" e "codex12" como a mesma sessão.
+  const chefeCompacto = chefe.replaceAll(" ", "");
+  if (chefeCompacto === autor.replaceAll(" ", "")) return bloquear("chefe=implementador");
+  // Só abrimos exceção para uma palavra contínua como "russellville".
+  if (chefeCompacto.includes("russell") && !/^russell\p{L}+$/u.test(chefe)) {
+    return bloquear("Russell não pode ser revisor-chefe");
+  }
   const rubricas = Array.isArray(v.rubrica) ? v.rubrica : [v.rubrica];
   if (!rubricas.length || !rubricas.every(rubricaConhecida)) {
     return bloquear("rubrica do chefe ausente ou desconhecida");

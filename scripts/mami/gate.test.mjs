@@ -83,14 +83,18 @@ describe("mami/gate revisor-chefe (#681)", () => {
   });
   it("bloqueia outro SHA e o próprio implementador após normalização", () => {
     expect(formatarSaida(revisar({ sha: "b".repeat(40) }))).toBe("bloqueado: veredito do chefe de outro SHA");
-    for (const chefe of [implementador, "  CoDeX   1 ", "codex-1", "codex_1", "🛠️ Codex (1)"])
+    for (const chefe of [implementador, "  CoDeX   1 ", "codex-1", "codex_1", "🛠️ Codex (1)",
+      "codex1", "ｃｏｄｅｘ 1", "codex¹"])
       expect(revisar({ chefe }).bloqueios).toContain("chefe=implementador");
+    expect(validarVereditoChefe({ ...vereditoChefe, chefe: "codex12" }, "codex 1 2", sha).motivo)
+      .toBe("chefe=implementador");
     expect(avaliar({ ...base, implementador: "sessão",
       vereditoChefe: { ...vereditoChefe, chefe: "sessa\u0303o" } }).bloqueios).toContain("chefe=implementador");
   });
-  it("bloqueia Russell em qualquer posição quando delimitado por caracteres que não sejam letras", () => {
+  it("bloqueia Russell mesmo separado por espaços e preserva russellville", () => {
     for (const chefe of ["russell", " Russell-sessão ", "RUSSELL_2", "russell2",
-      "@russell", "🎩 russell", "claude-russell", "rússell", "2russell3"])
+      "@russell", "🎩 russell", "claude-russell", "rússell", "2russell3",
+      "ｒｕｓｓｅｌｌ", "r u s s e l l", "r u s s e l l 2 chefe", "chefe r u s s e l l", "russell ville"])
       expect(revisar({ chefe }).bloqueios).toContain("Russell não pode ser revisor-chefe");
     expect(revisar({ chefe: "russellville" }).estado).toBe("liberado");
   });
