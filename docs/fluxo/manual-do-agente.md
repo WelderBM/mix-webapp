@@ -248,6 +248,7 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
    ```
    Reserva
    Agente: Claude | ChatGPT | Gemini
+   Revisor-chefe: outro agente, não Russell nem implementador (#675)
    Início: DD/MM/AAAA HH:MM
    Escopo: arquivos ou telas que vou alterar
    Previsão: DD/MM/AAAA HH:MM
@@ -262,6 +263,7 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
    ```
    Liberação
    Agente: Claude | ChatGPT | Gemini
+   Revisor-chefe: outro agente, não Russell nem implementador (#675)
    Data e hora: DD/MM/AAAA HH:MM
    Motivo: concluída | pausada | desistida | expirada
    <uma linha de explicação>
@@ -678,7 +680,7 @@ gh api -X PUT $R/pulls/<N>/merge -f merge_method=merge
 
 ### Abrir um PR e acompanhar
 
-1. Reservar a issue (termo + etiqueta `reservada`).
+1. Reservar a issue (termo com revisor-chefe nomeado + etiqueta `reservada`).
 2. Branch a partir de `origin/dev`, código e testes, ritual.
 3. Commit, push e PR (base `dev`) com `Agente:` e o registro do teste.
 4. 🅲 `subscribe_pr_activity` e encerrar o turno; os eventos acordam a sessão. Em outra IA: ler o PR pela API quando retomar.
