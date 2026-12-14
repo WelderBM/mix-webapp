@@ -8,3 +8,8 @@ describe('comentario estruturado',()=>{
   it('rejeita head curto',()=>{expect(parseComentario(valido.replace(SHA,'abc')).ok).toBe(false)});
   it('review so vale pro head citado',()=>{const {campos}=parseComentario(valido);expect(reviewValeParaHead(campos,SHA)).toBe(true);expect(reviewValeParaHead(campos,'b'.repeat(40))).toBe(false)});
 });
+describe('correcoes revisao',()=>{
+  it('duplicado nao oculta bloqueante',()=>{expect(parseComentario(valido+'\nbloqueantes: 1').ok).toBe(false)});
+  it('blocker gera evento',()=>{const r=parseComentario(valido.replace('estado: review','estado: blocker').replace('bloqueantes: 0','bloqueantes: 1'));expect(r.evento?.tipo).toBe('blocker')});
+  it('review incompleta nao vale',()=>{expect(reviewValeParaHead({estado:'review',head:SHA},SHA)).toBe(false)});
+});
