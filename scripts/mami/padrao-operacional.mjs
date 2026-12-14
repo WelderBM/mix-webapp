@@ -2528,7 +2528,7 @@ function encontrarHeadingsHtml(
   linhas,
   indice,
   estruturaBase = [],
-  { ignorarCodigoIndentado = false, definicoesReferencia = null } = {},
+  { fonte, ignorarCodigoIndentado = false, definicoesReferencia = null } = {},
 ) {
   let linhaSemBase = linhas[indice];
   let colBase = 0;
@@ -2569,12 +2569,22 @@ function encontrarHeadingsHtml(
     });
   };
 
+  // I79/I84: no bloco tipo 6, só atravessamos comentário com o prefixo
+  // completo do container. O texto oculto nunca entra no título.
+  const interrompeHtml = (j, texto) => {
+    if (linhas[j] !== null) return REGEX_BRANCO_ASCII.test(texto);
+    return removerContextoContinuacao(fonte[j], estrutura, {
+      exigirListaMinimo: true,
+      exigirCitacao: true,
+    }) === null;
+  };
+
   const tentarConsumirFimTagFecho = (linhaFecho, colAposNome) => {
     let k = linhaFecho;
     let c = colAposNome;
     while (k < linhas.length) {
       const { texto: tk } = obterLinhaNoContexto(k);
-      if (k > linhaFecho && linhas[k] !== null && REGEX_BRANCO_ASCII.test(tk)) {
+      if (k > linhaFecho && interrompeHtml(k, tk)) {
         return null;
       }
       while (c < tk.length) {
@@ -2610,7 +2620,7 @@ function encontrarHeadingsHtml(
         const infoK = obterLinhaNoContexto(k);
         const tk = infoK.texto;
         if (k > linhaInicio) {
-          if (linhas[k] !== null && REGEX_BRANCO_ASCII.test(tk)) return null;
+          if (interrompeHtml(k, tk)) return null;
           if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(tk)) {
             return null;
           }
@@ -2640,7 +2650,7 @@ function encontrarHeadingsHtml(
       const infoK = obterLinhaNoContexto(k);
       const tk = infoK.texto;
       if (k > linhaInicio) {
-        if (linhas[k] !== null && REGEX_BRANCO_ASCII.test(tk)) return null;
+        if (interrompeHtml(k, tk)) return null;
         if (!infoK.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(tk)) {
           return null;
         }
@@ -2845,7 +2855,7 @@ function encontrarHeadingsHtml(
 
     while (linhaTag < linhas.length) {
       const textoAtual = obterLinhaNoContexto(linhaTag).texto;
-      if (linhaTag > linhaInicioHeading && linhas[linhaTag] !== null && REGEX_BRANCO_ASCII.test(textoAtual)) {
+      if (linhaTag > linhaInicioHeading && interrompeHtml(linhaTag, textoAtual)) {
         break;
       }
       for (let c = colBusca; c < textoAtual.length; c += 1) {
@@ -2963,7 +2973,7 @@ function encontrarHeadingsHtml(
         let infoLinha = obterLinhaNoContexto(j);
         let textoJ = infoLinha.texto;
         if (j > linhaTag) {
-          if (linhas[j] !== null && REGEX_BRANCO_ASCII.test(textoJ)) break;
+          if (interrompeHtml(j, textoJ)) break;
           if (!infoLinha.correspondeuCitacao && /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(textoJ)) {
             break;
           }
@@ -3077,7 +3087,7 @@ function detectarSetext(
   linhas,
   linhasOriginaisSemComentario,
   indice,
-  { linhasDefinicao, incluirLista = false, estruturaBase = [], definicoesReferencia = null } = {},
+  { fonte, linhasDefinicao, incluirLista = false, estruturaBase = [], definicoesReferencia = null } = {},
 ) {
   let estrutura = [];
   let textoInicial = '';
@@ -3114,8 +3124,8 @@ function detectarSetext(
   let temLinhaCampoPasso = REGEX_LINHA_COM_CAMPO_PASSO.test(linhasTexto[0]);
 
   for (let j = indice + 1; j < linhas.length; j += 1) {
-    if (linhas[j] === null) continue;
-    if (linhasDefinicao.has(j)) break;
+    // Um comentário tipo 2 interrompe o parágrafo antes do sublinhado.
+    if (linhas[j] === null || linhasDefinicao.has(j)) break;
     const tipoSublinhado = obterTipoSublinhadoSetextContainer(
       linhasOriginaisSemComentario,
       j,
@@ -3154,7 +3164,7 @@ function detectarSetext(
     // Heading HTML no início do conteúdo OU heading HTML contendo "Próximos passos" (I36) interrompe o setext;
     // preserva heading HTML inline vazio/de outra seção (ex.: I-H-setext-cont "Próximos\npassos <h6></h6>\n===").
     if (
-      encontrarHeadingsHtml(linhas, j, estrutura, { definicoesReferencia }).some(
+      encontrarHeadingsHtml(linhas, j, estrutura, { fonte, definicoesReferencia }).some(
         (h) => h.ehInicioConteudo || h.ehProximosPassos,
       )
     ) {
@@ -3229,8 +3239,9 @@ export function parsePadrao(markdown) {
   let contagemSecaoReleitura = 0;
   let itemListaReleitura = null;
   for (let i = 0; i < linhas.length; i += 1) {
-    if (linhasDefinicao.has(i) || linhas[i] === null) continue;
-    const linha = linhas[i];
+    if (continuacoesDefinicao.has(i)) continue;
+    const ocultada = linhas[i] === null;
+    const linha = ocultada || linhasDefinicao.has(i) ? fonte[i] : linhas[i];
     // I78: linha só com NBSP/U+2003/FF não é branca e `\u00a0## Releitura` é parágrafo, não seção.
     const aparada = aparaBrancoAscii(linha);
     if (aparada === '') {
@@ -3241,10 +3252,21 @@ export function parsePadrao(markdown) {
     }
     const { nivel: nivelCitacao, texto: textoSemCitacao } = removerPrefixoCitacao(linha);
     const emCitacao = nivelCitacao > 0;
-    if (itemListaReleitura && itemListaReleitura.viuLinhaEmBranco) {
+    if (itemListaReleitura && (itemListaReleitura.viuLinhaEmBranco || ocultada || linhasDefinicao.has(i))) {
       if (emCitacao || calcularIndentacaoLinha(linha) < itemListaReleitura.indentConteudo) {
         itemListaReleitura = null;
       }
+    }
+    // I85: só o marcador da primeira linha da definição estabelece o item.
+    // Tanto a definição quanto o comentário interrompem a continuação preguiçosa.
+    if (ocultada || linhasDefinicao.has(i)) {
+      const inicio = linhasDefinicao.has(i) && !emCitacao && detectarInicioItemLista(linha);
+      if (inicio) {
+        itemListaReleitura = { indentConteudo: inicio.indentConteudo, viuLinhaEmBranco: true };
+      } else if (itemListaReleitura) {
+        itemListaReleitura.viuLinhaEmBranco = true;
+      }
+      continue;
     }
     if (!emCitacao && REGEX_SECAO_RELEITURA_GERAL.test(aparada)) {
       contagemSecaoReleitura += 1;
@@ -3269,7 +3291,7 @@ export function parsePadrao(markdown) {
       }
       continue;
     }
-    const headingsHtml = encontrarHeadingsHtml(linhas, i);
+    const headingsHtml = encontrarHeadingsHtml(linhas, i, [], { fonte });
     const primeiroTopoHtml = headingsHtml.find((h) => h.ehInicioLinha && !h.emContainer);
     if (primeiroTopoHtml) {
       const dentroDeItemIndentado =
@@ -3305,6 +3327,7 @@ export function parsePadrao(markdown) {
       !emCitacao && itemListaReleitura !== null && !itemListaReleitura.viuLinhaEmBranco;
     if (!emContinuacaoPreguicosaRel) {
       const setextRel = detectarSetext(linhas, linhasOriginaisSemComentario, i, {
+        fonte,
         incluirLista: false,
         linhasDefinicao,
       });
@@ -3350,7 +3373,12 @@ export function parsePadrao(markdown) {
     // I76: continuação de definição multilinha (destino ou título em aspas/parênteses) pertence à
     // definição aberta na linha inicial — que já fixou pilhaContainers como na coleta e não abriu
     // parágrafo. Não abre/fecha container nem vira heading, item de lista ou passo próprio.
-    if (continuacoesDefinicao.has(i) || linhas[i] === null) continue;
+    if (continuacoesDefinicao.has(i)) continue;
+    if (linhas[i] === null) {
+      pilhaContainers = resolverContextoLinha(fonte[i], pilhaContainers).prefixoAtivo;
+      emParagrafo = false;
+      continue;
+    }
     const linha = linhasDefinicao.has(i) ? fonte[i] : linhas[i];
     const aparada = linha.trim();
     const resPilha = resolverContextoLinha(linha, pilhaContainers);
@@ -3425,6 +3453,7 @@ export function parsePadrao(markdown) {
     // 2) HTML headings (<h1>–<h6> em qualquer posição fora de código inline/indentado, incl. atributos/corpo multilinha,
     //    '>' em linha própria, <hN/> não-void, consecutivos, fecho divergente/multilinha, entidades, links e contexto lista/citação).
     const headingsHtml = encontrarHeadingsHtml(linhas, i, resPilha.prefixoAtivo, {
+      fonte,
       ignorarCodigoIndentado: podeSerCodigoIndentado,
       definicoesReferencia,
     });
@@ -3490,6 +3519,7 @@ export function parsePadrao(markdown) {
     //    nunca fecha seção em continuação preguiçosa nem dentro de container).
     if (!emContinuacaoPreguicosa) {
       const setext = detectarSetext(linhas, linhasOriginaisSemComentario, i, {
+        fonte,
         incluirLista: true,
         linhasDefinicao,
         estruturaBase: resPilha.prefixoAtivo,

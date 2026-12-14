@@ -5605,8 +5605,46 @@ lazy
       const comentario = linha.includes('<!--');
       conferir(`<h2>Próximos\n${linha}\npassos</h2>`, comentario,
         comentario ? '' : '\n- [ ] Oculto — dono: Russell — prazo: 2020-01-01');
-      conferir(`Próximos\n${linha}\npassos\n===`, comentario);
+      // I84: o comentário tipo 2 interrompe o parágrafo do setext.
+      conferir(`Próximos\n${linha}\npassos\n===`, false,
+        comentario ? '\n- [ ] Oculto — dono: Russell — prazo: 2020-01-01' : '');
     });
+
+    const vencido = '- [ ] Passo vencido — dono: Russell — prazo: 2020-01-01';
+    const validarSecoes = (md, total) => {
+      expect(parsePadrao(md).contagemSecaoProximosPassos).toBe(total);
+      return validarPadrao(md, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo);
+    };
+
+    it.each(['', '<!-- nota -->', '  <!-- nota -->', '<!-- a\nb -->'])(
+      'I84a: %j interrompe setext sem esconder passo nem duplicar seção', (linha) => {
+        for (const titulo of ['Resumo', 'Próximos passos']) {
+          const md = FIXTURE_PADRAO_VALIDO + `\n${titulo}\n${linha}\n===\n\n${vencido}\n`;
+          expect(validarSecoes(md, 1)).toEqual(['passo-vencido']);
+        }
+      });
+
+    it.each(['', '<!-- nota -->'])('I84b: %j encerra a citação antes do setext', (linha) => {
+      const md = FIXTURE_PADRAO_VALIDO.replace('## Próximos passos',
+        `> nota\n${linha}\nPróximos passos\n===\n${vencido}\n\n## Próximos passos`);
+      expect(validarSecoes(md, 2)).toEqual(['secao-duplicada', 'secao-malformada', 'passo-vencido']);
+    });
+
+    it.each(['', '<!-- nota -->'])('I84d: %j na raiz interrompe HTML em container', (linha) => {
+      conferir(`> <h2>Próximos\n${linha}\n> passos</h2>`, false);
+      conferir(`- <h2>Próximos\n${linha}\n  passos</h2>`, false);
+    });
+
+    it('I84/I79: comentário com recuo do item preserva o heading HTML', () => {
+      conferir('- <h2>Próximos\n  <!-- nota -->\n  passos</h2>', true);
+    });
+
+    it.each(['  ## Outra seção', '\n  ## Outra seção\n', '  <h2>Outra</h2>'])(
+      'I85: heading %j no item não encerra a releitura', (heading) => {
+        for (const inicio of ['texto', '[r]: /x']) {
+          expect(validarItem(`- ${inicio}\n${heading}\n${reler}`).ok).toBe(true);
+        }
+      });
 
     it('I79: preserva a citação através do comentário e respeita branco relativo real', () => {
       conferir('> <h2>Próximos\n> <!-- nota -->\n> passos</h2>', true);
