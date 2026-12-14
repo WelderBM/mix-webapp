@@ -55,8 +55,9 @@ function criarSnapshotBase(overrides = {}) {
   };
 }
 
-function criarIoMemoria(arquivosIniciais = {}, { agora } = {}) {
+function criarIoMemoria(arquivosIniciais = {}, { agora, symlinks = {} } = {}) {
   const arquivos = new Map(Object.entries(arquivosIniciais));
+  const mapaSymlinks = new Map(Object.entries(symlinks));
   const saidas = [];
   const erros = [];
 
@@ -75,6 +76,26 @@ function criarIoMemoria(arquivosIniciais = {}, { agora } = {}) {
       },
       writeFile: (caminho, conteudo) => {
         arquivos.set(caminho, conteudo);
+      },
+      realpath: (caminho) => {
+        const resolvido = path.resolve(caminho);
+        if (mapaSymlinks.has(caminho)) {
+          return path.resolve(mapaSymlinks.get(caminho));
+        }
+        if (mapaSymlinks.has(resolvido)) {
+          return path.resolve(mapaSymlinks.get(resolvido));
+        }
+        if (arquivos.has(caminho)) {
+          return resolvido;
+        }
+        for (const chave of arquivos.keys()) {
+          if (path.resolve(chave) === resolvido) {
+            return resolvido;
+          }
+        }
+        const erro = new Error(`ENOENT: caminho não encontrado: ${caminho}`);
+        erro.code = 'ENOENT';
+        throw erro;
       },
       stdout: (texto) => {
         saidas.push(texto);
@@ -171,7 +192,7 @@ describe('parsePadrao', () => {
     ]);
   });
 
-  it('temReleitura exige seção com ao menos um item de checklist (- [ ] ou - [x])', () => {
+  it('temReleitura exige título exato "## Releitura obrigatória no início de ciclo" e item de checklist contendo "reler"', () => {
     const releituraVazia = `# Padrão
 
 Reavaliação: 2026-12-28
@@ -186,26 +207,83 @@ Cadência de reconciliação (horas): 6
       '## Releitura obrigatória no início de ciclo\n',
       '## Releitura obrigatória no início de ciclo\nReler sempre antes de começar.\n',
     );
-    const releituraComCheck = releituraVazia.replace(
+    const releituraSemPalavraReler = releituraVazia.replace(
       '## Releitura obrigatória no início de ciclo\n',
       '## Releitura obrigatória no início de ciclo\n- [x] Checklist preenchido.\n',
     );
-
-    expect(parsePadrao(releituraVazia).temReleitura).toBe(false);
-    expect(validarPadrao(releituraVazia, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo)).toContain(
-      'releitura-ausente',
+    const releituraTituloDiferente = releituraVazia.replace(
+      '## Releitura obrigatória no início de ciclo\n',
+      '## Releitura rápida\n- [ ] Reler antes de começar.\n',
+    );
+    const releituraValida = releituraVazia.replace(
+      '## Releitura obrigatória no início de ciclo\n',
+      '## Releitura obrigatória no início de ciclo\n- [x] É obrigatório RELER este documento antes de despachar.\n',
     );
 
-    expect(parsePadrao(releituraSoProsa).temReleitura).toBe(false);
-    expect(
-      validarPadrao(releituraSoProsa, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo),
-    ).toContain('releitura-ausente');
+    for (const casoInvalido of [
+      releituraVazia,
+      releituraSoProsa,
+      releituraSemPalavraReler,
+      releituraTituloDiferente,
+    ]) {
+      expect(parsePadrao(casoInvalido).temReleitura).toBe(false);
+      expect(
+        validarPadrao(casoInvalido, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo),
+      ).toContain('releitura-ausente');
+    }
 
-    expect(parsePadrao(releituraComCheck).temReleitura).toBe(true);
-    expect(validarPadrao(releituraComCheck, { hoje: '2026-12-14' })).toEqual({
+    expect(parsePadrao(releituraValida).temReleitura).toBe(true);
+    expect(validarPadrao(releituraValida, { hoje: '2026-12-14' })).toEqual({
       ok: true,
       problemas: [],
     });
+  });
+
+  it('coleta passos de todas as seções "## Próximos passos" sem interromper, reprova seções duplicadas e cabeçalho duplicado', () => {
+    const mdDuplicado = `# Padrão
+
+Reavaliação: 2026-12-28
+Reavaliação: 2026-12-30
+Cadência de reconciliação (horas): 6
+Cadência de reconciliação (horas): 12
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler este arquivo.
+
+## Releitura obrigatória no início de ciclo
+- [ ] Reler novamente.
+
+## Próximos passos
+- [ ] Passo da primeira seção — dono: Russell — prazo: 2026-12-20
+
+## Notas intermediárias
+- [ ] Este item de notas não pertence a Próximos passos.
+
+## Próximos passos
+- [ ] Passo vencido da segunda seção — dono: Welder — prazo: 2026-12-01
+[ ] Passo sem marcador de lista — dono: Russell — prazo: 2026-12-20
+`;
+
+    const parsed = parsePadrao(mdDuplicado);
+    expect(parsed.contagemReavaliacao).toBe(2);
+    expect(parsed.contagemCadencia).toBe(2);
+    expect(parsed.contagemSecaoReleitura).toBe(2);
+    expect(parsed.contagemSecaoProximosPassos).toBe(2);
+    expect(parsed.passos.map((p) => p.texto)).toEqual([
+      'Passo da primeira seção',
+      'Passo vencido da segunda seção',
+    ]);
+    expect(parsed.passosMalformados).toEqual([
+      '[ ] Passo sem marcador de lista — dono: Russell — prazo: 2026-12-20',
+    ]);
+
+    const res = validarPadrao(mdDuplicado, { hoje: '2026-12-14' });
+    const codigos = res.problemas.map((p) => p.codigo);
+    expect(res.ok).toBe(false);
+    expect(codigos.filter((c) => c === 'campo-cabecalho-duplicado')).toHaveLength(2);
+    expect(codigos.filter((c) => c === 'secao-duplicada')).toHaveLength(2);
+    expect(codigos).toContain('passo-vencido');
+    expect(codigos).toContain('passo-malformado');
   });
 });
 
@@ -265,7 +343,7 @@ describe('validarPadrao', () => {
     }
   });
 
-  it('reporta todos os problemas de passos: malformado (incl. lista numerada), sem texto, campo repetido, sem dono, dono múltiplo (incl. &), sem prazo, prazo inválido e vencido', () => {
+  it('reporta todos os problemas de passos: malformado (incl. lista numerada e [ ] sem marcador), sem texto, campo repetido, sem dono/placeholder, dono múltiplo (incl. &, ou, and, |), sem prazo, prazo inválido e vencido', () => {
     const md = `# Padrão
 
 Reavaliação: 2026-12-28
@@ -278,17 +356,28 @@ Cadência de reconciliação (horas): 6
 * [ ] Despachar revisão
 1. Despachar revisão numerada — dono: Russell — prazo: 2026-12-20
 1) Despachar revisão com parêntese — dono: Russell — prazo: 2026-12-20
+[ ] Checkbox sem marcador de lista — dono: Russell — prazo: 2026-12-20
 - [ ] — dono: Russell — prazo: 2026-12-20
 - [ ] dono: Russell — prazo: 2026-12-20
 - [ ] Dois donos mesmo com último válido — dono: — dono: Russell — prazo: 2026-12-20
 - [ ] Dois prazos — dono: Russell — prazo: 2026-12-20 — prazo: 2026-12-21
 - [ ] Sem dono — prazo: 2026-12-20
+- [ ] Placeholder interrogação — dono: ? — prazo: 2026-12-20
+- [ ] Placeholder TBD — dono: tbd — prazo: 2026-12-20
+- [ ] Placeholder a definir — dono: A Definir — prazo: 2026-12-20
+- [ ] Placeholder turma — dono: Turma — prazo: 2026-12-20
+- [ ] Placeholder equipe — dono: equipe — prazo: 2026-12-20
+- [ ] Placeholder todos — dono: TODOS — prazo: 2026-12-20
+- [ ] Dono nomeado contendo substring — dono: Alexandre Souza — prazo: 2026-12-20
 - [ ] Dono vírgula — dono: Russell, Welder — prazo: 2026-12-20
 - [ ] Dono ponto e vírgula — dono: Russell; Welder — prazo: 2026-12-20
 - [ ] Dono mais — dono: Russell + Welder — prazo: 2026-12-20
 - [ ] Dono barra — dono: Russell / Welder — prazo: 2026-12-20
 - [ ] Dono conjunção — dono: Russell e Welder — prazo: 2026-12-20
 - [ ] Dono comercial — dono: Russell & Welder — prazo: 2026-12-20
+- [ ] Dono ou — dono: Russell ou Welder — prazo: 2026-12-20
+- [ ] Dono and — dono: Russell and Welder — prazo: 2026-12-20
+- [ ] Dono pipe — dono: Russell | Welder — prazo: 2026-12-20
 - [ ] Sem prazo — dono: Russell
 - [ ] Prazo inexistente no calendário — dono: Russell — prazo: 2026-02-30
 - [ ] Aberto vencido — dono: Russell — prazo: 2026-12-10
@@ -299,11 +388,12 @@ Cadência de reconciliação (horas): 6
     const codigos = res.problemas.map((p) => p.codigo);
 
     expect(res.ok).toBe(false);
-    expect(codigos.filter((c) => c === 'passo-malformado')).toHaveLength(3);
+    expect(codigos.filter((c) => c === 'passo-malformado')).toHaveLength(4);
     expect(codigos.filter((c) => c === 'passo-sem-texto')).toHaveLength(2);
     expect(codigos.filter((c) => c === 'passo-campo-repetido')).toHaveLength(2);
-    expect(codigos).toContain('passo-sem-dono');
-    expect(codigos.filter((c) => c === 'passo-dono-multiplo')).toHaveLength(6);
+    // 1 sem dono + 6 placeholders (?, tbd, A Definir, Turma, equipe, TODOS).
+    expect(codigos.filter((c) => c === 'passo-sem-dono')).toHaveLength(7);
+    expect(codigos.filter((c) => c === 'passo-dono-multiplo')).toHaveLength(9);
     expect(codigos).toContain('passo-sem-prazo');
     expect(codigos).toContain('passo-prazo-invalido');
     expect(codigos.filter((c) => c === 'passo-vencido')).toHaveLength(1);
@@ -345,17 +435,30 @@ Cadência de reconciliação (horas): 6
     expect(() => validarPadrao(mdPrazo15, { hoje: '2026-12-16T01:00:00' })).toThrow(Error);
   });
 
-  it('valida ok o documento real docs/fluxo/padrao-operacional.md em 2026-12-14', () => {
+  it('valida o documento real docs/fluxo/padrao-operacional.md por invariantes estruturais e ok em 2026-12-14', () => {
     const dirAtual = path.dirname(fileURLToPath(import.meta.url));
     const caminhoDoc = path.resolve(dirAtual, '../../docs/fluxo/padrao-operacional.md');
     const conteudo = readFileSync(caminhoDoc, 'utf8');
 
     const parsed = parsePadrao(conteudo);
-    expect(parsed.reavaliacao).toBe('2026-12-28');
-    expect(parsed.cadenciaHoras).toBe(6);
+    expect(parsed.reavaliacao).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(parsed.contagemReavaliacao).toBe(1);
+    expect(Number.isInteger(parsed.cadenciaHoras)).toBe(true);
+    expect(parsed.cadenciaHoras).toBeGreaterThanOrEqual(1);
+    expect(parsed.cadenciaHoras).toBeLessThanOrEqual(168);
+    expect(parsed.contagemCadencia).toBe(1);
+    expect(parsed.contagemSecaoReleitura).toBe(1);
+    expect(parsed.contagemSecaoProximosPassos).toBe(1);
     expect(parsed.temReleitura).toBe(true);
-    expect(parsed.passos).toHaveLength(4);
+    expect(parsed.passos.length).toBeGreaterThanOrEqual(1);
     expect(parsed.passosMalformados).toEqual([]);
+    for (const passo of parsed.passos) {
+      expect(typeof passo.texto).toBe('string');
+      expect(passo.texto.trim().length).toBeGreaterThan(0);
+      expect(typeof passo.dono).toBe('string');
+      expect(passo.dono.trim().length).toBeGreaterThan(0);
+      expect(passo.prazo).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
 
     const validacao = validarPadrao(conteudo, { hoje: '2026-12-14' });
     expect(validacao).toEqual({ ok: true, problemas: [] });
@@ -421,7 +524,7 @@ describe('resolverCadencia', () => {
     expect(relatorioSnapshotEstrito.ok).toBe(true);
   });
 
-  it('lança Error quando markdown é fornecido sem cadência válida (ausente ou inválida), mesmo com snapshot válido', () => {
+  it('lança Error quando markdown é fornecido sem cadência válida ou com cabeçalho duplicado (Reavaliação/Cadência), mesmo com snapshot válido', () => {
     const docInvalido = FIXTURE_PADRAO_VALIDO.replace(
       'Cadência de reconciliação (horas): 6',
       'Cadência de reconciliação (horas): 0',
@@ -429,6 +532,14 @@ describe('resolverCadencia', () => {
     const docSemCadencia = FIXTURE_PADRAO_VALIDO.replace(
       'Cadência de reconciliação (horas): 6\n',
       '',
+    );
+    const docCadenciaDuplicada = FIXTURE_PADRAO_VALIDO.replace(
+      'Cadência de reconciliação (horas): 6',
+      'Cadência de reconciliação (horas): 6\nCadência de reconciliação (horas): 12',
+    );
+    const docReavaliacaoDuplicada = FIXTURE_PADRAO_VALIDO.replace(
+      'Reavaliação: 2026-12-28',
+      'Reavaliação: 2026-12-28\nReavaliação: 2026-12-30',
     );
 
     expect(() => resolverCadencia({}, docInvalido)).toThrow(Error);
@@ -439,6 +550,11 @@ describe('resolverCadencia', () => {
     expect(() => resolverCadencia(criarSnapshotBase({ cadenciaHoras: 6 }), docSemCadencia)).toThrow(
       Error,
     );
+    expect(() => resolverCadencia({}, docCadenciaDuplicada)).toThrow(/duplicado/i);
+    expect(() =>
+      resolverCadencia(criarSnapshotBase({ cadenciaHoras: 6 }), docCadenciaDuplicada),
+    ).toThrow(/duplicado/i);
+    expect(() => resolverCadencia({}, docReavaliacaoDuplicada)).toThrow(/duplicado/i);
   });
 });
 
@@ -918,6 +1034,64 @@ describe('corrigirFilas', () => {
     }
   });
 
+  it('só deduplica ocorrências ativas profundamente iguais em todos os campos (issues e merges)', () => {
+    // Issues com mesmo estado mas metadados extras divergentes -> preservadas para triagem manual.
+    const issueDivergente = criarSnapshotBase({
+      filas: {
+        issues: [
+          { ref: 12, estado: 'aguardando', motivo: 'bloqueio A' },
+          { ref: 12, estado: 'aguardando', motivo: 'bloqueio B' },
+        ],
+        merges: [],
+      },
+      issues: [{ number: 12, state: 'open' }],
+      prs: [],
+    });
+    const resIssueDiv = reconciliarECorrigir(issueDivergente, { aplicar: true });
+    expect(resIssueDiv.corrigidas).toEqual([]);
+    expect(resIssueDiv.filasResultantes.issues).toEqual(issueDivergente.filas.issues);
+    expect(resIssueDiv.pendencias.map((p) => p.codigo)).toEqual(['fila-duplicada']);
+    expect(resIssueDiv.okDepois).toBe(false);
+
+    // Issues profundamente iguais em todos os campos (mesmo com ordem de chaves diferente) -> deduplicadas.
+    const issueIgual = criarSnapshotBase({
+      filas: {
+        issues: [
+          { ref: 12, estado: 'aguardando', meta: { a: 1, b: 2 } },
+          { estado: 'aguardando', meta: { b: 2, a: 1 }, ref: 12 },
+        ],
+        merges: [],
+      },
+      issues: [{ number: 12, state: 'open' }],
+      prs: [],
+    });
+    const resIssueIgual = reconciliarECorrigir(issueIgual, { aplicar: true });
+    expect(resIssueIgual.corrigidas.map((c) => c.codigo)).toEqual(['fila-duplicada']);
+    expect(resIssueIgual.filasResultantes.issues).toEqual([
+      { ref: 12, estado: 'aguardando', meta: { a: 1, b: 2 } },
+    ]);
+    expect(resIssueIgual.pendencias).toEqual([]);
+    expect(resIssueIgual.okDepois).toBe(true);
+
+    // Merges com mesmo estado e headSha, mas campo extra diferente -> preservadas para triagem manual.
+    const mergeDivergente = criarSnapshotBase({
+      filas: {
+        issues: [],
+        merges: [
+          { ref: 25, estado: 'aguardando', headSha: SHA_E, nota: 'revisão 1' },
+          { ref: 25, estado: 'aguardando', headSha: SHA_E },
+        ],
+      },
+      issues: [],
+      prs: [{ number: 25, state: 'open', headSha: SHA_E }],
+    });
+    const resMergeDiv = reconciliarECorrigir(mergeDivergente, { aplicar: true });
+    expect(resMergeDiv.corrigidas).toEqual([]);
+    expect(resMergeDiv.filasResultantes.merges).toEqual(mergeDivergente.filas.merges);
+    expect(resMergeDiv.pendencias.map((p) => p.codigo)).toEqual(['fila-duplicada']);
+    expect(resMergeDiv.okDepois).toBe(false);
+  });
+
   it('preserva itens inexistentes sem snapshot.completo===true (pendência manual), mas remove fechados confirmados e remove inexistentes quando completo:true', () => {
     for (const flagCompleto of [undefined, false]) {
       const snapIncompleto = criarSnapshotBase({
@@ -936,7 +1110,7 @@ describe('corrigirFilas', () => {
         prs: [{ number: 701, state: 'merged', headSha: SHA_B }],
       });
 
-      const res = reconciliarECorrigir(snapIncompleto);
+      const res = reconciliarECorrigir(snapIncompleto, { aplicar: true });
       expect(res.filasResultantes.issues).toEqual([{ ref: 694, estado: 'despachada' }]);
       expect(res.filasResultantes.merges).toEqual([
         { ref: 700, estado: 'aguardando', headSha: SHA_A },
@@ -952,6 +1126,7 @@ describe('corrigirFilas', () => {
       expect(res.pendencias[0].detalhe).toMatch(/completude não comprovada/i);
       expect(res.pendencias[1].detalhe).toMatch(/completude não comprovada/i);
       expect(res.okDepois).toBe(false);
+      expect(res.okProjetado).toBe(false);
     }
 
     const snapCompleto = criarSnapshotBase({
@@ -963,20 +1138,32 @@ describe('corrigirFilas', () => {
       issues: [],
       prs: [],
     });
-    const resCompleto = reconciliarECorrigir(snapCompleto);
-    expect(resCompleto.filasResultantes).toEqual({ issues: [], merges: [] });
-    expect(resCompleto.corrigidas.map((c) => c.codigo)).toEqual([
+    // Sem aplicar (dry-run): okProjetado=true, mas okDepois=false e correções propostas seguem como pendências bloqueantes.
+    const resCompletoDryRun = reconciliarECorrigir(snapCompleto);
+    expect(resCompletoDryRun.filasResultantes).toEqual({ issues: [], merges: [] });
+    expect(resCompletoDryRun.corrigidas.map((c) => c.codigo)).toEqual([
       'fila-issue-inexistente',
       'fila-merge-inexistente',
     ]);
-    expect(resCompleto.pendencias).toEqual([]);
-    expect(resCompleto.okAntes).toBe(false);
-    expect(resCompleto.okDepois).toBe(true);
+    expect(resCompletoDryRun.pendencias.map((p) => p.codigo)).toEqual([
+      'fila-issue-inexistente',
+      'fila-merge-inexistente',
+    ]);
+    expect(resCompletoDryRun.okAntes).toBe(false);
+    expect(resCompletoDryRun.okDepois).toBe(false);
+    expect(resCompletoDryRun.okProjetado).toBe(true);
+
+    // Com aplicar:true: okDepois=true e pendencias=[].
+    const resCompletoAplicado = reconciliarECorrigir(snapCompleto, { aplicar: true });
+    expect(resCompletoAplicado.pendencias).toEqual([]);
+    expect(resCompletoAplicado.okAntes).toBe(false);
+    expect(resCompletoAplicado.okDepois).toBe(true);
+    expect(resCompletoAplicado.okProjetado).toBe(true);
   });
 });
 
 describe('reconciliarECorrigir', () => {
-  it('distingue correções propostas (aplicar:false) de aplicadas (aplicar:true), expõe okAntes/okDepois e preserva entrada', () => {
+  it('distingue correções propostas (aplicar:false) de aplicadas (aplicar:true), expõe okAntes/okDepois/okProjetado e preserva entrada', () => {
     const snapshot = criarSnapshotBase({
       filas: {
         issues: [
@@ -999,9 +1186,11 @@ describe('reconciliarECorrigir', () => {
     expect(proposta.ok).toBe(false);
     expect(proposta.okAntes).toBe(false);
     expect(proposta.okDepois).toBe(false);
+    expect(proposta.okProjetado).toBe(false);
     expect(proposta.relatorio.ok).toBe(false);
     expect(proposta.relatorio.okAntes).toBe(false);
     expect(proposta.relatorio.okDepois).toBe(false);
+    expect(proposta.relatorio.okProjetado).toBe(false);
     expect(proposta.correcoesAplicadas).toBe(false);
     expect(proposta.relatorio.divergencias.map((d) => d.codigo)).toEqual([
       'fila-issue-fechada-ativa',
@@ -1020,27 +1209,48 @@ describe('reconciliarECorrigir', () => {
     expect(proposta.filasResultantes.merges).toEqual([
       { ref: 700, estado: 'aguardando', headSha: SHA_C },
     ]);
-    expect(proposta.pendencias.map((p) => p.codigo)).toEqual(['fila-merge-head-divergente']);
+    // Sem aplicar, a correção apenas proposta também conta como pendência bloqueante no estado real.
+    expect(proposta.pendencias.map((p) => p.codigo)).toEqual([
+      'fila-issue-fechada-ativa',
+      'fila-merge-head-divergente',
+    ]);
 
     const aplicada = reconciliarECorrigir(snapshot, { aplicar: true });
     expect(aplicada.correcoesAplicadas).toBe(true);
     expect(aplicada.corrigidas[0].aplicada).toBe(true);
+    expect(aplicada.pendencias.map((p) => p.codigo)).toEqual(['fila-merge-head-divergente']);
 
-    // Quando só há divergência corrigível automaticamente, okAntes=false (e ok=false), okDepois=true.
-    const soCorrigivel = reconciliarECorrigir(
-      criarSnapshotBase({
-        filas: {
-          issues: [{ ref: 695, estado: 'aguardando' }],
-          merges: [],
-        },
-        issues: [{ number: 695, state: 'closed' }],
-        prs: [],
-      }),
-    );
-    expect(soCorrigivel.ok).toBe(false);
-    expect(soCorrigivel.okAntes).toBe(false);
-    expect(soCorrigivel.okDepois).toBe(true);
-    expect(soCorrigivel.pendencias).toEqual([]);
+    // Alias marcarComoAplicadas mantém função pura e marca o relatório como aplicado.
+    const aliasAplicada = reconciliarECorrigir(snapshot, { marcarComoAplicadas: true });
+    expect(aliasAplicada.correcoesAplicadas).toBe(true);
+    expect(aliasAplicada.corrigidas[0].aplicada).toBe(true);
+
+    // Quando só há divergência corrigível automaticamente:
+    // - em dry-run: okAntes=false, okDepois=false (não persistido), okProjetado=true, pendência permanece;
+    // - com aplicar:true: okAntes=false, okDepois=true, okProjetado=true, pendencias=[].
+    const snapSoCorrigivel = criarSnapshotBase({
+      filas: {
+        issues: [{ ref: 695, estado: 'aguardando' }],
+        merges: [],
+      },
+      issues: [{ number: 695, state: 'closed' }],
+      prs: [],
+    });
+    const soCorrigivelDryRun = reconciliarECorrigir(snapSoCorrigivel);
+    expect(soCorrigivelDryRun.ok).toBe(false);
+    expect(soCorrigivelDryRun.okAntes).toBe(false);
+    expect(soCorrigivelDryRun.okDepois).toBe(false);
+    expect(soCorrigivelDryRun.okProjetado).toBe(true);
+    expect(soCorrigivelDryRun.pendencias.map((p) => p.codigo)).toEqual([
+      'fila-issue-fechada-ativa',
+    ]);
+
+    const soCorrigivelAplicada = reconciliarECorrigir(snapSoCorrigivel, { aplicar: true });
+    expect(soCorrigivelAplicada.ok).toBe(false);
+    expect(soCorrigivelAplicada.okAntes).toBe(false);
+    expect(soCorrigivelAplicada.okDepois).toBe(true);
+    expect(soCorrigivelAplicada.okProjetado).toBe(true);
+    expect(soCorrigivelAplicada.pendencias).toEqual([]);
   });
 
   it('cura reconciliacao-atrasada (primeira execução e atraso comum) e mantém só outras divergências erro como pendências bloqueantes', () => {
@@ -1123,7 +1333,7 @@ describe('formatarRelatorio', () => {
     expect(texto).toContain('re-revisar no head atual');
   });
 
-  it('distingue OK inicial/final, correções propostas (não aplicadas) vs aplicadas e pendências manuais no markdown combinado', () => {
+  it('distingue OK inicial/final/projetado, correções propostas (não aplicadas) vs aplicadas, pendências bloqueantes e gravações no markdown', () => {
     const snap = criarSnapshotBase({
       filas: {
         issues: [{ ref: 11, estado: 'despachada' }],
@@ -1135,16 +1345,24 @@ describe('formatarRelatorio', () => {
 
     const textoProposta = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: false }));
     expect(textoProposta).toContain('OK inicial: não');
-    expect(textoProposta).toContain('OK final (após correções): não');
+    expect(textoProposta).toContain('OK final (estado real): não');
+    expect(textoProposta).toContain('OK projetado (projeção após correções): não');
     expect(textoProposta).toContain('## Divergências detectadas');
     expect(textoProposta).toContain('## Correções propostas (não aplicadas)');
     expect(textoProposta).toContain('[PROPOSTA] `fila-issue-fechada-ativa`');
-    expect(textoProposta).toContain('## Pendências manuais');
+    expect(textoProposta).toContain('## Pendências bloqueantes');
     expect(textoProposta).toContain('[PENDENTE] `fila-merge-head-divergente`');
 
-    const textoAplicada = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: true }));
+    const textoAplicada = formatarRelatorio(reconciliarECorrigir(snap, { aplicar: true }), {
+      gravacoes: { filas: true, estado: false },
+      erro: 'Falha simulada ao gravar estado',
+    });
     expect(textoAplicada).toContain('OK inicial: não');
-    expect(textoAplicada).toContain('OK final (após correções): não');
+    expect(textoAplicada).toContain('OK final (após correções aplicadas): não');
+    expect(textoAplicada).toContain('OK projetado (projeção após correções): não');
+    expect(textoAplicada).toContain('Gravações: filas=sim, estado=não');
+    expect(textoAplicada).toContain('sucesso parcial');
+    expect(textoAplicada).toContain('Erro de gravação: Falha simulada ao gravar estado');
     expect(textoAplicada).toContain('## Correções aplicadas');
     expect(textoAplicada).toContain('[APLICADA] `fila-issue-fechada-ativa`');
   });
@@ -1177,7 +1395,7 @@ describe('executarCli', () => {
     expect(executarCli(['reconciliar', 'snap.json', '--aplicar'], memAplicarSemCaminho.io)).toBe(2);
   });
 
-  it('suporta --aplicar (grava, não grava e falha de gravação) com distinção proposta × aplicada e coerência okDepois × exit', () => {
+  it('B8/I9: dry-run com correção proposta sai 1 sem avançar --estado, --aplicar sai 0 e falhas de gravação emitem relatório com gravacoes e erro', () => {
     const snap = criarSnapshotBase({
       filas: {
         issues: [
@@ -1193,29 +1411,36 @@ describe('executarCli', () => {
       prs: [{ number: 700, state: 'open', headSha: SHA_A }],
     });
 
-    // Sem --aplicar: não grava filas, marca aplicada:false e "Correções propostas (não aplicadas)", exit 0 coerente com okDepois=true.
+    // B8 — Sem --aplicar (dry-run): correção só proposta conta como pendência bloqueante; okDepois=false, okProjetado=true, --estado NÃO avança e exit 1.
     const memProposta = criarIoMemoria({
       'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
       'snap.json': JSON.stringify(snap),
     });
-    const codeProposta = executarCli(['reconciliar', 'snap.json'], memProposta.io);
+    const codeProposta = executarCli(
+      ['reconciliar', 'snap.json', '--estado', 'estado.json'],
+      memProposta.io,
+    );
 
-    expect(codeProposta).toBe(0);
+    expect(codeProposta).toBe(1);
     expect(memProposta.arquivos.has('filas-out.json')).toBe(false);
+    expect(memProposta.arquivos.has('estado.json')).toBe(false);
     const [mdProposta, , jsonProposta] = memProposta.saidas;
     expect(mdProposta).toContain('OK inicial: não');
-    expect(mdProposta).toContain('OK final (após correções): sim');
+    expect(mdProposta).toContain('OK final (estado real): não');
+    expect(mdProposta).toContain('OK projetado (projeção após correções): sim');
     expect(mdProposta).toContain('## Divergências detectadas');
     expect(mdProposta).toContain('## Correções propostas (não aplicadas)');
     expect(mdProposta).toContain('[PROPOSTA] `fila-issue-fechada-ativa`');
-    expect(mdProposta).toContain('## Pendências manuais');
-    expect(mdProposta).toContain('Nenhuma pendência manual.');
+    expect(mdProposta).toContain('## Pendências bloqueantes');
+    expect(mdProposta).toContain('[PENDENTE] `fila-issue-fechada-ativa`');
 
     const payloadProposta = JSON.parse(jsonProposta);
     expect(payloadProposta.ok).toBe(false);
     expect(payloadProposta.okAntes).toBe(false);
-    expect(payloadProposta.okDepois).toBe(true);
+    expect(payloadProposta.okDepois).toBe(false);
+    expect(payloadProposta.okProjetado).toBe(true);
     expect(payloadProposta.correcoesAplicadas).toBe(false);
+    expect(payloadProposta.gravacoes).toEqual({ filas: false, estado: false });
     expect(payloadProposta.corrigidas).toEqual([
       {
         codigo: 'fila-issue-fechada-ativa',
@@ -1226,15 +1451,15 @@ describe('executarCli', () => {
       },
     ]);
     expect(payloadProposta.filasResultantes.issues).toEqual([{ ref: 694, estado: 'despachada' }]);
-    expect(payloadProposta.pendencias).toEqual([]);
+    expect(payloadProposta.pendencias.map((p) => p.codigo)).toEqual(['fila-issue-fechada-ativa']);
 
-    // Com --aplicar: grava filasResultantes ({issues, merges}) e só então marca aplicada:true.
+    // Com --aplicar e --estado: grava filasResultantes ({issues, merges}), avança --estado, marca aplicada:true, okDepois:true e exit 0.
     const memAplicar = criarIoMemoria({
       'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
       'snap.json': JSON.stringify(snap),
     });
     const codeAplicar = executarCli(
-      ['reconciliar', 'snap.json', '--aplicar', 'filas-out.json'],
+      ['reconciliar', 'snap.json', '--aplicar', 'filas-out.json', '--estado', 'estado.json'],
       memAplicar.io,
     );
 
@@ -1244,37 +1469,292 @@ describe('executarCli', () => {
       issues: [{ ref: 694, estado: 'despachada' }],
       merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
     });
+    expect(JSON.parse(memAplicar.arquivos.get('estado.json'))).toEqual({
+      ultimaReconciliacaoEm: '2026-12-14T12:00:00.000Z',
+    });
     const [mdAplicar, , jsonAplicar] = memAplicar.saidas;
+    expect(mdAplicar).toContain('OK final (após correções aplicadas): sim');
+    expect(mdAplicar).toContain('OK projetado (projeção após correções): sim');
+    expect(mdAplicar).toContain('Gravações: filas=sim, estado=sim');
     expect(mdAplicar).toContain('## Correções aplicadas');
     expect(mdAplicar).toContain('[APLICADA] `fila-issue-fechada-ativa`');
     const payloadAplicar = JSON.parse(jsonAplicar);
     expect(payloadAplicar.correcoesAplicadas).toBe(true);
     expect(payloadAplicar.corrigidas[0].aplicada).toBe(true);
     expect(payloadAplicar.okDepois).toBe(true);
+    expect(payloadAplicar.okProjetado).toBe(true);
+    expect(payloadAplicar.gravacoes).toEqual({ filas: true, estado: true });
+    expect(payloadAplicar.erro).toBeUndefined();
 
-    // Falha de gravação em --aplicar: exit 1, erro no stderr, correções nunca declaradas aplicadas e estado não gravado.
-    const memFalha = criarIoMemoria({
+    // I9 — Falha de gravação em --aplicar: exit 1, estado não tentado, emite markdown+JSON com gravacoes:{filas:false,estado:false} e erro.
+    const memFalhaFilas = criarIoMemoria({
       'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
       'snap.json': JSON.stringify(snap),
     });
-    const ioFalha = {
-      ...memFalha.io,
+    const tentativasEscrita = [];
+    const ioFalhaFilas = {
+      ...memFalhaFilas.io,
       writeFile: (caminho, conteudo) => {
+        tentativasEscrita.push(caminho);
         if (caminho === 'filas-out.json') {
-          throw new Error('EACCES: permissão negada');
+          throw new Error('EACCES: permissão negada nas filas');
         }
-        memFalha.io.writeFile(caminho, conteudo);
+        memFalhaFilas.io.writeFile(caminho, conteudo);
       },
     };
-    const codeFalha = executarCli(
+    const codeFalhaFilas = executarCli(
       ['reconciliar', 'snap.json', '--aplicar', 'filas-out.json', '--estado', 'estado.json'],
-      ioFalha,
+      ioFalhaFilas,
     );
 
-    expect(codeFalha).toBe(1);
-    expect(memFalha.erros.join('\n')).toMatch(/EACCES|permissão negada/i);
-    expect(memFalha.saidas).toEqual([]);
-    expect(memFalha.arquivos.has('estado.json')).toBe(false);
+    expect(codeFalhaFilas).toBe(1);
+    expect(memFalhaFilas.erros.join('\n')).toMatch(/EACCES|permissão negada/i);
+    expect(tentativasEscrita).toEqual(['filas-out.json']);
+    expect(memFalhaFilas.arquivos.has('filas-out.json')).toBe(false);
+    expect(memFalhaFilas.arquivos.has('estado.json')).toBe(false);
+    const [mdFalhaFilas, , jsonFalhaFilas] = memFalhaFilas.saidas;
+    expect(mdFalhaFilas).toContain('Gravações: filas=não, estado=não');
+    expect(mdFalhaFilas).toContain('Erro de gravação:');
+    expect(mdFalhaFilas).toContain('## Correções propostas (não aplicadas)');
+    expect(mdFalhaFilas).not.toContain('## Correções aplicadas');
+    const payloadFalhaFilas = JSON.parse(jsonFalhaFilas);
+    expect(payloadFalhaFilas.correcoesAplicadas).toBe(false);
+    expect(payloadFalhaFilas.corrigidas[0].aplicada).toBe(false);
+    expect(payloadFalhaFilas.okDepois).toBe(false);
+    expect(payloadFalhaFilas.okProjetado).toBe(true);
+    expect(payloadFalhaFilas.gravacoes).toEqual({ filas: false, estado: false });
+    expect(payloadFalhaFilas.erro).toMatch(/EACCES|permissão negada/i);
+
+    // I9 — Sucesso parcial: --aplicar grava e --estado falha -> emite markdown+JSON com gravacoes:{filas:true,estado:false} e erro, exit 1.
+    const memFalhaEstado = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+    });
+    const ioFalhaEstado = {
+      ...memFalhaEstado.io,
+      writeFile: (caminho, conteudo) => {
+        if (caminho === 'estado.json') {
+          throw new Error('ENOSPC: sem espaço ao gravar estado');
+        }
+        memFalhaEstado.io.writeFile(caminho, conteudo);
+      },
+    };
+    const codeFalhaEstado = executarCli(
+      ['reconciliar', 'snap.json', '--aplicar', 'filas-out.json', '--estado', 'estado.json'],
+      ioFalhaEstado,
+    );
+
+    expect(codeFalhaEstado).toBe(1);
+    expect(memFalhaEstado.erros.join('\n')).toMatch(/ENOSPC|sem espaço/i);
+    expect(JSON.parse(memFalhaEstado.arquivos.get('filas-out.json'))).toEqual({
+      issues: [{ ref: 694, estado: 'despachada' }],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+    });
+    expect(memFalhaEstado.arquivos.has('estado.json')).toBe(false);
+    const [mdFalhaEstado, , jsonFalhaEstado] = memFalhaEstado.saidas;
+    expect(mdFalhaEstado).toContain('Gravações: filas=sim, estado=não');
+    expect(mdFalhaEstado).toContain('sucesso parcial');
+    expect(mdFalhaEstado).toContain('Erro de gravação:');
+    expect(mdFalhaEstado).toContain('## Correções aplicadas');
+    const payloadFalhaEstado = JSON.parse(jsonFalhaEstado);
+    expect(payloadFalhaEstado.correcoesAplicadas).toBe(true);
+    expect(payloadFalhaEstado.corrigidas[0].aplicada).toBe(true);
+    expect(payloadFalhaEstado.gravacoes).toEqual({ filas: true, estado: false });
+    expect(payloadFalhaEstado.erro).toMatch(/ENOSPC|sem espaço/i);
+  });
+
+  it('B9: --aplicar cria destino inexistente, aplica em destino profundamente igual (ordem de chaves irrelevante) e recusa destino divergente sem escrever', () => {
+    const snap = criarSnapshotBase({
+      filas: {
+        issues: [
+          { ref: 694, estado: 'despachada' },
+          { ref: 695, estado: 'aguardando' },
+        ],
+        merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+      },
+      issues: [
+        { number: 694, state: 'open' },
+        { number: 695, state: 'closed' },
+      ],
+      prs: [{ number: 700, state: 'open', headSha: SHA_A }],
+    });
+
+    // Destino existente com item novo -> recusa exit 1 e mantém destino intacto.
+    const destinoComItemNovo = JSON.stringify({
+      issues: [
+        { ref: 694, estado: 'despachada' },
+        { ref: 695, estado: 'aguardando' },
+        { ref: 999, estado: 'aguardando' },
+      ],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+    });
+    const memItemNovo = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+      'filas.json': destinoComItemNovo,
+    });
+    expect(
+      executarCli(
+        ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+        memItemNovo.io,
+      ),
+    ).toBe(1);
+    expect(memItemNovo.arquivos.get('filas.json')).toBe(destinoComItemNovo);
+    expect(memItemNovo.arquivos.has('estado.json')).toBe(false);
+    expect(memItemNovo.erros.join('\n')).toMatch(/diverge/i);
+
+    // Destino existente com bloqueio/estado alterado -> recusa exit 1 e mantém destino intacto.
+    const destinoBloqueioAlterado = JSON.stringify({
+      issues: [
+        { ref: 694, estado: 'bloqueada' },
+        { ref: 695, estado: 'aguardando' },
+      ],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+    });
+    const memBloqueio = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+      'filas.json': destinoBloqueioAlterado,
+    });
+    expect(executarCli(['reconciliar', 'snap.json', '--aplicar', 'filas.json'], memBloqueio.io)).toBe(
+      1,
+    );
+    expect(memBloqueio.arquivos.get('filas.json')).toBe(destinoBloqueioAlterado);
+
+    // Destino existente com ordem de itens diferente -> ordem de itens é relevante -> recusa exit 1 e mantém intacto.
+    const destinoOrdemInvertida = JSON.stringify({
+      issues: [
+        { ref: 695, estado: 'aguardando' },
+        { ref: 694, estado: 'despachada' },
+      ],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+    });
+    const memOrdem = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+      'filas.json': destinoOrdemInvertida,
+    });
+    expect(executarCli(['reconciliar', 'snap.json', '--aplicar', 'filas.json'], memOrdem.io)).toBe(
+      1,
+    );
+    expect(memOrdem.arquivos.get('filas.json')).toBe(destinoOrdemInvertida);
+
+    // Destino existente profundamente igual com ordem de chaves diferente -> aplica e sai 0.
+    const destinoIgualChavesTrocadas = JSON.stringify({
+      merges: [{ headSha: SHA_A, estado: 'aguardando', ref: 700 }],
+      issues: [
+        { estado: 'despachada', ref: 694 },
+        { estado: 'aguardando', ref: 695 },
+      ],
+    });
+    const memIgual = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+      'filas.json': destinoIgualChavesTrocadas,
+    });
+    expect(
+      executarCli(
+        ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+        memIgual.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(memIgual.arquivos.get('filas.json'))).toEqual({
+      issues: [{ ref: 694, estado: 'despachada' }],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+    });
+    expect(JSON.parse(memIgual.arquivos.get('estado.json'))).toEqual({
+      ultimaReconciliacaoEm: '2026-12-14T12:00:00.000Z',
+    });
+
+    // Destino inexistente -> cria e sai 0.
+    const memNovo = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(snap),
+    });
+    expect(executarCli(['reconciliar', 'snap.json', '--aplicar', 'filas-novo.json'], memNovo.io)).toBe(
+      0,
+    );
+    expect(JSON.parse(memNovo.arquivos.get('filas-novo.json'))).toEqual({
+      issues: [{ ref: 694, estado: 'despachada' }],
+      merges: [{ ref: 700, estado: 'aguardando', headSha: SHA_A }],
+    });
+  });
+
+  it('B10: rejeita colisão de caminhos entre --aplicar, --estado e entradas (incl. variante ./ e symlink via realpath) sem escrever nada', () => {
+    const snapStr = JSON.stringify(criarSnapshotBase());
+    const cenarios = [
+      {
+        nome: '--aplicar igual a --estado',
+        args: ['reconciliar', 'snap.json', '--aplicar', 'mesmo.json', '--estado', 'mesmo.json'],
+      },
+      {
+        nome: '--aplicar ./mesmo.json igual a --estado mesmo.json',
+        args: ['reconciliar', 'snap.json', '--aplicar', './mesmo.json', '--estado', 'mesmo.json'],
+      },
+      {
+        nome: '--aplicar igual a snapshot',
+        args: ['reconciliar', 'snap.json', '--aplicar', 'snap.json'],
+      },
+      {
+        nome: '--aplicar ./snap.json igual a snapshot',
+        args: ['reconciliar', 'snap.json', '--aplicar', './snap.json'],
+      },
+      {
+        nome: '--estado ./snap.json igual a snapshot',
+        args: ['reconciliar', 'snap.json', '--estado', './snap.json'],
+      },
+      {
+        nome: '--aplicar igual a --padrao padrão com ./',
+        args: ['reconciliar', 'snap.json', '--aplicar', './docs/fluxo/padrao-operacional.md'],
+      },
+      {
+        nome: '--estado igual a --padrao customizado com ./',
+        args: [
+          'reconciliar',
+          'snap.json',
+          '--padrao',
+          'custom.md',
+          '--estado',
+          './custom.md',
+        ],
+      },
+      {
+        nome: '--aplicar via symlink para snapshot',
+        args: ['reconciliar', 'snap.json', '--aplicar', 'link-snap.json'],
+        symlinks: { 'link-snap.json': 'snap.json' },
+      },
+      {
+        nome: '--estado via symlink para --aplicar',
+        args: ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'link-filas.json'],
+        symlinks: { 'link-filas.json': 'filas.json' },
+      },
+    ];
+
+    for (const cenario of cenarios) {
+      const mem = criarIoMemoria(
+        {
+          'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+          'custom.md': FIXTURE_PADRAO_VALIDO,
+          'snap.json': snapStr,
+        },
+        { symlinks: cenario.symlinks },
+      );
+      let escreveu = false;
+      const ioEspiao = {
+        ...mem.io,
+        writeFile: (caminho, conteudo) => {
+          escreveu = true;
+          mem.io.writeFile(caminho, conteudo);
+        },
+      };
+
+      const code = executarCli(cenario.args, ioEspiao);
+      expect(code, cenario.nome).toBe(1);
+      expect(escreveu, cenario.nome).toBe(false);
+      expect(mem.saidas, cenario.nome).toEqual([]);
+      expect(mem.erros.join('\n'), cenario.nome).toMatch(/Colisão de caminhos/i);
+      expect(mem.arquivos.get('snap.json'), cenario.nome).toBe(snapStr);
+    }
   });
 
   it('aplica cadência documental como teto na CLI e falha com exit 1 se padrão for ilegível ou sem cadência válida', () => {
@@ -1356,13 +1836,93 @@ describe('executarCli', () => {
     expect(executarCli(['reconciliar', 'snap.json'], memDocAusente.io)).toBe(1);
     expect(memDocAusente.erros.join('\n')).toMatch(/ENOENT/i);
 
-    // Padrão sem cadência válida -> exit 1 sem fallback silencioso.
+    // Padrão sem cadência válida -> exit 1 sem fallback silencioso nem reconciliar/escrever.
     const memDocSemCadencia = criarIoMemoria({
       'docs/fluxo/padrao-operacional.md': docSemCadencia,
       'snap.json': JSON.stringify(criarSnapshotBase({ cadenciaHoras: 6 })),
     });
     expect(executarCli(['reconciliar', 'snap.json'], memDocSemCadencia.io)).toBe(1);
-    expect(memDocSemCadencia.erros.join('\n')).toMatch(/Cadência ausente/i);
+    expect(memDocSemCadencia.erros.join('\n')).toMatch(/cadencia-ausente|Cadência.*ausente/i);
+    expect(memDocSemCadencia.saidas).toEqual([]);
+
+    // Padrão com reavaliação vencida ou inválido (ex.: cabeçalho duplicado / dono placeholder) -> exit 1 sem reconciliar nem escrever.
+    const memReavaliacaoVencida = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'snap.json': JSON.stringify(
+        criarSnapshotBase({
+          agora: '2026-12-29T12:00:00Z',
+          ultimaReconciliacaoEm: '2026-12-29T10:00:00Z',
+        }),
+      ),
+    });
+    expect(
+      executarCli(
+        ['reconciliar', 'snap.json', '--aplicar', 'filas.json', '--estado', 'estado.json'],
+        memReavaliacaoVencida.io,
+      ),
+    ).toBe(1);
+    expect(memReavaliacaoVencida.erros.join('\n')).toMatch(/reavaliacao-vencida/i);
+    expect(memReavaliacaoVencida.saidas).toEqual([]);
+    expect(memReavaliacaoVencida.arquivos.has('filas.json')).toBe(false);
+    expect(memReavaliacaoVencida.arquivos.has('estado.json')).toBe(false);
+
+    const docCabecalhoDuplicado = FIXTURE_PADRAO_VALIDO.replace(
+      'Cadência de reconciliação (horas): 6',
+      'Cadência de reconciliação (horas): 6\nCadência de reconciliação (horas): 12',
+    );
+    const memCabecalhoDuplicado = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': docCabecalhoDuplicado,
+      'snap.json': JSON.stringify(criarSnapshotBase()),
+    });
+    expect(
+      executarCli(
+        ['reconciliar', 'snap.json', '--estado', 'estado.json'],
+        memCabecalhoDuplicado.io,
+      ),
+    ).toBe(1);
+    expect(memCabecalhoDuplicado.erros.join('\n')).toMatch(/campo-cabecalho-duplicado/i);
+    expect(memCabecalhoDuplicado.saidas).toEqual([]);
+    expect(memCabecalhoDuplicado.arquivos.has('estado.json')).toBe(false);
+
+    // Precedência: snapshot.ultimaReconciliacaoEm prevalece sobre --estado nos dois sentidos.
+    const memPrecFresco = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'estado.json': JSON.stringify({ ultimaReconciliacaoEm: '2026-12-10T00:00:00Z' }),
+      'snap.json': JSON.stringify(
+        criarSnapshotBase({
+          agora: '2026-12-14T12:00:00Z',
+          ultimaReconciliacaoEm: '2026-12-14T11:00:00Z',
+        }),
+      ),
+    });
+    expect(executarCli(['reconciliar', 'snap.json', '--estado', 'estado.json'], memPrecFresco.io)).toBe(
+      0,
+    );
+    const payloadPrecFresco = JSON.parse(memPrecFresco.saidas[2]);
+    expect(payloadPrecFresco.devida).toBe(false);
+    expect(payloadPrecFresco.okAntes).toBe(true);
+    expect(payloadPrecFresco.divergencias).toEqual([]);
+
+    const memPrecAtrasado = criarIoMemoria({
+      'docs/fluxo/padrao-operacional.md': FIXTURE_PADRAO_VALIDO,
+      'estado.json': JSON.stringify({ ultimaReconciliacaoEm: '2026-12-14T11:30:00Z' }),
+      'snap.json': JSON.stringify(
+        criarSnapshotBase({
+          agora: '2026-12-14T12:00:00Z',
+          ultimaReconciliacaoEm: '2026-12-14T01:00:00Z',
+        }),
+      ),
+    });
+    expect(
+      executarCli(['reconciliar', 'snap.json', '--estado', 'estado.json'], memPrecAtrasado.io),
+    ).toBe(0);
+    const payloadPrecAtrasado = JSON.parse(memPrecAtrasado.saidas[2]);
+    expect(payloadPrecAtrasado.devida).toBe(true);
+    expect(payloadPrecAtrasado.okAntes).toBe(false);
+    expect(payloadPrecAtrasado.divergencias.map((d) => d.codigo)).toEqual([
+      'reconciliacao-atrasada',
+    ]);
+    expect(payloadPrecAtrasado.okDepois).toBe(true);
   });
 
   it('--estado grava e sai 0 quando só resta reconciliacao-atrasada ou nada (1ª execução e atrasada comum) e não grava com head divergente', () => {
