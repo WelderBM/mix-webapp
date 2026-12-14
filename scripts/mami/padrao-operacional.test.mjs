@@ -1633,17 +1633,25 @@ Cadência de reconciliação (horas): 6
 - [ ] Passo válido — dono: Russell — prazo: 2026-12-20
 `;
 
-    // HTML5: o primeiro fecho prevalece mesmo em crase e não deixa ">" antes do passo.
-    for (const [primeiro, segundo] of [['--!>', '-->'], ['-->', '--!>']]) {
-      const md = `${baseValida}\n<!--\nnota \`${primeiro}\`\n- [ ] Exposto — dono: TBD — prazo: 2020-01-01\n${segundo}`;
-      expect(validarPadrao(md, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo))
-        .toContain('passo-vencido');
-      const inline = baseValida.replace('Russell', `Russell <!-- nota ${primeiro} — dono: Welder ${segundo}`);
+    // I59: o delimitador do bloco é o de Markdown, inclusive dentro de crases.
+    const oculto = baseValida + '\n<!--\n`--!>`\n## Outra\n-->\n';
+    const vencido = '- [ ] Exposto — dono: Russell — prazo: 2020-01-01';
+    expect(validarPadrao(oculto + vencido, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo))
+      .toContain('passo-vencido');
+    expect(validarPadrao(baseValida + '\n<!-- --!>\n' + vencido + '\n-->', { hoje: '2026-12-14' }).ok).toBe(true);
+
+    expect(validarPadrao(baseValida + '\n<!-- sem fecho --!>', { hoje: '2026-12-14' }).problemas.map((p) => p.codigo))
+      .toContain('comentario-html-aberto');
+
+    // I60: o fecho pode compartilhar hífens com a abertura.
+    for (const comentario of ['<!-->', '<!--->', '<!---->', '<!-- nota -->']) {
+      const inline = baseValida.replace('Russell', `Russell ${comentario} — dono: Welder <!-- fim -->`);
       expect(parsePadrao(inline).passos[0].contagemDono).toBe(2);
+      const bloco = baseValida + '\n   ' + comentario + '\n' + vencido + '\n-->';
+      expect(validarPadrao(bloco, { hoje: '2026-12-14' }).problemas.map((p) => p.codigo))
+        .toContain('passo-vencido');
+      expect(validarPadrao(baseValida + '\n' + comentario + '\nProsa `' + comentario + '`', { hoje: '2026-12-14' }).ok).toBe(true);
     }
-    const legitimo = baseValida.replace('- [ ] Passo válido', '<!-- nota --!>- [ ] Passo válido <!-- nota --!>');
-    expect(validarPadrao(legitimo, { hoje: '2026-12-14' }).ok).toBe(true);
-    expect(validarPadrao(`${baseValida}\nProsa com \`<!-- nota --!>\`.`, { hoje: '2026-12-14' }).ok).toBe(true);
 
     // Positivo (regressão I-G): bloco HTML com `-->` em crase fecha naquela linha e expõe passo visível até o --> real.
     const mdPassoEntreCraseEReal = `${baseValida}
@@ -5288,7 +5296,7 @@ lazy
     });
   });
 
-  describe('Rodada 16 — referências e containers nos headings', () => {
+  describe('Rodadas 16 e 17 — referências e containers nos headings', () => {
     function conferir(bloco, detecta, sufixo = '') {
       const passo = detecta ? '\n- [ ] Passo escondido — dono: Russell — prazo: 2020-01-01' : '';
       const md = `${FIXTURE_PADRAO_VALIDO}\n## Outra\n\n${bloco}${passo}${sufixo}\n`;
@@ -5306,6 +5314,76 @@ lazy
       conferir(`${prefixo}\n\n## ${titulo}`, detecta);
       conferir(`${prefixo}\n\n${titulo}\n===`, detecta);
     }
+
+    it('I59/I60: aplica o mesmo fecho na coleta de referências e nas seções', () => {
+      for (const prefixo of ['', '> ', '- ']) {
+        const recuo = prefixo === '- ' ? '  ' : prefixo;
+        conferirTitulo(`${prefixo}<!-- --!>\n${recuo}[Próximos passos]: /x\n${recuo}-->`, '[N][Próximos passos]', true);
+        for (const comentario of ['<!-->', '<!--->', '<!-- normal -->']) {
+          conferirTitulo(`${prefixo}${comentario}\n${recuo}[Próximos passos]: /x`, '[N][Próximos passos]', false);
+        }
+      }
+      conferir('<!-->\n## Próximos passos', true, '\n-->');
+    });
+
+    it('I61: só o mesmo delimitador admite irmão sem interromper o parágrafo', () => {
+      for (const inicio of ['-', '*', '+', '1.', '1)']) {
+        for (const outro of ['-', '*', '+', '2.', '2)']) {
+          const irmao = inicio.at(-1) === outro.at(-1);
+          conferirTitulo(`${inicio} texto\n${outro} [Próximos passos]: /x`, '[N][Próximos passos]', !irmao && outro.length > 1);
+          conferirTitulo(`> ${inicio} [r]: /x "a\n> ${outro}\n> b"`, '[Próximos][r] passos', !irmao);
+        }
+      }
+      conferir('- item\n123456789) lazy\n\n    ## Próximos passos', true);
+      conferir('1. item\n123456789. irmão\n\n    ## Próximos passos', false);
+    });
+
+    it('I62: sublinhado preguiçoso continua o texto, régua ainda interrompe', () => {
+      for (const [prefixo, recuo] of [['> ', '> '], ['+ ', '  '], ['> - ', '>   ']]) {
+        for (const linha of ['===', '=', '--', '-']) {
+          conferirTitulo(`${prefixo}[r]:\n${linha}`, '[Próximos][r] passos', true);
+          conferirTitulo(`${prefixo}[r]:\n${recuo}${linha}`, '[Próximos][r] passos', false);
+          conferirTitulo(`${prefixo}texto\n${linha}\n[Próximos passos]: /x`, '[N][Próximos passos]', true);
+        }
+        conferirTitulo(`${prefixo}[r]: /x "a\n===\nb"`, '[Próximos][r] passos', true);
+        conferirTitulo(`${prefixo}[a\n===\nb]: /x`, '[Próximos][a === b] passos', true);
+        conferirTitulo(`${prefixo}texto\n---\n[Próximos passos]: /x`, '[N][Próximos passos]', false);
+      }
+    });
+
+    it('I63: parênteses soltos só valem escapados ou em destino angular', () => {
+      for (const sep of [' ', '\n']) {
+        for (const dest of ['2)', '000)', '123456789)', 'x)', 'a(b', 'a b', '<x<y>']) {
+          conferirTitulo('[Próximos passos]:' + sep + dest, '[N][Próximos passos]', true);
+        }
+        for (const dest of ['2\\)', '<2)>', '<a b>', 'a(b(c))', 'a\\(b', '<>']) {
+          conferirTitulo('[Próximos passos]:' + sep + dest, '[N][Próximos passos]', false);
+        }
+      }
+    });
+
+    it('I64: exclui as aberturas especiais do tipo 7 e conserva a precedência do tipo 1', () => {
+      for (const nome of ['pre', 'SCRIPT', 'Style', 'textarea']) {
+        const fim = '\n---\n[Próximos passos]: /x';
+        conferirTitulo(`<${nome}/>${fim}`, '[N][Próximos passos]', false);
+        for (const attrs of [' ', ' class="x" ', '\t']) {
+          conferirTitulo(`<${nome}${attrs}/>${fim}\n</${nome}>`, '[N][Próximos passos]', true);
+        }
+        conferirTitulo(`</${nome}>${fim}`, '[N][Próximos passos]', true);
+        conferirTitulo(`<${nome}-x/>${fim}`, '[N][Próximos passos]', true);
+      }
+    });
+
+    it('I65: autolink interno deixa visível o título ou rótulo externo', () => {
+      for (const interno of ['<https://x/a[b]>', '<ab:>', '<X+1.z:a>', '<a+b@x-y.org>', '<a@b>']) {
+        conferirTitulo('', `[A ${interno}](/x "Próximos passos")`, true);
+        conferirTitulo('[Próximos passos]: /x', `[${interno}][Próximos passos]`, true);
+        conferirTitulo('', interno, false);
+      }
+      for (const interno of ['<x:a>', '<a@-b>', '<a b@c>', '`<https://x>`', '\\<ab:x>', '<em title="<ab:x>">']) {
+        conferirTitulo('', `[${interno}](/x "Próximos passos")`, false);
+      }
+    });
 
     it('I52: respeita a paridade dos escapes antes da imagem e do colchete', () => {
       for (const destino of ['(/x)', '[r]', '[]', '']) {
@@ -5349,7 +5427,7 @@ lazy
       const titulo = '[N][Próximos passos]';
       for (const [abre, fecha] of [
         ['<PRE class="x">', '</pre>'], ['<script>', '</SCRIPT>'], ['<style>', '</style>'],
-        ['<textarea>', '</textarea>'], ['<!--', '-->'], ['<!--', '--!>'], ['<?xml', '?>'],
+        ['<textarea>', '</textarea>'], ['<!--', '-->'], ['<?xml', '?>'],
         ['<!DOCTYPE', '>'], ['<![CDATA[', ']]>'],
       ]) {
         conferirTitulo(`${abre}\n\n${def}\n${fecha}`, titulo, true);
@@ -5368,7 +5446,7 @@ lazy
 
     it('I52/I54: só uma interrupção real corta destino, título ou rótulo', () => {
       const titulo = '[[A][r]](/y "Próximos passos")';
-      for (const destino of ['*', '+', '1.', '2.', '2)', '000)']) {
+      for (const destino of ['*', '+', '1.', '2.']) {
         conferirTitulo(`[r]:\n${destino}`, titulo, true);
         conferirTitulo(`> [r]:\n> ${destino}`, titulo, true);
       }
