@@ -39,6 +39,8 @@ describe("lista de parada (#674)", () => {
     const secao = manual.split(/^## 21\. /m)[1].split(/^## /m)[0];
     expect(secao).toContain("### Lista de parada (v" + VERSAO_LISTA_PARADA + ", #674)");
     expect(secao).toMatch(/silêncio\/timeout/i);
+    const lista = secao.split(/^### Lista de parada /m)[1].split(/^### /m)[0];
+    expect(lista.match(/^\|\s*\d+\s*\|/gm) ?? []).toHaveLength(LISTA_PARADA.length);
     for (const { id, descricao, quemAutoriza, exigeHead } of LISTA_PARADA) {
       expect(secao).toContain(`| \`${id}\` | ${descricao} | ${quemAutoriza} | ${exigeHead ? "Sim" : "Não"} |`);
     }
@@ -80,7 +82,10 @@ describe("avaliarAutorizacao", () => {
     [{ head: "c".repeat(40) }, /head/],
     [{ head: "abc" }, /head/],
     [{ quando: futuro }, /quando/],
-    [{ quando: "2026-02-30" }, /quando/],
+    [{ quando: "2026-02-30T10:00:00Z" }, /quando/],
+    [{ quando: "2026-05-30" }, /quando/],
+    [{ quando: "2026-05-30T10:00:00" }, /quando/],
+    [{ quando: "2026-05-30T10:00:00-0300" }, /quando/],
     [{ expiraEm: agora }, /expir/],
     [{ expiraEm: "inválido" }, /expir/],
   ])("para produção com registro inválido %j", (alteracao, motivo) => {
@@ -89,14 +94,16 @@ describe("avaliarAutorizacao", () => {
     });
   });
 
-  it.each(["quem", "quando", "escopo", "head"])("recusa produção sem %s mesmo com prazo", (campo) => {
+  it.each(["tipo", "quem", "quando", "escopo", "head"])("recusa produção sem %s mesmo com prazo", (campo) => {
     const incompleto = { ...registro, expiraEm: futuro };
     delete incompleto[campo];
-    expect(avaliarAutorizacao("producao", incompleto, contexto).motivo).toContain(campo);
+    expect(avaliarAutorizacao("producao", incompleto, contexto)).toMatchObject({
+      autorizado: false, estado: "parado", motivo: expect.stringContaining(campo),
+    });
   });
 
   it("exige vínculo e confere até o head opcional", () => {
-    const custo = { quem: "Welder", quando: registro.quando, escopo: "custo" };
+    const custo = { tipo: "explicita", quem: "Welder", quando: registro.quando, escopo: "custo" };
     expect(avaliarAutorizacao("custo", custo, contexto).motivo).toContain("sem vínculo");
     const comHead = { ...custo, head, expiraEm: futuro };
     for (const atual of [undefined, "c".repeat(40)]) {

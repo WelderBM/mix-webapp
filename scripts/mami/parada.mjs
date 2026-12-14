@@ -45,7 +45,7 @@ function texto(valor) {
 // Date.parse sozinho aceita formatos locais e normaliza até 30 de fevereiro.
 function instante(valor) {
   if (typeof valor !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(valor)) {
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(valor)) {
     return NaN;
   }
   const dia = valor.slice(0, 10);
@@ -67,7 +67,7 @@ export function avaliarAutorizacao(itemId, autorizacao, contexto = {}) {
     return parar("autorização ausente ou inválida: silêncio não autoriza");
   }
   const { tipo, quem, quando, escopo, head, expiraEm } = autorizacao;
-  if ("tipo" in autorizacao && tipo !== "explicita") {
+  if (tipo !== "explicita") {
     return parar("tipo de autorização não explícita: " + (texto(tipo) ? tipo : "inválido"));
   }
 
