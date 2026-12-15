@@ -58,18 +58,23 @@ function dataValida(data) {
 }
 
 function textoValido(s) {
-  return /\S/u.test(s) && s.trim() === s && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(s);
+  return s.trim() === s && /[\p{L}\p{N}\p{P}\p{S}]/u.test(s)
+    && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800]/u.test(s);
 }
 
 function problemaDono(s) {
   if (!textoValido(s)) return 'dono-invalido';
-  const nome = s.normalize('NFC').toLowerCase();
-  const limpo = nome.replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, '');
-  if (/^(?:tbd|a\s+definir|pendente|respons[aá]vel|n\/a|nenhum|ningu[eé]m)(?:$|[\s\p{P}])/u.test(limpo)
-      || /^[\p{P}\p{S}\s]*(?:<.*>|\[.*\])[\p{P}\p{S}\s]*$/u.test(nome)
+  // Normalizar só para comparar, sem alterar o documento retornado.
+  const nome = s.normalize('NFKC').toLowerCase();
+  const limpo = nome.replace(/^[\p{P}\p{S}\s]+/u, '');
+  if (/^(?:tbd|todo|a\s+definir|pendente|respons[aá]vel|n\/a|nenhum|ningu[eé]m)(?:$|[\s\p{P}\p{S}])/u.test(limpo)
+      || /^[\p{P}\p{S}\s]*(?:<[^<>]*>|\[[^\[\]]*\]|\{[^{}]*\})[\p{P}\p{S}\s]*$/u.test(nome)
       || /^[-?]+$/.test(nome)) return 'dono-placeholder';
-  if (!/\p{L}/u.test(nome)) return 'dono-invalido';
-  if (/[,;/&|+\\·•]|\s(?:e|ou|and|--?|–|—)\s|@\S+.*@\S+/.test(nome)) return 'dono-multiplo';
+  if (!/\p{L}/u.test(s)) return 'dono-invalido';
+  // Só o hífen simples interno ao nome liga letras (inclusive com acentos combinantes).
+  if (/[,;/&|+\\·•–—]|(?<![\p{L}\p{M}])-|-(?!\p{L})/u.test(nome)
+      || /(?:^|[\s\p{P}\p{S}])(?:e|ou|and|or)(?=$|[\s\p{P}\p{S}])/u.test(nome)
+      || /@\S+.*@\S+/.test(nome)) return 'dono-multiplo';
 }
 
 export function validarPadraoJson(texto, opcoes = {}) {

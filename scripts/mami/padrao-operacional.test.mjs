@@ -71,6 +71,15 @@ for (const [campo, codigo, valores] of [
 }
 
 const negativos = [
+  ...['Ana—Bia', 'Ana–Bia', 'Ana--Bia', 'Ana -Bia', 'Ana- Bia', 'Ana *e* Bia',
+    'Ana _ou_ Bia', 'Ana ~~and~~ Bia', 'Ana (e Bia)', 'Ana or Bia', 'Ana**OR**Bia',
+    '-Ana', 'Ana-', '—Ana', 'Ana–', 'ou Ana', 'Ana *e*', '/Ana', 'Ana&'].map(nome =>
+    ['dono', 'dono-multiplo', nome, 'separador em ' + nome]),
+  ...['TBD=amanhã', 'ＴＢＤ', '{dono}', 'TODO', 'TODO→depois', '｛nome｝'].map(nome =>
+    ['dono', 'dono-placeholder', nome, 'placeholder ' + nome]),
+  ['dono', 'dono-invalido', 'T\u034fBD', 'CGJ dentro de TBD'],
+  ['dono', 'dono-invalido', '★', 'símbolo sem letra'],
+  ['titulo', 'titulo-invalido', '\u0301', 'apenas marca combinante'],
   ...[' - ', ' – ', ' — ', ' -- ', '\\', '·', '•'].map(sep =>
     ['dono', 'dono-multiplo', 'Ana' + sep + 'Bia', 'separador ' + sep]),
   ...['a definir depois', 'TBD amanhã', 'pendente de definição', 'TBD:amanhã'].map(nome =>
@@ -81,6 +90,12 @@ const negativos = [
 ];
 
 for (const campo of ['titulo', 'dono']) {
+  for (const cp of [0x034f, 0x115f, 0x1160, 0x17b4, 0x180b, 0x2800, 0x3164, 0xfe0f, 0xffa0, 0xe0100]) {
+    const invisivel = String.fromCodePoint(cp);
+    const tipo = 'U+' + cp.toString(16).toUpperCase().padStart(4, '0');
+    negativos.push([campo, campo + '-invalido', invisivel, tipo + ' isolado'],
+      [campo, campo + '-invalido', 'A' + invisivel + 'na', tipo + ' interno']);
+  }
   for (const [tipo, caractere] of [
     ['formatação', '\u200e'], ['separador de linha', '\u2028'], ['separador de parágrafo', '\u2029'],
     ['surrogate alto solitário', '\ud800'], ['surrogate baixo solitário', '\udc00'],
@@ -97,7 +112,16 @@ for (const [campo, codigo, valor, descricao] of negativos) {
   });
 }
 
-for (const dono of ['Ana-Maria', 'Claude Code', 'agy Gemini', 'Tbdias', 'Independente', 'Ana 𐐀']) {
+for (const titulo of ['★', '\u2801', 'Ac\u0327a\u0303o', '123']) {
+  it('aceita título visível ' + titulo, () => {
+    const doc = fixture();
+    doc.passos[0].titulo = titulo;
+    expect(validarPadraoJson(JSON.stringify(doc), { hoje }).ok).toBe(true);
+  });
+}
+
+for (const dono of ['Jean-Luc', 'Maria Clara', 'Ana Anderson', 'Ana Moura', 'Ana Borges',
+  '[Ops] Ana [Dev]', '<Ops> Ana <Dev>', '{Ops} Ana {Dev}', 'Todorov', '김민수', 'Ana-Maria', 'Claude Code', 'agy Gemini', 'Tbdias', 'Independente', 'Ana 𐐀']) {
   it('aceita dono ' + dono, () => {
     const doc = fixture();
     doc.passos[0].dono = dono;
@@ -267,7 +291,7 @@ function mutar({ id, mutacao }) {
     case 'chave-faltante': delete passo[n % 2 ? 'dono' : 'prazo']; break;
     case 'dono-placeholder': passo.dono = '[nome' + n + ']'; break;
     case 'dono-multiplo': {
-      const separadores = [' & ', ' e ', ' / ', ' – ', ' - ', ' -- ', ' — '];
+      const separadores = [' & ', ' *e* ', ' / ', ' – ', ' - ', ' -- ', ' — '];
       passo.dono = 'Ana' + separadores[n % separadores.length] + 'Bia' + n;
       break;
     }
@@ -290,8 +314,9 @@ it('cobre I1 a I95 uma vez cada com entradas distintas', () => {
   expect(new Set(CORPUS.map(mutar)).size).toBe(95);
 });
 
-it('preserva o hífen em I25 e o travessão em I27', () => {
+it('preserva a conjunção formatada em I22, o hífen em I25 e o travessão em I27', () => {
   const dono = id => JSON.parse(mutar(CORPUS.find(c => c.id === id))).passos[0].dono;
+  expect(dono('I22')).toBe('Ana *e* Bia22');
   expect(dono('I25')).toBe('Ana - Bia25');
   expect(dono('I27')).toBe('Ana — Bia27');
 });
@@ -318,6 +343,28 @@ it('CLI resolve o padrão fora do repo e distingue uso errado de arquivo ilegív
     status: 1, ok: false, erros: [{ codigo: 'arquivo-ilegivel', caminho: '$' }],
   });
 });
+
+for (const [tipo, bytes, codigo] of [
+  ['BOM UTF-8', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(real)]), 'json-invalido'],
+  ['byte 0xFF dentro do título', (() => {
+    const arquivo = Buffer.from(real);
+    arquivo[arquivo.indexOf(JSON.parse(real).passos[0].titulo)] = 0xff;
+    return arquivo;
+  })(), 'arquivo-ilegivel'],
+]) {
+  it('CLI validar rejeita arquivo com ' + tipo, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'padrao-'));
+    try {
+      const json = join(dir, 'padrao.json');
+      writeFileSync(json, bytes);
+      expect(cli(dir, 'validar', json)).toEqual({
+        status: 1, ok: false, erros: [{ codigo, caminho: '$' }],
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
 
 it('a prosa vizinha não altera a decisão nos dois sentidos', () => {
   const dir = mkdtempSync(join(tmpdir(), 'padrao-'));
