@@ -1,0 +1,31 @@
+{
+  "versao": 1,
+  "cadenciaReconciliacaoHoras": 6,
+  "dataReavaliacao": "2026-12-28",
+  "passos": [
+    {
+      "id": "primeira-reconciliacao",
+      "titulo": "Rodar a primeira reconciliação real e registrar o relatório na issue #694",
+      "dono": "Russell",
+      "prazo": "2026-12-17"
+    },
+    {
+      "id": "integrar-validacao-despachante",
+      "titulo": "Integrar a validação do padrão no início de ciclo do despachante",
+      "dono": "agy Gemini",
+      "prazo": "2026-12-18"
+    },
+    {
+      "id": "automatizar-cadencia-workflow",
+      "titulo": "Automatizar a cadência por workflow com autorização de Welder no head exato",
+      "dono": "Welder",
+      "prazo": "2026-12-21"
+    },
+    {
+      "id": "reavaliar-padrao",
+      "titulo": "Reavaliar este padrão e renovar a data de reavaliação",
+      "dono": "Claude Code",
+      "prazo": "2026-12-28"
+    }
+  ]
+}
