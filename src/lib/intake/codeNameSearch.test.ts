@@ -118,7 +118,8 @@ describe("searchCodeName", () => {
   });
 
   it("acha código com hífen quando consultado sem hífen, com espaço ou outra caixa", () => {
-    for (const q of ["AB-1", "ab1", "AB 1", "ab 1", "áb-1"]) {
+    // Consulta de um termo só usa code-prefix e code-partial normalmente
+    for (const q of ["ab1", "AB1", "áb1"]) {
       const results = searchCodeName(CATALOG, q);
       expect(results.map((r) => [r.item.code, r.matchKind])).toEqual([
         ["AB-1", "exact-code"],
@@ -126,6 +127,52 @@ describe("searchCodeName", () => {
         ["XAB-1", "code-partial"],
       ]);
     }
+
+    // Com 2+ termos, a junção vale só para exact-code: AB-10 cai para terms e XAB-1 sai
+    for (const q of ["AB-1", "AB 1", "ab 1", "áb-1"]) {
+      const results = searchCodeName(CATALOG, q);
+      expect(results.map((r) => [r.item.code, r.matchKind])).toEqual([
+        ["AB-1", "exact-code"],
+        ["AB-10", "terms"],
+      ]);
+    }
+  });
+
+  it("não promove junção multi-termo para code-prefix ou code-partial (caso '7 50')", () => {
+    const items: CodeNameItem[] = [
+      { code: "17502", name: "CAIXA PRESENTE TAM P" },
+      { code: "7509", name: "FITA CETIM BRANCA" },
+      { code: "2041", name: "BALÃO ROXO N.7 C/50 UND." },
+    ];
+
+    expect(searchCodeName(items, "7 50").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["2041", "terms"],
+    ]);
+
+    // Código exato que casa a junção continua vindo no topo
+    const withExact: CodeNameItem[] = [
+      ...items,
+      { code: "7-50", name: "LAÇO ESPECIAL" },
+    ];
+    expect(searchCodeName(withExact, "7 50").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["7-50", "exact-code"],
+      ["2041", "terms"],
+    ]);
+  });
+
+  it("não entra em code-prefix/code-partial para consulta de 1 caractere, mas mantém exact-code e terms", () => {
+    const items: CodeNameItem[] = [
+      { code: "2041", name: "BALÃO ROXO N.7 C/50 UND." },
+      { code: "701", name: "FITA LISA BRANCA" },
+      { code: "1750", name: "CAIXA PRESENTE" },
+      { code: "7", name: "FITA ESPECIAL" },
+    ];
+
+    expect(searchCodeName(items, "7").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["7", "exact-code"],
+      ["2041", "terms"],
+      ["701", "terms"],
+    ]);
   });
 
   it("ranqueia prefixo de código antes de código parcial (trecho do meio)", () => {
@@ -190,10 +237,12 @@ describe("searchCodeName", () => {
     ]);
   });
 
-  it("não casa quando algum termo não existe no item", () => {
+  it("não casa quando algum termo não existe ou só aparece no meio do código em consulta multi-termo", () => {
     expect(searchCodeName(CATALOG, "balao azul")).toEqual([]);
     expect(searchCodeName(CATALOG, "2041 azul")).toEqual([]);
     expect(searchCodeName(CATALOG, "inexistente")).toEqual([]);
+    // Parcial no meio do código ("041" em "2041") não vale dentro de consulta multi-termo
+    expect(searchCodeName(CATALOG, "rox 041")).toEqual([]);
   });
 
   it("retorna vazio para consulta vazia ou apenas espaços/pontuação", () => {
@@ -202,7 +251,7 @@ describe("searchCodeName", () => {
     }
   });
 
-  it("respeita options.limit (padrão 50, limite positivo, zero, negativo e NaN)", () => {
+  it("respeita options.limit (padrão 50, limite positivo, fracionário, zero, negativo, ±Infinity e NaN)", () => {
     const many: CodeNameItem[] = Array.from({ length: 65 }, (_, i) => ({
       code: String(1000 + i),
       name: `FITA CETIM COR ${i + 1}`,
@@ -212,8 +261,10 @@ describe("searchCodeName", () => {
     expect(searchCodeName(many, "fita")).toHaveLength(50);
     expect(searchCodeName(many, "fita", { limit: 5 })).toHaveLength(5);
     expect(searchCodeName(many, "fita", { limit: 2.9 })).toHaveLength(2);
+    expect(searchCodeName(many, "fita", { limit: 0.5 })).toEqual([]);
     expect(searchCodeName(many, "fita", { limit: 0 })).toEqual([]);
     expect(searchCodeName(many, "fita", { limit: -10 })).toEqual([]);
+    expect(searchCodeName(many, "fita", { limit: -Infinity })).toEqual([]);
     expect(searchCodeName(many, "fita", { limit: Number.NaN })).toEqual([]);
     expect(searchCodeName(many, "fita", { limit: Infinity })).toHaveLength(65);
   });

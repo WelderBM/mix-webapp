@@ -30,6 +30,9 @@ export interface CodeNameSearchOptions {
 /** Limite padrão de resultados retornados por `searchCodeName`. */
 export const DEFAULT_CODE_NAME_LIMIT = 50;
 
+/** Tamanho mínimo da consulta normalizada para entrar em `code-prefix`/`code-partial`. */
+const MIN_PARTIAL_CODE_LENGTH = 2;
+
 /**
  * Normaliza um código removendo acentos, caixa e quaisquer separadores
  * não alfanuméricos ("AB-1", "ab1" e "AB 1" produzem "ab1").
@@ -79,8 +82,10 @@ function classifyItem(
 
   if (itemCode.length > 0) {
     if (itemCode === queryCode) return "exact-code";
-    if (itemCode.startsWith(queryCode)) return "code-prefix";
-    if (itemCode.includes(queryCode)) return "code-partial";
+    if (terms.length === 1 && queryCode.length >= MIN_PARTIAL_CODE_LENGTH) {
+      if (itemCode.startsWith(queryCode)) return "code-prefix";
+      if (itemCode.includes(queryCode)) return "code-partial";
+    }
   }
 
   const searchText = buildSearchText(item, itemCode);
@@ -94,10 +99,12 @@ function classifyItem(
 /**
  * Busca itens por código ou nome com ranking determinístico:
  * 1. `exact-code` — igualdade de código ignorando caixa, acento e separadores
- * 2. `code-prefix` — código começa com a consulta normalizada
- * 3. `code-partial` — código contém a consulta normalizada (trecho do meio)
+ * 2. `code-prefix` — código começa com a consulta (só termo único com ≥2 caracteres)
+ * 3. `code-partial` — código contém a consulta no meio (só termo único com ≥2 caracteres)
  * 4. `terms` — todos os termos da consulta são prefixo de alguma palavra em nome/código/ref/marca
  *
+ * Em consultas com 2+ termos, a junção de código só vale para `exact-code` (ex.: `"AB 1"` → `AB-1`);
+ * consultas de 1 caractere também só entram em `exact-code` ou `terms`.
  * Dentro de cada faixa, o desempate é estável pela ordem original de `items`.
  * Códigos repetidos não são deduplicados. Consulta vazia ou só pontuação retorna vazio.
  */
