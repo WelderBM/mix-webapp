@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import {
+  STORE_ADDRESS_LINE,
+  STORE_MAPS_URL,
+  storeMapsEmbedUrl,
+} from "@/lib/storeAddress";
+import {
+  DEFAULT_STORE_MAP_TITLE,
+  STORE_MAP_SHORT_ADDRESS,
+} from "@/components/layout/StoreMapEmbed";
 import { DEFAULT_STORE_WHATSAPP } from "@/lib/whatsapp";
 import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import * as BaloesPageModule from "./page";
@@ -13,6 +22,8 @@ vi.mock("@/lib/storeWhatsAppServer", () => ({
 const mockGetStoreWhatsAppNumber = vi.mocked(getStoreWhatsAppNumber);
 
 describe("BaloesBoaVistaPage", () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     mockGetStoreWhatsAppNumber.mockReset();
     mockGetStoreWhatsAppNumber.mockResolvedValue(undefined);
@@ -59,5 +70,37 @@ describe("BaloesBoaVistaPage", () => {
     expect(
       screen.getByRole("link", { name: /Falar no WhatsApp/i }).getAttribute("href")
     ).toMatch(new RegExp(`^https://wa\\.me/${DEFAULT_STORE_WHATSAPP}\\?`));
+  });
+
+  it("renderiza mapa com faixa visível z-20 acima do iframe, fallback aria-hidden e link Como chegar abaixo (#731)", async () => {
+    const jsx = await BaloesBoaVistaPage();
+    const { container } = render(jsx);
+
+    const iframe = container.querySelector("iframe");
+    const fallback = container.querySelector('[data-map-layer="fallback"]');
+    const bar = container.querySelector('[data-map-layer="bar"]');
+
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute("title")).toBe(DEFAULT_STORE_MAP_TITLE);
+    expect(iframe?.getAttribute("src")).toBe(storeMapsEmbedUrl(15));
+    expect(iframe?.className).toContain("grayscale");
+
+    expect(screen.getAllByText(STORE_ADDRESS_LINE).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(STORE_MAP_SHORT_ADDRESS)).toBeTruthy();
+    expect(bar?.className).toContain("z-20");
+    expect(fallback?.getAttribute("aria-hidden")).toBe("true");
+    expect(fallback?.querySelector("a, button, [tabindex]")).toBeNull();
+
+    const openMapLink = screen.getByRole("link", { name: /Abrir no mapa/i });
+    expect(bar?.contains(openMapLink)).toBe(true);
+    expect(openMapLink.getAttribute("href")).toBe(STORE_MAPS_URL);
+    expect(openMapLink.getAttribute("target")).toBe("_blank");
+    expect(openMapLink.getAttribute("rel")).toBe("noopener noreferrer");
+
+    const directionsLink = screen.getByRole("link", { name: /Como chegar/i });
+    expect(directionsLink.getAttribute("href")).toBe(STORE_MAPS_URL);
+    expect(directionsLink.getAttribute("target")).toBe("_blank");
+    expect(directionsLink.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(iframe?.parentElement?.contains(directionsLink)).toBe(false);
   });
 });

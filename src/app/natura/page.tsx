@@ -1,5 +1,9 @@
 import { SITE_URL } from "@/lib/siteUrl";
-import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
+import {
+  STORE_ADDRESS,
+  STORE_ADDRESS_LINE,
+  STORE_MAPS_URL,
+} from "@/lib/storeAddress";
 import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
 import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import { Metadata } from "next";
@@ -21,6 +25,7 @@ import { SectionRenderer } from "@/components/sections/SectionRenderer";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { ThirdPartyBrandNotice } from "@/components/layout/ThirdPartyBrandNotice";
+import { StoreMapEmbed } from "@/components/layout/StoreMapEmbed";
 import {
   Leaf,
   Sparkles,
@@ -414,17 +419,22 @@ export default async function NaturaPage() {
             {STORE_ADDRESS_LINE}
           </p>
 
-          <div className="max-w-5xl mx-auto h-96 rounded-3xl overflow-hidden shadow-xl border border-slate-200 bg-slate-200 relative">
-            <iframe
-              title="Mapa: localização da Mix Novidades em Boa Vista"
-              src="https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=15&ie=UTF8&iwloc=&output=embed"
-              width="100%"
-              height="100%"
-              style={{ border: 0 }}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="grayscale hover:grayscale-0 transition-all duration-700 block"
-            ></iframe>
+          <StoreMapEmbed
+            zoom={15}
+            className="max-w-5xl mx-auto h-96 rounded-3xl shadow-xl border border-slate-200"
+            iframeClassName="grayscale hover:grayscale-0 transition-all duration-700"
+          />
+
+          <div className="mt-6 flex justify-center">
+            <a
+              href={STORE_MAPS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#B30F1F] hover:bg-[#E3141E] text-white px-5 py-2.5 text-sm font-semibold transition-colors shadow-sm"
+            >
+              <MapPin size={16} className="shrink-0" />
+              Como chegar
+            </a>
           </div>
         </div>
       </section>
