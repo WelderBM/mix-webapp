@@ -9,6 +9,7 @@ import { StoreHeader } from "@/components/layout/StoreHeader";
 // Novos Componentes de Seção e Hooks
 import { SectionRenderer } from "@/components/sections/SectionRenderer";
 import { EmptyStoreState } from "@/components/views/EmptyStoreState";
+import { HomeTrustBlocks } from "@/components/views/HomeTrustBlocks";
 import { useStoreHydration } from "@/hooks/useStoreHydration";
 import { useThemeStyles } from "@/hooks/useThemeStyles";
 // Types & Utils
@@ -113,6 +114,10 @@ export default function HomeClient({
             <EmptyStoreState />
           )}
         </div>
+      </div>
+
+      <div className="max-w-6xl mx-auto px-4 mt-8">
+        <HomeTrustBlocks />
       </div>
     </main>
   );
