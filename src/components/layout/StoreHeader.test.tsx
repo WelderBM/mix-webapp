@@ -12,14 +12,25 @@ vi.mock("../ui/SafeImage", () => ({
     alt,
     src,
     className,
+    sizes,
   }: {
     alt: string;
     src?: string;
     className?: string;
+    sizes?: string;
   }) => (
-    <span role="img" aria-label={alt} data-src={src} className={className} />
+    <span
+      role="img"
+      aria-label={alt}
+      data-src={src}
+      data-sizes={sizes}
+      className={className}
+    />
   ),
 }));
+
+const splitClasses = (value: string | null | undefined) =>
+  (value ?? "").trim().split(/\s+/).filter(Boolean);
 
 import { StoreHeader } from "./StoreHeader";
 
@@ -81,11 +92,13 @@ describe("StoreHeader — enquadramento desktop e mobile do hero (#631)", () => 
       name: "Fachada da loja de presentes Mix Novidades",
     });
     expect(img.getAttribute("data-src")).toBe("/loja-fachada.webp");
-
-    const imgClasses = (img.getAttribute("class") ?? "").split(/\s+/);
-    const frameClasses = (img.parentElement?.getAttribute("class") ?? "").split(
-      /\s+/
+    // sizes compensa o zoom desktop (até 1.30x em >=1152px ≈ 728px), evitando upsampling
+    expect(img.getAttribute("data-sizes")).toBe(
+      "(min-width: 1152px) 730px, (min-width: 768px) 65vw, 100vw"
     );
+
+    const imgClasses = splitClasses(img.getAttribute("class"));
+    const frameClasses = splitClasses(img.parentElement?.getAttribute("class"));
 
     // Janela desktop alta (evita retorno ao corte ~2.3:1 que cortava letreiro/toldos)
     expect(frameClasses).toEqual(
@@ -124,10 +137,8 @@ describe("StoreHeader — enquadramento desktop e mobile do hero (#631)", () => 
     const img = screen.getByRole("img", {
       name: "Fachada da loja de presentes Mix Novidades",
     });
-    const imgClasses = (img.getAttribute("class") ?? "").split(/\s+/);
-    const frameClasses = (img.parentElement?.getAttribute("class") ?? "").split(
-      /\s+/
-    );
+    const imgClasses = splitClasses(img.getAttribute("class"));
+    const frameClasses = splitClasses(img.parentElement?.getAttribute("class"));
 
     expect(frameClasses).toEqual(
       expect.arrayContaining([
@@ -146,9 +157,41 @@ describe("StoreHeader — enquadramento desktop e mobile do hero (#631)", () => 
         "hover:scale-105",
       ])
     );
+    // Igualdade exata das classes que se aplicam em <md (captura sm:*, max-md:*, etc.)
+    const nonDesktopFrameClasses = frameClasses
+      .filter((c) => !/^(md|lg|xl|2xl):/.test(c))
+      .sort();
+    expect(nonDesktopFrameClasses).toEqual([
+      "aspect-[3/2]",
+      "bg-[#FDECEC]",
+      "order-1",
+      "overflow-hidden",
+      "relative",
+      "w-full",
+    ]);
+    const nonDesktopImgClasses = imgClasses
+      .filter((c) => !/^(md|lg|xl|2xl):/.test(c))
+      .sort();
+    expect(nonDesktopImgClasses).toEqual([
+      "duration-700",
+      "h-full",
+      "hover:scale-105",
+      "object-[50%_30%]",
+      "object-cover",
+      "transition-transform",
+      "w-full",
+    ]);
     // Nenhum zoom/origin sem prefixo de breakpoint vaza para o mobile aprovado
     expect(imgClasses.some((c) => /^scale-/.test(c))).toBe(false);
     expect(imgClasses.some((c) => /^origin-/.test(c))).toBe(false);
+    expect(
+      imgClasses.filter(
+        (c) =>
+          /(?:^|:)(?:scale|origin)-/.test(c) &&
+          c !== "hover:scale-105" &&
+          !/^(md|lg|xl):/.test(c)
+      )
+    ).toEqual([]);
   });
 
   it("no modo compact não aplica o zoom do hero da Home", () => {
@@ -156,9 +199,18 @@ describe("StoreHeader — enquadramento desktop e mobile do hero (#631)", () => 
     const { container } = render(<StoreHeader compact />);
     const img = container.querySelector('[role="img"]');
     expect(img).toBeTruthy();
-    const imgClasses = (img?.getAttribute("class") ?? "").split(/\s+/);
+    expect(img?.getAttribute("data-sizes")).toBe(
+      "(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
+    );
+    const imgClasses = splitClasses(img?.getAttribute("class"));
     expect(imgClasses).toContain("object-[50%_90%]");
     expect(imgClasses).not.toContain("md:scale-[1.18]");
     expect(imgClasses).not.toContain("md:origin-[48%_32%]");
+    expect(
+      imgClasses.some((c) => /^(md|lg|xl|2xl):.*(?:scale-|origin-)/.test(c))
+    ).toBe(false);
+    expect(
+      imgClasses.filter((c) => /(?:^|:)(?:scale|origin)-/.test(c))
+    ).toEqual(["hover:scale-105"]);
   });
 });

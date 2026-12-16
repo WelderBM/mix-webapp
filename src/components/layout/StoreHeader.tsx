@@ -50,7 +50,11 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
             name="Fachada da loja de presentes Mix Novidades"
             width={1200}
             height={800}
-            sizes="(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
+            sizes={
+              compact
+                ? "(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
+                : "(min-width: 1152px) 730px, (min-width: 768px) 65vw, 100vw"
+            }
             className={`h-full w-full md:absolute md:inset-0 object-cover transition-transform duration-700 hover:scale-105 ${
               compact
                 ? "object-[50%_90%] md:object-bottom lg:object-[50%_72%]"
