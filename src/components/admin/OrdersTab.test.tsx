@@ -1373,4 +1373,194 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       scrollToSpy.mockRestore();
     }
   });
+
+  it("exibe indício decorativo de rolagem à direita quando há transbordo e o oculta ao rolar até o fim (#758)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 680,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 200, width: 110 },
+        Entregues: { left: 574, width: 102 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const allButton = await screen.findByRole("button", {
+        name: /^Todos \(1\)$/,
+      });
+      const filterRow = allButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      const hint = await screen.findByTestId("orders-filter-scroll-hint");
+      expect(hint).toHaveAttribute("aria-hidden", "true");
+      expect(hint.classList.contains("pointer-events-none")).toBe(true);
+      expect(hint.classList.contains("md:hidden")).toBe(true);
+      expect(hint.classList.contains("from-slate-50")).toBe(true);
+      expect(hint.querySelector("svg")).not.toBeNull();
+      // Irmão da faixa rolável (não filho) para ficar fixo na borda direita.
+      expect(hint.parentElement).toBe(filterRow.parentElement);
+
+      // Ainda há conteúdo escondido à direita (200 + 320 = 520 < 679).
+      filterRow.scrollLeft = 200;
+      fireEvent.scroll(filterRow);
+      expect(
+        screen.getByTestId("orders-filter-scroll-hint")
+      ).toBeInTheDocument();
+
+      // No limite da tolerância subpixel de 1px (359 + 320 = 679 vs 680): some.
+      filterRow.scrollLeft = 359;
+      fireEvent.scroll(filterRow);
+      expect(
+        screen.queryByTestId("orders-filter-scroll-hint")
+      ).not.toBeInTheDocument();
+
+      // Rolado exatamente até o fim (360 + 320 = 680): continua oculto.
+      filterRow.scrollLeft = 360;
+      fireEvent.scroll(filterRow);
+      expect(
+        screen.queryByTestId("orders-filter-scroll-hint")
+      ).not.toBeInTheDocument();
+
+      // Voltando para a esquerda, o indício reaparece.
+      filterRow.scrollLeft = 100;
+      fireEvent.scroll(filterRow);
+      expect(
+        screen.getByTestId("orders-filter-scroll-hint")
+      ).toBeInTheDocument();
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+    }
+  });
+
+  it("não exibe indício de rolagem sem transbordo real (desktop, subpixel ou medidas zero) (#758)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    // 1. Sem layout / medidas zero (padrão do ambiente de teste).
+    const firstRender = render(<OrdersTab />);
+    await screen.findByRole("button", { name: /^Todos \(1\)$/ });
+    expect(
+      screen.queryByTestId("orders-filter-scroll-hint")
+    ).not.toBeInTheDocument();
+    firstRender.unmount();
+
+    // 2. Desktop sem transbordo (scrollWidth === clientWidth).
+    const restoreDesktop = mockFilterStripLayout({
+      clientWidth: 800,
+      scrollWidth: 800,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+      },
+    });
+    let secondRender: ReturnType<typeof render> | undefined;
+    try {
+      secondRender = render(<OrdersTab />);
+      await screen.findByRole("button", { name: /^Todos \(1\)$/ });
+      expect(
+        screen.queryByTestId("orders-filter-scroll-hint")
+      ).not.toBeInTheDocument();
+    } finally {
+      secondRender?.unmount();
+      restoreDesktop();
+    }
+
+    // 3. Diferença subpixel de 1px (321 vs 320): não conta como transbordo real.
+    const restoreSubpixel = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 321,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+      },
+    });
+    try {
+      render(<OrdersTab />);
+      await screen.findByRole("button", { name: /^Todos \(1\)$/ });
+      expect(
+        screen.queryByTestId("orders-filter-scroll-hint")
+      ).not.toBeInTheDocument();
+    } finally {
+      restoreSubpixel();
+    }
+  });
+
+  it("atualiza o indício após auto-scroll do filtro ativo e em resize da janela (#758)", async () => {
+    params.set("status", "delivered");
+    mockSnapshotWith([makeOrder({ status: "delivered" })]);
+
+    let currentClientWidth = 320;
+    const isFilterStrip = (el: unknown): el is HTMLElement =>
+      el instanceof window.HTMLElement &&
+      el.classList.contains("overflow-x-auto");
+
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 680,
+      containerLeft: 16,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Entregues: { left: 574, width: 102 },
+      },
+    });
+    const dynamicClientWidthSpy = vi
+      .spyOn(window.HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isFilterStrip(this) ? currentClientWidth : 0;
+      });
+
+    try {
+      render(<OrdersTab />);
+
+      const deliveredButton = await screen.findByRole("button", {
+        name: /^Entregues \(1\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(0\)$/,
+      });
+      const filterRow = deliveredButton.parentElement;
+      expect(filterRow).not.toBeNull();
+
+      // Auto-scroll de ?status=delivered rola a faixa até o fim (360):
+      // sem conteúdo restante à direita, o indício não deve aparecer.
+      await waitFor(() => {
+        expect(filterRow?.scrollLeft).toBe(360);
+      });
+      expect(
+        screen.queryByTestId("orders-filter-scroll-hint")
+      ).not.toBeInTheDocument();
+
+      // Troca para Pendentes rola de volta para a esquerda (84): indício aparece.
+      fireEvent.click(pendingButton);
+      await waitFor(() => {
+        expect(filterRow?.scrollLeft).toBe(84);
+      });
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("orders-filter-scroll-hint")
+        ).toBeInTheDocument();
+      });
+
+      // Redimensionamento para largura sem transbordo: indício some.
+      currentClientWidth = 720;
+      fireEvent(window, new Event("resize"));
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+    } finally {
+      dynamicClientWidthSpy.mockRestore();
+      restoreLayout();
+    }
+  });
 });
