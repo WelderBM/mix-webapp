@@ -282,22 +282,6 @@ function scrollFilterButtonIntoView(
         hintEl,
       });
     } else {
-      // Botão mais largo que a largura útil real já posicionado na margem
-      // esquerda padrão (ex.: ao refocar após alinhamento pela esquerda, #766):
-      // avançar até `buttonLeft` não o livra do degradê e só destrói a margem
-      // esquerda de 8px com rolagem espúria.
-      const usableWidth = clientWidth - rightHintInset;
-      const defaultLeftTarget = Math.min(
-        maxScrollLeft,
-        Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
-      );
-      if (
-        rightHintInset > 0 &&
-        buttonWidth > usableWidth &&
-        scrollLeft >= defaultLeftTarget - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX
-      ) {
-        return false;
-      }
       direction = "right";
       const rightMargin = rightHintInset + FILTER_SCROLL_MARGIN_PX;
       targetScrollLeft = Math.max(
@@ -308,6 +292,29 @@ function scrollFilterButtonIntoView(
           buttonRight - clientWidth + rightMargin
         )
       );
+      // Botão mais largo que a largura útil real já posicionado na margem
+      // esquerda padrão (ex.: ao refocar após alinhamento pela esquerda, #766):
+      // só suprime quando ainda restaria transbordo à direita no destino
+      // (indício permaneceria e a direita continuaria sob o degradê). Se o
+      // destino alcança o fim da faixa (sem transbordo à direita), o indício
+      // desmonta e avançar revela o botão inteiro.
+      const usableWidth = clientWidth - rightHintInset;
+      const defaultLeftTarget = Math.min(
+        maxScrollLeft,
+        Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
+      );
+      if (
+        rightHintInset > 0 &&
+        buttonWidth > usableWidth &&
+        scrollLeft >= defaultLeftTarget - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX &&
+        hasHorizontalOverflowRight({
+          clientWidth,
+          scrollWidth,
+          scrollLeft: targetScrollLeft,
+        })
+      ) {
+        return false;
+      }
     }
   }
 

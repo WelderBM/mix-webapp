@@ -3041,4 +3041,98 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       scrollToSpy.mockRestore();
     }
   });
+
+  it("não bloqueia a rolagem do ramo direito para botão mais largo que a útil quando o destino alcança o fim da faixa e desmonta o indício (#766)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    // Geometria do B1 (#766): faixa 320px, conteúdo 700px (maxScrollLeft = 380),
+    // indício 42px (útil = 278px) e botão "Entregues" em [380, 696] (largura 316px > 278px).
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 42,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Entregues: { left: 380, width: 316 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const allButton = await screen.findByRole("button", {
+        name: /^Todos \(1\)$/,
+      });
+      const deliveredButton = screen.getByRole("button", {
+        name: /^Entregues \(0\)$/,
+      });
+      const filterRow = deliveredButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+
+      // 1. Clique em botão [380, 696] partindo de scrollLeft = 372 (visível [372, 692],
+      // botão cortado à direita e na margem esquerda de 8px): avançar até 380 (= maxScrollLeft)
+      // elimina o transbordo à direita, desmonta o indício e revela o botão inteiro.
+      filterRow.scrollLeft = 372;
+      fireEvent.scroll(filterRow);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      scrollToSpy.mockClear();
+
+      fireEvent.click(deliveredButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 380 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(380);
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+
+      // Refocar já no fim da faixa (380, sem indício) não dispara rolagem extra.
+      scrollToSpy.mockClear();
+      fireEvent.focus(deliveredButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(380);
+
+      // 2. Foco por teclado (#760) no mesmo botão [380, 696] partindo de scrollLeft = 372
+      // com filtro ativo em "Todos": também rola para 380 e desmonta o indício sem trocar filtro.
+      fireEvent.click(allButton);
+      await waitFor(() => {
+        expect(allButton.classList.contains("bg-slate-800")).toBe(true);
+      });
+      filterRow.scrollLeft = 372;
+      fireEvent.scroll(filterRow);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      scrollToSpy.mockClear();
+      replaceMock.mockClear();
+
+      fireEvent.focus(deliveredButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 380 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(380);
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+      expect(allButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(replaceMock).not.toHaveBeenCalled();
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
 });
