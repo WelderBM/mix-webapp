@@ -383,6 +383,11 @@ export function OrdersTab() {
   // horizontal quando há transbordo (celular), sem nunca rolar a página.
   const filterListRef = useRef<HTMLDivElement | null>(null);
   const filterScrollHintRef = useRef<HTMLDivElement | null>(null);
+  // Armada só quando o auto-scroll do filtro ativo rodou sem o indício montado
+  // (fallback de 42px) e ainda restou transbordo à direita: permite corrigir
+  // uma única vez assim que o indício montar com sua largura real, sem repetir
+  // em remontagens posteriores por rolagem manual ou resize (#764).
+  const pendingFilterScrollHintCorrectionRef = useRef(false);
   const filterButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const registerFilterButton = useCallback(
     (value: string, el: HTMLButtonElement | null) => {
@@ -402,6 +407,9 @@ export function OrdersTab() {
   const updateFilterScrollHint = useCallback(() => {
     const container = filterListRef.current;
     const next = container ? hasHorizontalOverflowRight(container) : false;
+    if (!next) {
+      pendingFilterScrollHintCorrectionRef.current = false;
+    }
     setHasMoreFiltersRight((prev) => (prev === next ? prev : next));
   }, []);
 
@@ -464,17 +472,27 @@ export function OrdersTab() {
   );
 
   // Mantém o filtro ativo visível somente dentro da faixa horizontal ao
-  // carregar (ex.: ?status= na URL) ou ao trocar de filtro (#748, #750, #758).
+  // carregar (ex.: ?status= na URL) ou ao trocar de filtro (#748, #750, #758,
+  // #764).
   useEffect(() => {
-    if (loading) return;
+    if (loading) {
+      pendingFilterScrollHintCorrectionRef.current = false;
+      return;
+    }
     const container = filterListRef.current;
     const activeButton = filterButtonRefs.current.get(statusFilter);
-    if (!container || !activeButton) return;
+    if (!container || !activeButton) {
+      pendingFilterScrollHintCorrectionRef.current = false;
+      return;
+    }
+    const hadHintMounted = filterScrollHintRef.current != null;
     scrollFilterButtonIntoView(
       container,
       activeButton,
       filterScrollHintRef.current
     );
+    pendingFilterScrollHintCorrectionRef.current =
+      !hadHintMounted && hasHorizontalOverflowRight(container);
   }, [statusFilter, loading]);
 
   // Recalcula o indício da borda direita após a montagem, o auto-scroll do
@@ -483,6 +501,24 @@ export function OrdersTab() {
     if (loading) return;
     updateFilterScrollHint();
   }, [loading, statusFilter, orders, updateFilterScrollHint]);
+
+  // Se o auto-scroll do filtro ativo rodou antes de o indício montar (usando o
+  // fallback de 42px de #762), corrige uma única vez assim que o indício monta
+  // com sua largura real. Remontagens posteriores (rolagem manual até o fim e
+  // volta, ou resize) encontram a flag desarmada e nunca desfazem a posição
+  // escolhida pelo usuário (#764).
+  useEffect(() => {
+    if (loading || !hasMoreFiltersRight) return;
+    if (!pendingFilterScrollHintCorrectionRef.current) return;
+    pendingFilterScrollHintCorrectionRef.current = false;
+    const container = filterListRef.current;
+    const activeButton = filterButtonRefs.current.get(statusFilter);
+    const hintEl = filterScrollHintRef.current;
+    if (!container || !activeButton || !hintEl) return;
+    if (scrollFilterButtonIntoView(container, activeButton, hintEl)) {
+      updateFilterScrollHint();
+    }
+  }, [loading, hasMoreFiltersRight, statusFilter, updateFilterScrollHint]);
 
   // Reavalia o indício ao redimensionar a janela ou a própria faixa (#758).
   useEffect(() => {
