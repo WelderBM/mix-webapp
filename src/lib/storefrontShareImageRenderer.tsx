@@ -1,5 +1,7 @@
 // Capa social oficial da Mix (identidade vermelha), compartilhada pelas
 // rotas opengraph-image e twitter-image para as duas nunca divergirem (#597).
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const storefrontShareImageAlt =
@@ -12,7 +14,33 @@ export const storefrontShareImageSize = {
 
 export const storefrontShareImageContentType = "image/png";
 
-export function renderStorefrontShareImage() {
+export async function loadStorefrontShareImageFonts() {
+  const [semiBold, bold, extraBold, black] = await Promise.all([
+    readFile(join(process.cwd(), "src/lib/fonts/Poppins-SemiBold.ttf")),
+    readFile(join(process.cwd(), "src/lib/fonts/Poppins-Bold.ttf")),
+    readFile(join(process.cwd(), "src/lib/fonts/Poppins-ExtraBold.ttf")),
+    readFile(join(process.cwd(), "src/lib/fonts/Poppins-Black.ttf")),
+  ]);
+
+  const fonts = [
+    { name: "Poppins", data: semiBold, weight: 600 as const, style: "normal" as const },
+    { name: "Poppins", data: bold, weight: 700 as const, style: "normal" as const },
+    { name: "Poppins", data: extraBold, weight: 800 as const, style: "normal" as const },
+    { name: "Poppins", data: black, weight: 900 as const, style: "normal" as const },
+  ];
+
+  for (const font of fonts) {
+    if (font.data.byteLength === 0) {
+      throw new Error(`Fonte OG vazia: ${font.name} ${font.weight}`);
+    }
+  }
+
+  return fonts;
+}
+
+export async function renderStorefrontShareImage() {
+  const fonts = await loadStorefrontShareImageFonts();
+
   return new ImageResponse(
     (
       <div
@@ -24,7 +52,7 @@ export function renderStorefrontShareImage() {
           justifyContent: "center",
           backgroundColor: "#E3141E",
           padding: "24px",
-          fontFamily: "sans-serif",
+          fontFamily: "Poppins",
         }}
       >
         <div
@@ -127,6 +155,7 @@ export function renderStorefrontShareImage() {
     ),
     {
       ...storefrontShareImageSize,
+      fonts,
     }
   );
 }
