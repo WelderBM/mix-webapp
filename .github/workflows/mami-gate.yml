@@ -9,8 +9,10 @@ name: mami/gate
 on:
   pull_request:
     branches: [dev]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
   issue_comment:
-    types: [created]
+    types: [created, edited, deleted]
   workflow_run:
     workflows: ["CI - Quality Check"]
     types: [completed]
@@ -21,19 +23,19 @@ permissions:
   pull-requests: read
   issues: read
   checks: write
-concurrency:
-  group: mami-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
-  cancel-in-progress: true
 jobs:
   avaliar:
     if: >-
       github.event_name == 'pull_request' ||
+      (github.event_name == 'pull_request_review' && github.event.review.user.login == vars.MAMI_CHEFE_BOT) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-       github.event.comment.user.login == 'WelderBM' &&
-       (contains(github.event.comment.body, 'mami-veredito:') ||
-        contains(github.event.comment.body, 'Dono: autorizo arquivo restrito'))) ||
+       (github.event.comment.user.login == 'WelderBM' ||
+        github.event.comment.user.login == vars.MAMI_CHEFE_BOT)) ||
       github.event_name == 'workflow_run' ||
       (github.event_name == 'check_run' && github.event.check_run.name == 'Run Tests & Build')
+    concurrency:
+      group: mami-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +43,8 @@ jobs:
           ref: dev
       - name: Resolver PR e avaliar
         env:
+          BOT: ${{ vars.MAMI_CHEFE_BOT }}
+          CHEFE: ${{ vars.MAMI_CHEFE }}
           GH_TOKEN: ${{ github.token }}
           EVENTO: ${{ github.event_name }}
           PR_EVENTO: ${{ github.event.pull_request.number || github.event.issue.number }}
@@ -52,7 +56,14 @@ jobs:
             PR=$(gh api "repos/${{ github.repository }}/commits/$SHA_EVENTO/pulls" --jq '[.[] | select(.base.ref=="dev" and .state=="open")][0].number // empty')
           fi
           if [ -z "$PR" ]; then echo "sem PR aberto p/ evento; nada a fazer"; exit 0; fi
-          SHA=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
+          repo="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api "$repo/pulls/$PR")
+          jq -e '.base.ref == "dev" and .state == "open"' <<<"$pr" >/dev/null || exit 0
+          SHA=$(jq -r .head.sha <<<"$pr")
+          total=$(jq .commits <<<"$pr")
+          gh api --paginate "$repo/issues/$PR/comments?per_page=100" | jq -s 'add' > /tmp/comentarios.json
+          gh api --paginate "$repo/pulls/$PR/reviews?per_page=100" | jq -s 'add' > /tmp/revisoes.json
+          gh api --paginate "$repo/pulls/$PR/commits?per_page=100" | jq -s 'add' > /tmp/commits.json
           files=$(gh pr view "$PR" --json files --jq '.files[].path')
           restrito=false
           if echo "$files" | grep -Eq '^\.github/workflows/|(^|/)\.env|secret|credential'; then restrito=true; fi
@@ -77,9 +88,12 @@ jobs:
           veredito=${veredito:-null}
           autorizacao=${autorizacao:-null}
           ci=$(gh pr view "$PR" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name=="Run Tests & Build")] | last | if . == null then "pending" elif .conclusion != null and .conclusion != "" then (.conclusion | ascii_downcase) else "pending" end')
-          jq -n --arg sha "$SHA" --arg ci "$ci" --argjson veredito "$veredito" --argjson restrito "$restrito" --argjson autorizacao "$autorizacao" \
-            '{sha:$sha, checks:{ci:$ci}, veredito:$veredito, restrito:$restrito, autorizacao:$autorizacao}' > /tmp/gate.json
-          cat /tmp/gate.json
+          jq -n --arg bot "$BOT" --arg chefe "$CHEFE" --argjson total "$total" \
+            --slurpfile comentarios /tmp/comentarios.json --slurpfile revisoes /tmp/revisoes.json --slurpfile commits /tmp/commits.json \
+            --arg sha "$SHA" --arg ci "$ci" --argjson veredito "$veredito" --argjson restrito "$restrito" --argjson autorizacao "$autorizacao" \
+            '{bot:$bot, chefe:$chefe, total:$total, comentarios:$comentarios[0], revisoes:$revisoes[0], commits:$commits[0],
+              sha:$sha, checks:{ci:$ci}, veredito:$veredito, restrito:$restrito, autorizacao:$autorizacao}' > /tmp/gate.json
+          [ "$(gh api "$repo/pulls/$PR" --jq .head.sha)" = "$SHA" ] || exit 0
           set +e; saida=$(node scripts/mami/gate.mjs /tmp/gate.json); codigo=$?; set -e
           echo "$saida"
           estado=$(echo "$saida" | cut -d: -f1 | tr -d ' ')
@@ -88,8 +102,8 @@ jobs:
             pendente) status=in_progress; conclusao="" ;;
             *) status=completed; conclusao=failure ;;
           esac
-          args=(-f name='mami/gate' -f head_sha="$SHA" -f status="$status")
+          args=(-f external_id="pr-$PR" -f name='mami/gate' -f head_sha="$SHA" -f status="$status")
           if [ -n "$conclusao" ]; then args+=(-f conclusion="$conclusao"); fi
           gh api -X POST "repos/${{ github.repository }}/check-runs" "${args[@]}" \
-            -f "output[title]=$saida" -f "output[summary]=Evento $EVENTO, PR #$PR. Pendente fica in_progress (segura o merge sem vermelho) e reexecuta em comentário de veredito/autorização do dono ou fim do CI. Restrito libera com linha Dono: autorizo arquivo restrito <head sha>."
+            -f "output[title]=$saida" -f "output[summary]=Evento $EVENTO, PR #$PR. Pendente fica in_progress (segura o merge sem vermelho) e reexecuta em comentário de veredito do chefe ou do dono, autorização ou fim do CI. Restrito libera com linha Dono: autorizo arquivo restrito <head sha>."
           exit $codigo

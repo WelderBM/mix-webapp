@@ -1,42 +1,46 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { avaliar, formatarSaida, validarVereditoChefe } from "./gate.mjs";
+import { avaliarRegras as avaliar, avaliar as avaliarEntrada, formatarSaida, validarVereditoChefe } from "./gate.mjs";
 const sha = "a".repeat(40);
+const parecer = {
+  implementador: "codex 1",
+  vereditoChefe: { chefe: "agy-gemini", rubrica: "#675", bloqueantes: 0, importantes: 0, sha },
+};
 describe("mami/gate estados", () => {
   it("liberado: CI verde + veredito 0 no SHA", () =>
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}}).estado).toBe("liberado"));
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}}).estado).toBe("liberado"));
   it("pendente sem veredito, não vermelho", () =>
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:null}).estado).toBe("pendente"));
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:null}).estado).toBe("pendente"));
   it("pendente CI rodando", () =>
-    expect(avaliar({sha, checks:{ci:"pending"}, veredito:{bloqueantes:0,sha}}).estado).toBe("pendente"));
+    expect(avaliar({...parecer, sha, checks:{ci:"pending"}, veredito:{bloqueantes:0,sha}}).estado).toBe("pendente"));
   it("bloqueado bloqueantes>0", () =>
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:2,sha}}).estado).toBe("bloqueado"));
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:2,sha}}).estado).toBe("bloqueado"));
   it("bloqueado veredito outro SHA", () =>
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha:"b".repeat(40)}}).estado).toBe("bloqueado"));
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha:"b".repeat(40)}}).estado).toBe("bloqueado"));
   it("bloqueado CI falhou e restrito", () => {
-    expect(avaliar({sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}}).estado).toBe("bloqueado");
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true}).estado).toBe("bloqueado");
+    expect(avaliar({...parecer, sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}}).estado).toBe("bloqueado");
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true}).estado).toBe("bloqueado");
   });
   it("restrito liberado com autorização do dono no head SHA exato", () =>
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("liberado"));
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("liberado"));
   it("restrito bloqueado com autorização de outro SHA", () =>
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao:{sha:"b".repeat(40)}}).estado).toBe("bloqueado"));
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao:{sha:"b".repeat(40)}}).estado).toBe("bloqueado"));
   it("restrito bloqueado com autorização inválida", () => {
     for (const autorizacao of [null, {}, {sha:"curto"}, {sha:123}, "sim"])
-      expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao}).estado).toBe("bloqueado");
+      expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao}).estado).toBe("bloqueado");
   });
   it("autorização não dispensa CI nem veredito", () => {
-    expect(avaliar({sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("bloqueado");
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:1,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("bloqueado");
-    expect(avaliar({sha, checks:{ci:"success"}, veredito:null, restrito:true, autorizacao:{sha}}).estado).toBe("pendente");
+    expect(avaliar({...parecer, sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("bloqueado");
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:1,sha}, restrito:true, autorizacao:{sha}}).estado).toBe("bloqueado");
+    expect(avaliar({...parecer, sha, checks:{ci:"success"}, veredito:null, restrito:true, autorizacao:{sha}}).estado).toBe("pendente");
   });
   it("saída sempre 'estado: detalhe' para o workflow extrair o estado (#633)", () => {
-    const liberado = avaliar({sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}});
+    const liberado = avaliar({...parecer, sha, checks:{ci:"success"}, veredito:{bloqueantes:0,sha}});
     expect(formatarSaida(liberado)).toBe("liberado: dev");
     expect(formatarSaida(liberado).split(":")[0]).toBe("liberado");
-    const pendente = avaliar({sha, checks:{ci:"success"}, veredito:null});
+    const pendente = avaliar({...parecer, sha, checks:{ci:"success"}, veredito:null});
     expect(formatarSaida(pendente).split(":")[0]).toBe("pendente");
-    const bloqueado = avaliar({sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}});
+    const bloqueado = avaliar({...parecer, sha, checks:{ci:"failure"}, veredito:{bloqueantes:0,sha}});
     expect(formatarSaida(bloqueado).split(":")[0]).toBe("bloqueado");
   });
   it("workflow publica pendente como in_progress, nunca completed/neutral (#637)", () => {
@@ -55,27 +59,28 @@ describe("mami/gate estados", () => {
 });
 
 import { TRANSICOES, ESTADOS, normalizarEstado, validarTransicao } from "./gate.mjs";
-const base = { sha, checks: { ci: "success" }, veredito: { bloqueantes: 0, sha } };
+const semChefe = { sha, checks: { ci: "success" }, veredito: { bloqueantes: 0, sha } };
+const base = { ...semChefe, ...parecer };
 describe("mami/gate revisor-chefe (#681)", () => {
   const implementador = "codex 1";
   const vereditoChefe = { chefe: "agy-gemini", rubrica: "workflow", bloqueantes: 0, importantes: 0, sha };
   const entrada = { ...base, implementador, vereditoChefe };
   const revisar = (campos) => avaliar({ ...entrada, vereditoChefe: { ...vereditoChefe, ...campos } });
 
-  it("libera com chefe válido no head e mantém compatibilidade sem os dois campos", () => {
-    expect(avaliar(base).estado).toBe("liberado");
+  it("libera com chefe válido no head e aguarda quando ambos faltam", () => {
+    expect(avaliar(semChefe).estado).toBe("pendente");
     expect(avaliar(entrada).estado).toBe("liberado");
     expect(revisar({ chefe: "codex 2", sha: sha.toUpperCase() }).estado).toBe("liberado");
   });
   it("aguarda veredito nulo ou ausente sem vermelho", () => {
-    for (const dados of [{ ...entrada, vereditoChefe: null }, { ...base, implementador }]) {
+    for (const dados of [{ ...entrada, vereditoChefe: null }, { ...semChefe, implementador }]) {
       expect(formatarSaida(avaliar(dados))).toBe("pendente: aguardando veredito do revisor-chefe");
     }
   });
-  it("valida implementador e head antes de aguardar o chefe", () => {
-    expect(avaliar({ ...base, vereditoChefe: null }).estado).toBe("bloqueado");
+  it("aguarda sem voto e valida o head", () => {
+    expect(avaliar({ ...base, vereditoChefe: null }).estado).toBe("pendente");
     for (const valor of [null, 42, " ", "---", "🛠️"])
-      expect(avaliar({ ...base, implementador: valor, vereditoChefe: null }).estado).toBe("bloqueado");
+      expect(avaliar({ ...base, implementador: valor, vereditoChefe: null }).estado).toBe("pendente");
     for (const head of [undefined, null, "curto", "z".repeat(40)])
       expect(validarVereditoChefe(null, implementador, head)).toEqual({
         ok: false, pendente: false, motivo: "head SHA inválido",
@@ -126,7 +131,7 @@ describe("mami/gate revisor-chefe (#681)", () => {
       { restrito: true, autorizacao: { sha } },
       { transicao, excecaoTransicao: { ...transicao, sha } },
     ]) {
-      const dados = { ...base, implementador, ...campos };
+      const dados = { ...semChefe, implementador, ...campos };
       expect(avaliar(dados).estado).toBe("pendente");
       expect(avaliar({ ...dados, vereditoChefe: {} }).estado).toBe("bloqueado");
     }
@@ -238,4 +243,58 @@ describe("mami/gate máquina de estado das labels (#673)", () => {
     expect(avaliar(base).estado).toBe("liberado");
     expect(avaliar({ ...base, transicao: null, labels: null }).estado).toBe("liberado");
   });
+});
+
+describe("entrada REST do mami/gate (#681)", () => {
+  const bot = "mix-parecer[bot]";
+  const user = { type: "Bot", login: bot };
+  const chefe = "agy-gemini";
+  const voto = { ...parecer.vereditoChefe, request_id: "req-681-01", review_id: 32 };
+  const comentario = (dados, autor = user) => ({
+    user: autor, body: "mami-veredito-chefe: " + JSON.stringify({ ...voto, ...dados }),
+  });
+  const review = { id: 32, user, commit_id: sha, state: "COMMENTED", body: "mami-execucao: req-681-01\nParecer #675" };
+  const commit = (login) => ({ sha, author: { login }, commit: { author: { name: login }, message: "" } });
+  const entrada = { ...semChefe, bot, chefe, total: 2, commits: [commit("alice"), commit("bob")],
+    comentarios: [comentario()], revisoes: [review] };
+  const estado = (dados) => avaliarEntrada({ ...entrada, ...dados }).estado;
+  it("só libera 0B/0I com prova completa e mantém achados vermelhos", () => {
+    expect(estado({})).toBe("liberado");
+    for (const campo of ["importantes", "bloqueantes"])
+      expect(estado({ comentarios: [comentario({ [campo]: 1 })] })).toBe("bloqueado");
+    expect(avaliarEntrada(base).estado).toBe("pendente");
+  });
+  it.each(Object.keys(voto))("aguarda quando falta %s, sem ressuscitar aprovação", (campo) => {
+    expect(estado({ comentarios: [comentario(), comentario({ [campo]: undefined })] })).toBe("pendente");
+  });
+  it("recusa dono, implementador, outro bot, identidade divergente e orquestrador", () => {
+    for (const login of ["WelderBM", "alice", "outro[bot]"])
+      expect(estado({ comentarios: [comentario({}, { ...user, login })] })).toBe("pendente");
+    for (const nome of ["Russell", "russell-bot", "orquestrador", "alice", "bob"])
+      expect(estado({ chefe: nome, comentarios: [comentario({ chefe: nome })] })).toBe("pendente");
+    for (const login of [bot, "AGYgemini", null])
+      expect(estado({ commits: [commit("alice"), commit(login)] })).toBe("pendente");
+    for (const dados of [{ bot: "" }, { chefe: "outro" }, { total: 3 }, { comentarios: [] }, { revisoes: [] }])
+      expect(estado(dados)).toBe("pendente");
+  });
+  it("recusa SHA antigo ou curto, contagem inválida e execução divergente", () => {
+    for (const dados of [{ sha: "b".repeat(40) }, { sha: sha.slice(0, 7) }, { importantes: -1 },
+      { bloqueantes: 0.1 }, { importantes: "0" }, { rubrica: "outra" }, { request_id: "../" },
+      { request_id: "req-681-02" }, { review_id: 33 }])
+      expect(estado({ comentarios: [comentario(dados)] })).toBe("pendente");
+    for (const dados of [{ commit_id: "b".repeat(40) }, { user: { login: "alice" } }, { state: "DISMISSED" }])
+      expect(estado({ revisoes: [{ ...review, ...dados }] })).toBe("pendente");
+  });
+});
+
+it("o caminho automático exige sucesso do mesmo PR e fixa o head no merge", () => {
+  const workflow = (nome) => readFileSync(new URL(`../../.github/workflows/${nome}.yml`, import.meta.url), "utf8");
+  const gate = workflow("mami-gate");
+  const auto = workflow("claude-pr-review");
+  expect(gate).toContain('external_id="pr-$PR"');
+  expect(gate).toContain("vars.MAMI_CHEFE_BOT");
+  expect(auto).toContain('commits/$SHA/check-runs?check_name=mami%2Fgate');
+  expect(auto).toContain('.external_id == $id');
+  expect(auto).toContain('max_by(.id) | .status == "completed" and .conclusion == "success"');
+  expect(auto).toContain('gh pr merge "$PR" --merge --match-head-commit "$SHA"');
 });

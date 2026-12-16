@@ -178,6 +178,7 @@ jobs:
           INFO=$(gh pr view "$PR" --json baseRefName,headRefOid,files)
           BASE=$(jq -r .baseRefName <<<"$INFO")
           SHA=$(jq -r .headRefOid <<<"$INFO")
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
           # Espera o CI ("Run Tests & Build") do commit atual terminar (até ~20 min).
           CI=""
@@ -239,7 +240,15 @@ jobs:
             fi
           fi
           if [ "$AUTO" = "true" ]; then
-            if gh pr merge "$PR" --merge; then
+            # #681: a decisão automática também exige o gate deste PR e head.
+            SHA="${{ steps.decide.outputs.sha }}"
+            if ! gh api "repos/$GH_REPO/commits/$SHA/check-runs?check_name=mami%2Fgate&filter=all" |
+              jq -e --arg id "pr-$PR" '[.check_runs[] | select(.app.slug == "github-actions" and .external_id == $id)]
+                | max_by(.id) | .status == "completed" and .conclusion == "success"' >/dev/null; then
+              echo "::notice::Aguardando mami/gate no head revisado. Reaplique revisar quando liberado."
+              exit 0
+            fi
+            if gh pr merge "$PR" --merge --match-head-commit "$SHA"; then
               # Merge com GITHUB_TOKEN não fecha issue nem dispara outro
               # workflow (só workflow_dispatch): chama o fechamento das issues.
               gh workflow run close-issues-on-dev.yml --ref dev -f pr="$PR" \
