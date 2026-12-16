@@ -307,16 +307,28 @@ export default async function NaturaPage() {
               ))}
             </div>
           ) : (
-            <div className="text-center py-20 bg-white rounded-2xl shadow-sm">
-              <Leaf className="w-16 h-16 mx-auto mb-4 text-brand/40" />
+            <div className="text-center py-20 px-6 bg-white rounded-2xl shadow-sm">
+              <Leaf className="w-16 h-16 mx-auto mb-4 text-brand/40" aria-hidden="true" />
               <h3 className="text-2xl font-bold text-slate-700 mb-2">
                 Nenhum produto publicado nesta vitrine no momento
               </h3>
-              <p className="text-slate-500">
+              <p className="text-slate-500 max-w-xl mx-auto mb-6">
                 Isso não significa que a loja física esteja sem itens Natura:
                 consulte a disponibilidade atual pelo WhatsApp antes de fazer
                 o pedido.
               </p>
+              <Button
+                asChild
+                className="h-12 px-6 text-base font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-sm transition-all"
+              >
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Phone className="size-5" aria-hidden="true" /> Falar no WhatsApp
+                </a>
+              </Button>
             </div>
           )}
         </div>

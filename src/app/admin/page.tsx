@@ -421,12 +421,14 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
                   aria-label="Mais opções"
                   // slate-400 ficava quase invisível (2,6:1; ícone pede 3:1) — #384
-                  className="size-11 text-slate-600"
+                  className="h-11 gap-1.5 px-2.5 has-[>svg]:px-2.5 text-slate-600 sm:gap-2 sm:px-3 sm:has-[>svg]:px-3"
                 >
-                  <MoreHorizontal size={18} />
+                  <MoreHorizontal size={18} aria-hidden="true" />
+                  <span>
+                    Mais<span className="hidden sm:inline"> opções</span>
+                  </span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

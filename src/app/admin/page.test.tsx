@@ -403,3 +403,25 @@ describe("AdminPage — guard de login (whitelist de funcionários)", () => {
     expect(screen.queryByTestId("orders-tab")).toBeNull();
   });
 });
+
+describe("AdminPage — cabeçalho com botão Mais opções visível (#734)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    params.delete("view");
+    params.delete("aba");
+  });
+
+  it("exibe nome visível e acessível no botão de mais opções com altura >= 44px ao lado de Ver Loja e Sair", async () => {
+    render(<AdminPage />);
+    await waitFor(() => expect(screen.getByTestId("orders-tab")).toBeTruthy());
+
+    const moreButton = screen.getByRole("button", { name: /mais opções/i });
+    expect(moreButton.getAttribute("aria-label")).toBe("Mais opções");
+    expect(moreButton.textContent?.trim()).toBe("Mais opções");
+    expect(moreButton.className).toMatch(/\bh-11\b/);
+    expect(moreButton.className).not.toMatch(/\bsize-(?:9|11)\b/);
+
+    expect(screen.getByRole("link", { name: /ver loja/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^sair$/i })).toBeTruthy();
+  });
+});
