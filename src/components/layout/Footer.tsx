@@ -205,16 +205,19 @@ export function Footer() {
       <div className="max-w-6xl mx-auto px-4 mt-12">
         <ThirdPartyBrandNotice className="text-[#6B0F1A]/85" />
       </div>
-      <div className="border-t border-[#6B0F1A]/15 mt-8 pt-8 text-center">
-        <p className="text-xs text-[#6B0F1A] flex justify-center items-center gap-2">
-          © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+      <div className="border-t border-[#6B0F1A]/15 mt-8 pt-8 px-4 text-center">
+        <p className="max-w-6xl mx-auto text-xs text-[#6B0F1A] flex flex-wrap justify-center items-center gap-x-2 gap-y-1">
+          <span>
+            © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+          </span>
           <span>
             {" "}
-            {STORE_LEGAL_NAME} — CNPJ: {STORE_CNPJ}.
+            {STORE_LEGAL_NAME} —{" "}
+            <span className="whitespace-nowrap">CNPJ: {STORE_CNPJ}.</span>
           </span>
           <Link
             href="/admin"
-            className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center text-[#6B0F1A]/75 hover:text-[#B30F1F] transition-colors"
+            className="sm:ml-1 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[#6B0F1A]/75 hover:text-[#B30F1F] transition-colors"
             aria-label="Acesso Administrativo"
           >
             <Lock size={12} />

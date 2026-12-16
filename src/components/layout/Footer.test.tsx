@@ -9,6 +9,10 @@ import {
   DEFAULT_STORE_MAP_TITLE,
   STORE_MAP_SHORT_ADDRESS,
 } from "./StoreMapEmbed";
+import { STORE_CNPJ, STORE_LEGAL_NAME } from "@/lib/storeIdentity";
+
+const splitClasses = (value: string | null | undefined) =>
+  (value ?? "").trim().split(/\s+/).filter(Boolean);
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
@@ -73,5 +77,47 @@ describe("Footer — mapa e fallback (#731)", () => {
     expect(directionsLink.getAttribute("href")).toBe(STORE_MAPS_URL);
     expect(directionsLink.getAttribute("target")).toBe("_blank");
     expect(directionsLink.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+});
+
+describe("Footer — linha final com CNPJ e cadeado (#752)", () => {
+  it("permite wrap entre blocos com respiro lateral, CNPJ sem quebra interna e cadeado 44px", () => {
+    render(<Footer />);
+
+    const adminLink = screen.getByRole("link", {
+      name: "Acesso Administrativo",
+    });
+    const bottomLine = adminLink.closest("p");
+    expect(bottomLine).not.toBeNull();
+
+    const bottomLineClasses = splitClasses(bottomLine?.className);
+    expect(bottomLineClasses).toContain("flex");
+    expect(bottomLineClasses).toContain("flex-wrap");
+    expect(bottomLineClasses).toContain("justify-center");
+    expect(bottomLineClasses).toContain("items-center");
+    expect(bottomLineClasses).toContain("text-[#6B0F1A]");
+    expect(bottomLineClasses).not.toContain("flex-nowrap");
+    expect(bottomLineClasses).not.toContain("whitespace-nowrap");
+
+    const bottomContainer = bottomLine?.parentElement;
+    expect(bottomContainer).not.toBeNull();
+    expect(splitClasses(bottomContainer?.className)).toContain("px-4");
+
+    expect(bottomLine?.textContent).toContain("Todos os direitos reservados.");
+    expect(bottomLine?.textContent).toContain(STORE_LEGAL_NAME);
+    expect(bottomLine?.textContent).toContain(STORE_CNPJ);
+
+    const escapedCnpj = STORE_CNPJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const cnpjElement = screen.getByText(new RegExp(escapedCnpj));
+    expect(bottomLine?.contains(cnpjElement)).toBe(true);
+    expect(cnpjElement).not.toBe(bottomLine);
+    expect(splitClasses(cnpjElement.className)).toContain("whitespace-nowrap");
+
+    expect(adminLink.getAttribute("href")).toBe("/admin");
+    expect(adminLink.getAttribute("aria-label")).toBe("Acesso Administrativo");
+    const adminClasses = splitClasses(adminLink.className);
+    expect(adminClasses).toContain("min-h-11");
+    expect(adminClasses).toContain("min-w-11");
+    expect(adminClasses).toContain("shrink-0");
   });
 });
