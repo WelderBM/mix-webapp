@@ -2649,4 +2649,224 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       scrollToSpy.mockRestore();
     }
   });
+
+  it("reduz a margem esquerda o mínimo necessário para botão largo vindo da esquerda caber fora do degradê e mantém 8px se não couber na útil (#766)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    // Faixa 320px, indício 42px => largura útil de 278px.
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 42,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        // 276px <= 278px (cabe na útil), mas 276 + 8 = 284 > 278 => margem esquerda 2px.
+        Pendentes: { left: 92, width: 276 },
+        // 278px === 278px (limite exato da útil) => margem esquerda 0px (nunca negativa).
+        Preparando: { left: 92, width: 278 },
+        // 290px > 278px (não cabe na útil, mas < 320px) => preserva margem esquerda 8px.
+        "Pronto p/ Entrega": { left: 92, width: 290 },
+        // 340px >= 320px => preserva margem esquerda 8px.
+        "Saiu p/ Entrega": { left: 92, width: 340 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const pendingButton = await screen.findByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const preparingButton = screen.getByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const readyButton = screen.getByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const outButton = screen.getByRole("button", {
+        name: /^Saiu p\/ Entrega \(0\)$/,
+      });
+      const deliveredButton = screen.getByRole("button", {
+        name: /^Entregues \(0\)$/,
+      });
+      const filterRow = pendingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+
+      // 1. Clique em botão largo (276px) fora de vista à esquerda (scrollLeft=200):
+      // margem reduzida para 278 - 276 = 2px => rola para 92 - 2 = 90 (não 84),
+      // deixando a borda direita (368) fora do degradê [368, 410].
+      filterRow.scrollLeft = 200;
+      fireEvent.click(pendingButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 90 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(90);
+      expect(368).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 42);
+
+      // Re-focar já posicionado em 90px não cria rolagem espúria.
+      scrollToSpy.mockClear();
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(90);
+
+      // 2. Foco por teclado (#760) vindo da esquerda com scroll intermediário (200)
+      // também usa margem reduzida de 2px (90).
+      filterRow.scrollLeft = 200;
+      scrollToSpy.mockClear();
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 90 });
+      expect(filterRow.scrollLeft).toBe(90);
+
+      // 3. Voltando do fim da faixa (Entregues, scrollLeft=380, indício oculto)
+      // por Shift+Tab para botão largo à esquerda: no destino (90) o indício volta
+      // a aparecer, então já rola direto para 90 (não 84) com direita fora do degradê.
+      scrollToSpy.mockClear();
+      fireEvent.click(deliveredButton);
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(380);
+      });
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+
+      scrollToSpy.mockClear();
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 90 });
+      expect(filterRow.scrollLeft).toBe(90);
+      expect(368).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 42);
+      await screen.findByTestId("orders-filter-scroll-hint");
+
+      // 4. Botão com largura exatamente igual à útil (278px): margem esquerda 0px
+      // (nunca negativa) => rola para 92.
+      filterRow.scrollLeft = 200;
+      scrollToSpy.mockClear();
+      fireEvent.click(preparingButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 92 });
+      expect(filterRow.scrollLeft).toBe(92);
+      expect(370).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 42);
+
+      // 5. Botão mais largo que a útil (290px > 278px) vindo da esquerda: mantém
+      // alinhamento pela esquerda com margem padrão de 8px (92 - 8 = 84).
+      filterRow.scrollLeft = 200;
+      scrollToSpy.mockClear();
+      fireEvent.click(readyButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 84 });
+      expect(filterRow.scrollLeft).toBe(84);
+
+      // 6. Botão >= clientWidth (340px >= 320px) vindo da esquerda: mantém 8px (84).
+      filterRow.scrollLeft = 200;
+      scrollToSpy.mockClear();
+      fireEvent.click(outButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 84 });
+      expect(filterRow.scrollLeft).toBe(84);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("usa a largura real medida do indício ao reduzir a margem esquerda para botão largo vindo da esquerda (#766, #762)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    // Faixa 320px, indício real medido em 60px => largura útil de 260px.
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        // 258px <= 260px, mas 258 + 8 = 266 > 260 => margem reduzida para 2px (90).
+        Pendentes: { left: 92, width: 258 },
+        // 276px caberia em 278px (fallback 42), mas > 260px real => mantém 8px (84).
+        Preparando: { left: 92, width: 276 },
+        // Botão normal (100px + 8 <= 260) => mantém 8px (84).
+        "Pronto p/ Entrega": { left: 92, width: 100 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const pendingButton = await screen.findByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const preparingButton = screen.getByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const readyButton = screen.getByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const filterRow = pendingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+
+      // Botão 258px [92, 350] vindo da esquerda: 260 - 258 = 2px => rola para 90
+      // (com 42px fixos rolaria para 84 e deixaria 6px sob o degradê real de 60px).
+      filterRow.scrollLeft = 200;
+      fireEvent.click(pendingButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 90 });
+      expect(filterRow.scrollLeft).toBe(90);
+      expect(350).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 60);
+
+      // Botão 276px [92, 368] não cabe na útil real (260px): mantém 8px => 84.
+      filterRow.scrollLeft = 200;
+      scrollToSpy.mockClear();
+      fireEvent.click(preparingButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 84 });
+      expect(filterRow.scrollLeft).toBe(84);
+
+      // Botão normal 100px [92, 192] cabe com folga na útil real: mantém 8px => 84.
+      filterRow.scrollLeft = 200;
+      scrollToSpy.mockClear();
+      fireEvent.click(readyButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 84 });
+      expect(filterRow.scrollLeft).toBe(84);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
 });

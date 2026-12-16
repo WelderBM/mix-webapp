@@ -149,7 +149,7 @@ function hasHorizontalOverflowRight(el: {
 
 // Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
 // para manter `button` inteiro fora do degradê à direita quando ainda há
-// conteúdo escondido à direita (#748, #750, #758, #760, #762), medindo a
+// conteúdo escondido à direita (#748, #750, #758, #760, #762, #766), medindo a
 // largura real do indício (fallback 42px). No desktop (sem transbordo), com o
 // botão já totalmente visível fora do degradê (com tolerância subpixel de 1px),
 // ou sem layout (medidas zero), não faz nada — nunca chama scrollIntoView nem
@@ -193,10 +193,36 @@ function scrollFilterButtonIntoView(
   const maxScrollLeft = scrollWidth - clientWidth;
   let targetScrollLeft: number;
   if (isOutOfViewLeft || buttonWidth >= clientWidth) {
-    targetScrollLeft = Math.min(
+    const defaultLeftTarget = Math.min(
       maxScrollLeft,
       Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
     );
+    // Quando o destino alinhado à esquerda ainda deixa conteúdo à direita
+    // (inclusive ao voltar do fim da faixa, onde o indício estava oculto e vai
+    // reaparecer), reduz a margem esquerda o mínimo necessário (nunca abaixo de
+    // 0) se o botão largo couber inteiro na largura útil fora do degradê (#766).
+    // Se não couber na útil (incl. >= clientWidth), mantém 8px no início.
+    const leftBranchHintInset = hasOverflowRight
+      ? rightHintInset
+      : hasHorizontalOverflowRight({
+            clientWidth,
+            scrollWidth,
+            scrollLeft: defaultLeftTarget,
+          })
+        ? measureFilterScrollHintWidth(hintEl)
+        : 0;
+    const usableWidth = clientWidth - leftBranchHintInset;
+    const leftMargin =
+      leftBranchHintInset > 0 && buttonWidth <= usableWidth
+        ? Math.min(
+            FILTER_SCROLL_MARGIN_PX,
+            Math.max(0, usableWidth - buttonWidth)
+          )
+        : FILTER_SCROLL_MARGIN_PX;
+    targetScrollLeft =
+      leftMargin === FILTER_SCROLL_MARGIN_PX
+        ? defaultLeftTarget
+        : Math.min(maxScrollLeft, Math.max(0, buttonLeft - leftMargin));
   } else {
     const rightMargin = rightHintInset + FILTER_SCROLL_MARGIN_PX;
     targetScrollLeft = Math.max(
