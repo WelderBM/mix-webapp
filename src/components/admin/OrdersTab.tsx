@@ -100,6 +100,10 @@ export function paymentLabel(method: string | undefined, long = false): string {
 
 const ITEMS_PER_PAGE = 10;
 const FILTER_SCROLL_MARGIN_PX = 8;
+// Tolerância subpixel (zoom/DPR fracionário) para evitar rolagem espúria
+// quando getBoundingClientRect() mede até 1px além de scrollLeft/clientWidth
+// (que são inteiros no DOM) (#750).
+const FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX = 1;
 
 /**
  * Item de pedido clicável (issue #73). Com `product`, abre o
@@ -273,8 +277,9 @@ export function OrdersTab() {
   // quando o carregamento termina (ex.: ?status= na URL) ou ao trocar de
   // filtro, e apenas se houver transbordo horizontal real (scrollWidth >
   // clientWidth) com o botão ativo fora da área visível. No desktop (sem
-  // transbordo), com o botão já totalmente visível, ou sem layout (medidas
-  // zero), não faz nada — nunca chama scrollIntoView nem rola a página (#748).
+  // transbordo), com o botão já totalmente visível (com tolerância subpixel),
+  // ou sem layout (medidas zero), não faz nada — nunca chama scrollIntoView
+  // nem rola a página (#748, #750).
   useEffect(() => {
     if (loading) return;
     const container = filterListRef.current;
@@ -299,13 +304,18 @@ export function OrdersTab() {
     const visibleLeft = scrollLeft;
     const visibleRight = scrollLeft + clientWidth;
 
-    if (buttonLeft >= visibleLeft && buttonRight <= visibleRight) {
+    const isOutOfViewLeft =
+      buttonLeft < visibleLeft - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
+    const isOutOfViewRight =
+      buttonRight > visibleRight + FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
+
+    if (!isOutOfViewLeft && !isOutOfViewRight) {
       return;
     }
 
     const maxScrollLeft = scrollWidth - clientWidth;
     let targetScrollLeft: number;
-    if (buttonLeft < visibleLeft || buttonWidth >= clientWidth) {
+    if (isOutOfViewLeft || buttonWidth >= clientWidth) {
       targetScrollLeft = Math.min(
         maxScrollLeft,
         Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
