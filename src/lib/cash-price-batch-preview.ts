@@ -9,11 +9,19 @@
 //   global implícito.
 // - Este módulo é 100% puro, sem UI, sem Firestore, sem persistência e sem mutação da entrada.
 //
-// Regra determinística de arredondamento monetário:
-// - Valor fixo (`fixedPrice`): preservado exatamente como informado (sem arredondamento).
-// - Redução em reais (`amountReduction`): subtração decimal exata (`regularPrice - amountReduction`).
+// Regra determinística de precisão monetária e arredondamento (BRL / centavos inteiros):
+// - Todo valor monetário de entrada em reais (`regularPrice`, `previousCashPrice`,
+//   `currentCashPrice`, `currentRegularPrice`, `fixedPrice`, `amountReduction`) deve ser
+//   múltiplo exato de centavo (R$ 0,01). Frações de centavo (ex.: `12.345`, `0.005`, `10.001`)
+//   são REJEITADAS com motivo explícito, sem arredondamento silencioso.
+// - Para evitar falsos positivos causados por ruído binário IEEE-754 (ex.: `0.1 + 0.2`,
+//   `19.99 - 2`, `10.1 - 10.09`, `0.29`), a validação quantiza em centavos inteiros com
+//   tolerância estrita (`max(1e-9, |centavos| * Number.EPSILON * 16)`, até R$ 100.000.000,00)
+//   e rejeita qualquer valor estritamente positivo menor que 1 centavo.
+// - Valor fixo (`fixedPrice`): preservado exatamente nos centavos informados (sem arredondar).
+// - Redução em reais (`amountReduction`): subtração inteira exata em centavos (`regular - amount`).
 // - Redução percentual (`percentReduction`): arredondamento determinístico meio-para-cima
-//   (half-up) em centavos (2 casas decimais, R$ 0,01), usando aritmética decimal exata
+//   (half-up) em centavos (2 casas decimais, R$ 0,01), usando aritmética inteira exata
 //   para evitar erro binário de ponto flutuante (ex.: 10,05 com 10% -> 9,045 -> 9,05;
 //   2,01 com 50% -> 1,005 -> 1,01; 33,33 com 15% -> 28,3305 -> 28,33).
 
@@ -49,25 +57,28 @@ export interface CashPriceBatchItemInput {
   readonly id: string;
   /** Identificação legível do produto/variante para prévia e registro auditável. */
   readonly label: string;
-  /** Identificador do produto base (opcional; quando omitido usa `id`). */
+  /**
+   * Identificador do produto base.
+   * Obrigatório quando `variantId` estiver preenchido; quando omitido em produto sem variante, usa `id`.
+   */
   readonly productId?: string | null;
   /** Identificador da variante, quando o alvo for uma variação específica. */
   readonly variantId?: string | null;
   /** Unidade comercial do item; rolo fechado e metro nunca derivam um do outro. */
   readonly unit: CashPriceBatchUnit;
-  /** Preço regular atual em reais (somente leitura; nunca alterado). */
+  /** Preço regular atual em reais, múltiplo exato de centavo (somente leitura; nunca alterado). */
   readonly regularPrice: number | null | undefined;
   /** Preço à vista anterior esperado na leitura inicial (`null`/`undefined` = ausente). */
   readonly previousCashPrice?: number | null;
   /**
    * Preço à vista atual relido antes da aplicação para detecção de conflito de concorrência.
    * Quando a propriedade está presente (inclusive com `null` ou `undefined`), é comparada com
-   * `previousCashPrice`; se mudou, o item é marcado como conflito e excluído do lote.
+   * `previousCashPrice`; se mudou ou vier inválido/com fração de centavo, marca conflito e exclui do lote.
    */
   readonly currentCashPrice?: number | null;
   /**
    * Preço regular atual relido antes da aplicação (opcional).
-   * Quando a propriedade está presente e diverge de `regularPrice`, marca conflito de concorrência.
+   * Quando a propriedade está presente e diverge de `regularPrice` (ou vier inválido), marca conflito de concorrência.
    */
   readonly currentRegularPrice?: number | null;
 }
@@ -88,6 +99,7 @@ export type CashPriceBatchReasonCode =
   | "not_selected"
   | "invalid_item_id"
   | "duplicate_item_id"
+  | "invalid_product_id"
   | "invalid_item_label"
   | "invalid_unit"
   | "invalid_regular_price"
@@ -138,12 +150,20 @@ export interface CashPriceBatchSummary {
   readonly invalidCount: number;
   readonly conflictCount: number;
   readonly unselectedCount: number;
+  /**
+   * Soma das reduções unitárias de todos os itens aplicáveis no lote.
+   * Para evitar misturar unidades comerciais distintas, prefira `totalSavingsByUnit`.
+   */
   readonly totalSavings: number;
+  /** Soma das reduções unitárias separada por unidade comercial (`closed_roll`, `meter`, `unit`). */
+  readonly totalSavingsByUnit: Readonly<Record<CashPriceBatchUnit, number>>;
   readonly applicableCountByUnit: Readonly<Record<CashPriceBatchUnit, number>>;
 }
 
 export interface CashPriceBatchAuditRecord {
   readonly proposalMode: CashPriceBatchProposalMode | null;
+  /** Valor numérico válido da proposta aplicada (`fixedPrice`, `amountReduction` ou `percentReduction`), ou `null` se ausente/inválida. */
+  readonly proposalValue: number | null;
   readonly entries: readonly CashPriceBatchAuditEntry[];
   readonly summary: CashPriceBatchSummary;
 }
@@ -151,6 +171,8 @@ export interface CashPriceBatchAuditRecord {
 export interface CashPriceBatchPreviewResult {
   readonly proposalMode: CashPriceBatchProposalMode | null;
   readonly items: readonly CashPriceBatchPreviewItem[];
+  /** IDs presentes em `selectedIds` que não corresponderam a nenhum item na lista de entrada. */
+  readonly unmatchedSelectedIds: readonly string[];
   readonly auditRecord: CashPriceBatchAuditRecord;
   readonly summary: CashPriceBatchSummary;
 }
@@ -160,15 +182,45 @@ interface ParsedDecimal {
   readonly scale: number;
 }
 
+type ExactCentsParseResult =
+  | { readonly ok: true; readonly cents: number }
+  | {
+      readonly ok: false;
+      readonly error:
+        | "not_finite"
+        | "negative"
+        | "not_positive"
+        | "out_of_range"
+        | "fractional_cent";
+    };
+
 type OptionalPriceSnapshot =
   | { readonly kind: "absent" }
-  | { readonly kind: "number"; readonly value: number }
-  | { readonly kind: "invalid" };
+  | { readonly kind: "number"; readonly cents: number; readonly value: number }
+  | {
+      readonly kind: "invalid";
+      readonly reason:
+        | "not_finite_or_negative"
+        | "out_of_range"
+        | "fractional_cent";
+    };
 
 type ResolvedProposal =
   | {
       readonly ok: true;
-      readonly mode: CashPriceBatchProposalMode;
+      readonly mode: "fixed";
+      readonly cents: number;
+      readonly value: number;
+    }
+  | {
+      readonly ok: true;
+      readonly mode: "amount_reduction";
+      readonly cents: number;
+      readonly value: number;
+    }
+  | {
+      readonly ok: true;
+      readonly mode: "percent_reduction";
       readonly value: number;
     }
   | {
@@ -178,24 +230,93 @@ type ResolvedProposal =
       readonly reasonMessage: string;
     };
 
+/**
+ * Tolerância determinística em centavos para absorver exclusivamente ruído binário
+ * IEEE-754 (ex.: `0.1 + 0.2`, `10.1 - 10.09`, `19.99 - 2`, `0.29 * 100`), mantendo
+ * rejeição estrita de frações reais de centavo (ex.: `12.345`, `0.005`, `10.001`).
+ */
+const CENT_FLOAT_ABS_TOLERANCE = 1e-9;
+
+/**
+ * Teto seguro em centavos (R$ 100.000.000,00) que garante precisão sub-milésimo de
+ * centavo em IEEE-754 e evita overflow nas multiplicações inteiras de percentual.
+ */
+const MAX_EXACT_MONETARY_CENTS = 10_000_000_000;
+
 export function isCashPriceBatchUnit(
   value: unknown
 ): value is CashPriceBatchUnit {
   return value === "closed_roll" || value === "meter" || value === "unit";
 }
 
-function isFinitePositiveNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
+function centsToReais(cents: number): number {
+  return cents === 0 ? 0 : cents / 100;
+}
+
+function parseExactCents(
+  value: unknown,
+  options: { readonly allowZero: boolean }
+): ExactCentsParseResult {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { ok: false, error: "not_finite" };
+  }
+  if (value < 0) {
+    return {
+      ok: false,
+      error: options.allowZero ? "negative" : "not_positive",
+    };
+  }
+  if (value === 0) {
+    return options.allowZero
+      ? { ok: true, cents: 0 }
+      : { ok: false, error: "not_positive" };
+  }
+
+  const scaled = value * 100;
+  const roundedCents = Math.round(scaled);
+  if (
+    !Number.isSafeInteger(roundedCents) ||
+    roundedCents > MAX_EXACT_MONETARY_CENTS
+  ) {
+    return { ok: false, error: "out_of_range" };
+  }
+
+  // Qualquer número estritamente positivo que arredondaria para 0 centavos
+  // (ex.: 0.001, 0.004, 1e-12) tem fração de centavo e não pode virar 0.
+  if (roundedCents <= 0) {
+    return { ok: false, error: "fractional_cent" };
+  }
+
+  const tolerance = Math.max(
+    CENT_FLOAT_ABS_TOLERANCE,
+    Math.abs(roundedCents) * Number.EPSILON * 16
+  );
+  if (Math.abs(scaled - roundedCents) > tolerance) {
+    return { ok: false, error: "fractional_cent" };
+  }
+
+  return { ok: true, cents: roundedCents };
 }
 
 function classifyOptionalPrice(value: unknown): OptionalPriceSnapshot {
   if (value == null) {
     return { kind: "absent" };
   }
-  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-    return { kind: "number", value: value === 0 ? 0 : value };
+  const parsed = parseExactCents(value, { allowZero: true });
+  if (parsed.ok) {
+    return {
+      kind: "number",
+      cents: parsed.cents,
+      value: centsToReais(parsed.cents),
+    };
   }
-  return { kind: "invalid" };
+  if (parsed.error === "fractional_cent") {
+    return { kind: "invalid", reason: "fractional_cent" };
+  }
+  if (parsed.error === "out_of_range") {
+    return { kind: "invalid", reason: "out_of_range" };
+  }
+  return { kind: "invalid", reason: "not_finite_or_negative" };
 }
 
 function parseNonNegativeDecimal(value: number): ParsedDecimal | null {
@@ -244,38 +365,29 @@ function parseNonNegativeDecimal(value: number): ParsedDecimal | null {
   return { int: intVal, scale };
 }
 
-/**
- * Arredondamento monetário determinístico meio-para-cima (half-up) em centavos
- * (R$ 0,01) para redução percentual sobre um preço regular positivo.
- */
-export function calculatePercentReducedCashPrice(
-  regularPrice: number,
+function calculatePercentReducedCashPriceCents(
+  regularCents: number,
   percentReduction: number
-): number {
+): number | null {
   if (
-    !isFinitePositiveNumber(regularPrice) ||
+    !Number.isSafeInteger(regularCents) ||
+    regularCents <= 0 ||
+    regularCents > MAX_EXACT_MONETARY_CENTS ||
     typeof percentReduction !== "number" ||
     !Number.isFinite(percentReduction) ||
     percentReduction <= 0 ||
     percentReduction >= 100
   ) {
-    return Number.NaN;
+    return null;
   }
 
-  const parsedRegular = parseNonNegativeDecimal(regularPrice);
   const parsedPercent = parseNonNegativeDecimal(percentReduction);
 
-  if (
-    parsedRegular != null &&
-    parsedPercent != null &&
-    parsedPercent.scale <= 10 &&
-    parsedRegular.scale + parsedPercent.scale <= 12
-  ) {
+  if (parsedPercent != null && parsedPercent.scale <= 10) {
     const percentFactor = 10 ** parsedPercent.scale;
     const complement = 100 * percentFactor - parsedPercent.int;
-    const shift = parsedRegular.scale + parsedPercent.scale;
-    const denom = 10 ** shift;
-    const numerator = parsedRegular.int * complement;
+    const denom = 100 * percentFactor;
+    const numerator = regularCents * complement;
 
     if (
       Number.isSafeInteger(complement) &&
@@ -284,84 +396,41 @@ export function calculatePercentReducedCashPrice(
       numerator <= Math.floor((Number.MAX_SAFE_INTEGER - denom) / 2) &&
       denom <= Math.floor(Number.MAX_SAFE_INTEGER / 2)
     ) {
-      const cents = Math.floor((numerator * 2 + denom) / (denom * 2));
-      return cents === 0 ? 0 : cents / 100;
+      return Math.floor((numerator * 2 + denom) / (denom * 2));
     }
   }
 
-  const raw = (regularPrice * (100 - percentReduction)) / 100;
-  const cents = Math.floor(raw * 100 + 0.5 + 1e-12);
-  return cents <= 0 ? 0 : cents / 100;
+  const rawCents = (regularCents * (100 - percentReduction)) / 100;
+  return Math.floor(rawCents + 0.5 + 1e-12);
 }
 
-function subtractExactNonNegative(a: number, b: number): number {
-  const parsedA = parseNonNegativeDecimal(a);
-  const parsedB = parseNonNegativeDecimal(b);
-
-  if (parsedA != null && parsedB != null) {
-    const scale = Math.max(parsedA.scale, parsedB.scale);
-    if (scale <= 12) {
-      const scaledA = parsedA.int * 10 ** (scale - parsedA.scale);
-      const scaledB = parsedB.int * 10 ** (scale - parsedB.scale);
-      if (Number.isSafeInteger(scaledA) && Number.isSafeInteger(scaledB)) {
-        const diff = scaledA - scaledB;
-        return diff === 0 ? 0 : diff / 10 ** scale;
-      }
-    }
+/**
+ * Arredondamento monetário determinístico meio-para-cima (half-up) em centavos
+ * (R$ 0,01) para redução percentual sobre um preço regular positivo em centavos exatos.
+ */
+export function calculatePercentReducedCashPrice(
+  regularPrice: number,
+  percentReduction: number
+): number {
+  const parsedRegular = parseExactCents(regularPrice, { allowZero: false });
+  if (!parsedRegular.ok) {
+    return Number.NaN;
   }
 
-  const diff = a - b;
-  return diff === 0 ? 0 : diff;
-}
-
-function sumExactNonNegative(values: readonly number[]): number {
-  if (values.length === 0) {
-    return 0;
+  const cents = calculatePercentReducedCashPriceCents(
+    parsedRegular.cents,
+    percentReduction
+  );
+  if (cents == null) {
+    return Number.NaN;
   }
-
-  const parsed: ParsedDecimal[] = [];
-  let maxScale = 0;
-  let canUseExact = true;
-
-  for (const val of values) {
-    const dec = parseNonNegativeDecimal(val);
-    if (dec == null) {
-      canUseExact = false;
-      break;
-    }
-    if (dec.scale > maxScale) {
-      maxScale = dec.scale;
-    }
-    parsed.push(dec);
-  }
-
-  if (canUseExact && maxScale <= 10) {
-    let totalScaled = 0;
-    let safe = true;
-    for (const dec of parsed) {
-      const term = dec.int * 10 ** (maxScale - dec.scale);
-      if (
-        !Number.isSafeInteger(term) ||
-        !Number.isSafeInteger(totalScaled + term)
-      ) {
-        safe = false;
-        break;
-      }
-      totalScaled += term;
-    }
-    if (safe) {
-      return totalScaled === 0 ? 0 : totalScaled / 10 ** maxScale;
-    }
-  }
-
-  const sum = values.reduce((acc, current) => acc + current, 0);
-  return Math.round(sum * 100) / 100;
+  return cents <= 0 ? 0 : centsToReais(cents);
 }
 
 function resolveProposal(
   proposal: CashPriceBatchProposal | null | undefined
 ): ResolvedProposal {
-  if (proposal == null) {
+  if (proposal == null || typeof proposal !== "object") {
     return {
       ok: false,
       mode: null,
@@ -397,8 +466,36 @@ function resolveProposal(
   }
 
   if (hasFixed) {
-    const fixed = proposal.fixedPrice;
-    if (typeof fixed !== "number" || !Number.isFinite(fixed)) {
+    const parsedFixed = parseExactCents(proposal.fixedPrice, {
+      allowZero: false,
+    });
+    if (!parsedFixed.ok) {
+      if (parsedFixed.error === "not_positive") {
+        return {
+          ok: false,
+          mode: "fixed",
+          reasonCode: "proposed_price_not_positive",
+          reasonMessage: "Preço à vista proposto deve ser maior que zero.",
+        };
+      }
+      if (parsedFixed.error === "fractional_cent") {
+        return {
+          ok: false,
+          mode: "fixed",
+          reasonCode: "invalid_fixed_price",
+          reasonMessage:
+            "Valor fixo proposto inválido: possui fração de centavo (informe múltiplo exato de R$ 0,01).",
+        };
+      }
+      if (parsedFixed.error === "out_of_range") {
+        return {
+          ok: false,
+          mode: "fixed",
+          reasonCode: "invalid_fixed_price",
+          reasonMessage:
+            "Valor fixo proposto inválido: excede o limite monetário suportado.",
+        };
+      }
       return {
         ok: false,
         mode: "fixed",
@@ -407,24 +504,37 @@ function resolveProposal(
           "Valor fixo proposto inválido: informe um número finito.",
       };
     }
-    if (fixed <= 0) {
-      return {
-        ok: false,
-        mode: "fixed",
-        reasonCode: "proposed_price_not_positive",
-        reasonMessage: "Preço à vista proposto deve ser maior que zero.",
-      };
-    }
     return {
       ok: true,
       mode: "fixed",
-      value: fixed,
+      cents: parsedFixed.cents,
+      value: centsToReais(parsedFixed.cents),
     };
   }
 
   if (hasAmount) {
-    const amount = proposal.amountReduction;
-    if (!isFinitePositiveNumber(amount)) {
+    const parsedAmount = parseExactCents(proposal.amountReduction, {
+      allowZero: false,
+    });
+    if (!parsedAmount.ok) {
+      if (parsedAmount.error === "fractional_cent") {
+        return {
+          ok: false,
+          mode: "amount_reduction",
+          reasonCode: "invalid_amount_reduction",
+          reasonMessage:
+            "Redução em reais inválida: possui fração de centavo (informe múltiplo exato de R$ 0,01).",
+        };
+      }
+      if (parsedAmount.error === "out_of_range") {
+        return {
+          ok: false,
+          mode: "amount_reduction",
+          reasonCode: "invalid_amount_reduction",
+          reasonMessage:
+            "Redução em reais inválida: excede o limite monetário suportado.",
+        };
+      }
       return {
         ok: false,
         mode: "amount_reduction",
@@ -436,7 +546,8 @@ function resolveProposal(
     return {
       ok: true,
       mode: "amount_reduction",
-      value: amount,
+      cents: parsedAmount.cents,
+      value: centsToReais(parsedAmount.cents),
     };
   }
 
@@ -466,8 +577,12 @@ function resolveProposal(
 function detectConcurrencyConflict(
   item: CashPriceBatchItemInput,
   previousSnapshot: OptionalPriceSnapshot,
-  regularPrice: number
-): { readonly conflicted: boolean; readonly currentCashPrice: number | null; readonly reasonMessage: string | null } {
+  regularCents: number
+): {
+  readonly conflicted: boolean;
+  readonly currentCashPrice: number | null;
+  readonly reasonMessage: string | null;
+} {
   const hasCurrentCashProp = Object.prototype.hasOwnProperty.call(
     item,
     "currentCashPrice"
@@ -498,7 +613,7 @@ function detectConcurrencyConflict(
       } else if (
         previousSnapshot.kind === "number" &&
         currentCashSnapshot.kind === "number" &&
-        previousSnapshot.value !== currentCashSnapshot.value
+        previousSnapshot.cents !== currentCashSnapshot.cents
       ) {
         cashChanged = true;
       }
@@ -507,12 +622,12 @@ function detectConcurrencyConflict(
 
   let regularChanged = false;
   if (hasCurrentRegularProp) {
-    const currentRegularSnapshot = classifyOptionalPrice(
-      item.currentRegularPrice
-    );
+    const parsedCurrentRegular = parseExactCents(item.currentRegularPrice, {
+      allowZero: false,
+    });
     if (
-      currentRegularSnapshot.kind !== "number" ||
-      currentRegularSnapshot.value !== regularPrice
+      !parsedCurrentRegular.ok ||
+      parsedCurrentRegular.cents !== regularCents
     ) {
       regularChanged = true;
     }
@@ -552,24 +667,35 @@ function detectConcurrencyConflict(
   };
 }
 
-function buildSelectedIdSet(
+function buildSelectedIdList(
   selectedIds: readonly string[] | ReadonlySet<string> | null | undefined
-): ReadonlySet<string> {
-  if (selectedIds == null) {
-    return new Set<string>();
+): readonly string[] {
+  if (
+    selectedIds == null ||
+    typeof (selectedIds as Iterable<unknown>)[Symbol.iterator] !== "function"
+  ) {
+    return [];
   }
-  const set = new Set<string>();
+  const seen = new Set<string>();
+  const list: string[] = [];
   for (const id of selectedIds) {
-    if (typeof id === "string") {
-      set.add(id);
+    if (typeof id === "string" && !seen.has(id)) {
+      seen.add(id);
+      list.push(id);
     }
   }
-  return set;
+  return list;
 }
 
-function resolveProductId(item: CashPriceBatchItemInput): string {
+function resolveProductId(
+  item: CashPriceBatchItemInput,
+  variantId: string | null
+): string {
   if (typeof item.productId === "string" && item.productId.trim().length > 0) {
     return item.productId;
+  }
+  if (variantId != null) {
+    return "";
   }
   return typeof item.id === "string" ? item.id : "";
 }
@@ -588,27 +714,42 @@ function resolveVariantId(item: CashPriceBatchItemInput): string | null {
 export function buildCashPriceBatchPreview(
   input: CashPriceBatchPreviewInput
 ): CashPriceBatchPreviewResult {
-  const selectedIdSet = buildSelectedIdSet(input.selectedIds);
-  const resolvedProposal = resolveProposal(input.proposal);
+  const safeInput =
+    input != null && typeof input === "object" ? input : null;
+  const rawItems: readonly CashPriceBatchItemInput[] =
+    safeInput != null && Array.isArray(safeInput.items) ? safeInput.items : [];
+  const selectedIdList = buildSelectedIdList(
+    safeInput != null ? safeInput.selectedIds : null
+  );
+  const selectedIdSet = new Set<string>(selectedIdList);
+  const resolvedProposal = resolveProposal(
+    safeInput != null ? safeInput.proposal : null
+  );
 
   // Conta ocorrências de cada id válido na entrada para detectar duplicidade no lote.
   const idOccurrences = new Map<string, number>();
-  for (const item of input.items) {
-    if (typeof item.id === "string" && item.id.trim().length > 0) {
+  for (const item of rawItems) {
+    if (
+      item != null &&
+      typeof item === "object" &&
+      typeof item.id === "string" &&
+      item.id.trim().length > 0
+    ) {
       const current = idOccurrences.get(item.id);
       idOccurrences.set(item.id, current != null ? current + 1 : 1);
     }
   }
 
+  const matchedSelectedIds = new Set<string>();
   const previewItems: CashPriceBatchPreviewItem[] = [];
   const auditEntries: CashPriceBatchAuditEntry[] = [];
-  const applicableSavings: number[] = [];
 
   let selectedCount = 0;
   let validCount = 0;
   let invalidCount = 0;
   let conflictCount = 0;
   let unselectedCount = 0;
+  let totalSavingsCents = 0;
 
   const applicableCountByUnit: Record<CashPriceBatchUnit, number> = {
     closed_roll: 0,
@@ -616,36 +757,46 @@ export function buildCashPriceBatchPreview(
     unit: 0,
   };
 
-  for (const item of input.items) {
-    const rawId = typeof item.id === "string" ? item.id : "";
+  const savingsCentsByUnit: Record<CashPriceBatchUnit, number> = {
+    closed_roll: 0,
+    meter: 0,
+    unit: 0,
+  };
+
+  for (const item of rawItems) {
+    const isObjectItem = item != null && typeof item === "object";
+    const rawId = isObjectItem && typeof item.id === "string" ? item.id : "";
     const hasValidId = rawId.trim().length > 0;
-    const productId = resolveProductId(item);
-    const variantId = resolveVariantId(item);
-    const label = typeof item.label === "string" ? item.label : "";
-    const unit: CashPriceBatchUnit | null = isCashPriceBatchUnit(item.unit)
-      ? item.unit
+    const variantId = isObjectItem ? resolveVariantId(item) : null;
+    const productId = isObjectItem ? resolveProductId(item, variantId) : "";
+    const label =
+      isObjectItem && typeof item.label === "string" ? item.label : "";
+    const unit: CashPriceBatchUnit | null =
+      isObjectItem && isCashPriceBatchUnit(item.unit) ? item.unit : null;
+
+    const parsedRegular: ExactCentsParseResult = isObjectItem
+      ? parseExactCents(item.regularPrice, { allowZero: false })
+      : { ok: false, error: "not_finite" };
+    const regularPrice: number | null = parsedRegular.ok
+      ? centsToReais(parsedRegular.cents)
       : null;
 
-    const regularPrice: number | null = isFinitePositiveNumber(
-      item.regularPrice
-    )
-      ? item.regularPrice
-      : null;
-    const previousSnapshot = classifyOptionalPrice(item.previousCashPrice);
+    const previousSnapshot: OptionalPriceSnapshot = isObjectItem
+      ? classifyOptionalPrice(item.previousCashPrice)
+      : { kind: "absent" };
     const previousCashPrice: number | null =
       previousSnapshot.kind === "number" ? previousSnapshot.value : null;
 
-    const hasCurrentCashProp = Object.prototype.hasOwnProperty.call(
-      item,
-      "currentCashPrice"
-    );
+    const hasCurrentCashProp =
+      isObjectItem &&
+      Object.prototype.hasOwnProperty.call(item, "currentCashPrice");
     const currentCashSnapshot = hasCurrentCashProp
       ? classifyOptionalPrice(item.currentCashPrice)
       : previousSnapshot;
     const displayCurrentCashPrice: number | null =
       currentCashSnapshot.kind === "number" ? currentCashSnapshot.value : null;
 
-    const isSelected = selectedIdSet.has(rawId);
+    const isSelected = isObjectItem && selectedIdSet.has(rawId);
 
     // 1. Seleção explícita: item fora da seleção nunca entra no lote nem no registro.
     if (!isSelected) {
@@ -670,6 +821,7 @@ export function buildCashPriceBatchPreview(
       continue;
     }
 
+    matchedSelectedIds.add(rawId);
     selectedCount += 1;
 
     const pushInvalid = (
@@ -713,6 +865,14 @@ export function buildCashPriceBatchPreview(
       continue;
     }
 
+    if (variantId != null && productId.trim().length === 0) {
+      pushInvalid(
+        "invalid_product_id",
+        "Item de variante exige productId explícito do produto base."
+      );
+      continue;
+    }
+
     if (label.trim().length === 0) {
       pushInvalid(
         "invalid_item_label",
@@ -729,19 +889,25 @@ export function buildCashPriceBatchPreview(
       continue;
     }
 
-    if (regularPrice == null) {
-      pushInvalid(
-        "invalid_regular_price",
-        "Preço regular ausente ou inválido (deve ser número finito maior que zero)."
-      );
+    if (!parsedRegular.ok || regularPrice == null) {
+      const message =
+        !parsedRegular.ok && parsedRegular.error === "fractional_cent"
+          ? "Preço regular inválido: possui fração de centavo (esperado múltiplo exato de R$ 0,01)."
+          : !parsedRegular.ok && parsedRegular.error === "out_of_range"
+            ? "Preço regular inválido: excede o limite monetário suportado."
+            : "Preço regular ausente ou inválido (deve ser número finito maior que zero em centavos exatos).";
+      pushInvalid("invalid_regular_price", message);
       continue;
     }
 
     if (previousSnapshot.kind === "invalid") {
-      pushInvalid(
-        "invalid_previous_cash_price",
-        "Preço à vista anterior inválido na leitura (valor não finito ou negativo)."
-      );
+      const message =
+        previousSnapshot.reason === "fractional_cent"
+          ? "Preço à vista anterior inválido na leitura: possui fração de centavo (esperado múltiplo exato de R$ 0,01)."
+          : previousSnapshot.reason === "out_of_range"
+            ? "Preço à vista anterior inválido na leitura: excede o limite monetário suportado."
+            : "Preço à vista anterior inválido na leitura (valor não finito ou negativo).";
+      pushInvalid("invalid_previous_cash_price", message);
       continue;
     }
 
@@ -749,7 +915,7 @@ export function buildCashPriceBatchPreview(
     const concurrency = detectConcurrencyConflict(
       item,
       previousSnapshot,
-      regularPrice
+      parsedRegular.cents
     );
     if (concurrency.conflicted) {
       conflictCount += 1;
@@ -779,24 +945,21 @@ export function buildCashPriceBatchPreview(
       continue;
     }
 
-    // 5. Cálculo determinístico do preço à vista proposto.
-    let proposedCashPrice: number;
+    // 5. Cálculo determinístico do preço à vista proposto em centavos inteiros.
+    let proposedCents: number | null;
     if (resolvedProposal.mode === "fixed") {
       // Valor fixo exato preservado sem arredondamento.
-      proposedCashPrice = resolvedProposal.value;
+      proposedCents = resolvedProposal.cents;
     } else if (resolvedProposal.mode === "amount_reduction") {
-      proposedCashPrice = subtractExactNonNegative(
-        regularPrice,
-        resolvedProposal.value
-      );
+      proposedCents = parsedRegular.cents - resolvedProposal.cents;
     } else {
-      proposedCashPrice = calculatePercentReducedCashPrice(
-        regularPrice,
+      proposedCents = calculatePercentReducedCashPriceCents(
+        parsedRegular.cents,
         resolvedProposal.value
       );
     }
 
-    if (!Number.isFinite(proposedCashPrice) || proposedCashPrice <= 0) {
+    if (proposedCents == null || !Number.isSafeInteger(proposedCents) || proposedCents <= 0) {
       pushInvalid(
         "proposed_price_not_positive",
         "Preço à vista proposto deve ser maior que zero."
@@ -804,7 +967,7 @@ export function buildCashPriceBatchPreview(
       continue;
     }
 
-    if (proposedCashPrice >= regularPrice) {
+    if (proposedCents >= parsedRegular.cents) {
       pushInvalid(
         "proposed_price_not_less_than_regular",
         "Preço à vista proposto deve ser estritamente menor que o preço regular."
@@ -812,11 +975,14 @@ export function buildCashPriceBatchPreview(
       continue;
     }
 
-    const savings = subtractExactNonNegative(regularPrice, proposedCashPrice);
+    const savingsCents = parsedRegular.cents - proposedCents;
+    const proposedCashPrice = centsToReais(proposedCents);
+    const savings = centsToReais(savingsCents);
 
     validCount += 1;
     applicableCountByUnit[unit] += 1;
-    applicableSavings.push(savings);
+    totalSavingsCents += savingsCents;
+    savingsCentsByUnit[unit] += savingsCents;
 
     previewItems.push({
       id: rawId,
@@ -849,22 +1015,35 @@ export function buildCashPriceBatchPreview(
     });
   }
 
+  const unmatchedSelectedIds = selectedIdList.filter(
+    (id) => !matchedSelectedIds.has(id)
+  );
+
+  const totalSavingsByUnit: Record<CashPriceBatchUnit, number> = {
+    closed_roll: centsToReais(savingsCentsByUnit.closed_roll),
+    meter: centsToReais(savingsCentsByUnit.meter),
+    unit: centsToReais(savingsCentsByUnit.unit),
+  };
+
   const summary: CashPriceBatchSummary = {
-    totalItems: input.items.length,
+    totalItems: rawItems.length,
     selectedCount,
     validCount,
     invalidCount,
     conflictCount,
     unselectedCount,
-    totalSavings: sumExactNonNegative(applicableSavings),
+    totalSavings: centsToReais(totalSavingsCents),
+    totalSavingsByUnit,
     applicableCountByUnit,
   };
 
   const auditRecord: CashPriceBatchAuditRecord = {
     proposalMode: resolvedProposal.mode,
+    proposalValue: resolvedProposal.ok ? resolvedProposal.value : null,
     entries: auditEntries,
     summary: {
       ...summary,
+      totalSavingsByUnit: { ...totalSavingsByUnit },
       applicableCountByUnit: { ...applicableCountByUnit },
     },
   };
@@ -872,6 +1051,7 @@ export function buildCashPriceBatchPreview(
   return {
     proposalMode: resolvedProposal.mode,
     items: previewItems,
+    unmatchedSelectedIds,
     auditRecord,
     summary,
   };

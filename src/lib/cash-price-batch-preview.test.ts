@@ -50,12 +50,16 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
       expect(calculatePercentReducedCashPrice(10, 33.33)).toBe(6.67);
       // Valor exato sem fração residual
       expect(calculatePercentReducedCashPrice(44, 5)).toBe(41.8);
-      // Chamadas diretas com argumentos fora da faixa retornam NaN
+      // Chamadas diretas com argumentos fora da faixa ou com fração de centavo retornam NaN
       expect(calculatePercentReducedCashPrice(0, 10)).toBeNaN();
       expect(calculatePercentReducedCashPrice(-10, 10)).toBeNaN();
+      expect(calculatePercentReducedCashPrice(10.123, 10)).toBeNaN();
+      expect(calculatePercentReducedCashPrice(0.005, 10)).toBeNaN();
       expect(calculatePercentReducedCashPrice(10, 0)).toBeNaN();
       expect(calculatePercentReducedCashPrice(10, 100)).toBeNaN();
       expect(calculatePercentReducedCashPrice(10, Number.NaN)).toBeNaN();
+      // Ruído IEEE-754 de valor exato em centavos (0.1 + 0.2 === 0.30000000000000004) segue válido
+      expect(calculatePercentReducedCashPrice(0.1 + 0.2, 10)).toBe(0.27);
     });
   });
 
@@ -116,16 +120,83 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
       expect(result.summary.totalSavings).toBe(5.2);
     });
 
-    it("preserva casas decimais exatas informadas no valor fixo", () => {
+    it("rejeita valor fixo com fração de centavo (ex.: 12.345) sem arredondar silenciosamente", () => {
+      for (const fractionalFixed of [12.345, 0.005, 0.001, 10.0001, 1e-12]) {
+        const result = buildCashPriceBatchPreview({
+          items: [makeItem({ id: "item-dec", regularPrice: 15 })],
+          selectedIds: ["item-dec"],
+          proposal: { fixedPrice: fractionalFixed },
+        });
+
+        expect(result.proposalMode).toBe("fixed");
+        expect(result.items[0]).toMatchObject({
+          status: "invalid",
+          applicable: false,
+          reasonCode: "invalid_fixed_price",
+          proposedCashPrice: null,
+          savings: null,
+        });
+        expect(result.items[0].reasonMessage).toContain("centavo");
+        expect(result.auditRecord.entries).toHaveLength(0);
+        expect(result.auditRecord.proposalValue).toBeNull();
+      }
+    });
+
+    it("aceita valores normais com 2 casas (12.34, 19.99, 0.29, 1.14) e absorve ruído IEEE-754 (0.1 + 0.2)", () => {
       const result = buildCashPriceBatchPreview({
-        items: [makeItem({ id: "item-dec", regularPrice: 15 })],
-        selectedIds: ["item-dec"],
-        proposal: { fixedPrice: 12.345 },
+        items: [
+          makeItem({ id: "i1", regularPrice: 19.99 }),
+          makeItem({ id: "i2", regularPrice: 15 }),
+        ],
+        selectedIds: ["i1", "i2"],
+        proposal: { fixedPrice: 12.34 },
       });
 
-      expect(result.items[0].status).toBe("valid");
-      expect(result.items[0].proposedCashPrice).toBe(12.345);
-      expect(result.items[0].savings).toBe(2.655);
+      expect(result.items[0]).toMatchObject({
+        status: "valid",
+        proposedCashPrice: 12.34,
+        savings: 7.65,
+      });
+      expect(result.items[1]).toMatchObject({
+        status: "valid",
+        proposedCashPrice: 12.34,
+        savings: 2.66,
+      });
+      expect(result.auditRecord.proposalValue).toBe(12.34);
+
+      const floatNoiseResult = buildCashPriceBatchPreview({
+        items: [
+          makeItem({
+            id: "noise-1",
+            regularPrice: 1.14,
+            previousCashPrice: 0.57,
+            currentCashPrice: 0.57,
+          }),
+          makeItem({
+            id: "noise-2",
+            regularPrice: 19.99,
+            previousCashPrice: 0.29,
+          }),
+        ],
+        selectedIds: ["noise-1", "noise-2"],
+        proposal: { fixedPrice: 0.1 + 0.2 },
+      });
+
+      expect(floatNoiseResult.items[0]).toMatchObject({
+        status: "valid",
+        regularPrice: 1.14,
+        previousCashPrice: 0.57,
+        proposedCashPrice: 0.3,
+        savings: 0.84,
+      });
+      expect(floatNoiseResult.items[1]).toMatchObject({
+        status: "valid",
+        regularPrice: 19.99,
+        previousCashPrice: 0.29,
+        proposedCashPrice: 0.3,
+        savings: 19.69,
+      });
+      expect(floatNoiseResult.auditRecord.proposalValue).toBe(0.3);
     });
   });
 
@@ -179,6 +250,51 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
         savings: null,
       });
       expect(result.auditRecord.entries).toHaveLength(0);
+    });
+
+    it("rejeita redução em reais com fração de centavo (ex.: 0.005) e aceita redução mínima de 0.01 e ruído 0.1+0.2", () => {
+      for (const fractionalAmount of [0.005, 1.234, 0.001, 1e-12]) {
+        const rejected = buildCashPriceBatchPreview({
+          items: [makeItem({ id: "item-a", regularPrice: 10 })],
+          selectedIds: ["item-a"],
+          proposal: { amountReduction: fractionalAmount },
+        });
+        expect(rejected.items[0]).toMatchObject({
+          status: "invalid",
+          applicable: false,
+          reasonCode: "invalid_amount_reduction",
+          proposedCashPrice: null,
+          savings: null,
+        });
+        expect(rejected.items[0].reasonMessage).toContain("centavo");
+        expect(rejected.auditRecord.entries).toHaveLength(0);
+        expect(rejected.auditRecord.proposalValue).toBeNull();
+      }
+
+      const oneCent = buildCashPriceBatchPreview({
+        items: [makeItem({ id: "borda-centavo", regularPrice: 19.99 })],
+        selectedIds: ["borda-centavo"],
+        proposal: { amountReduction: 0.01 },
+      });
+      expect(oneCent.items[0]).toMatchObject({
+        status: "valid",
+        proposedCashPrice: 19.98,
+        savings: 0.01,
+      });
+      expect(oneCent.auditRecord.proposalValue).toBe(0.01);
+
+      const floatNoiseAmount = buildCashPriceBatchPreview({
+        items: [makeItem({ id: "ruido-reducao", regularPrice: 19.99 - 2 })],
+        selectedIds: ["ruido-reducao"],
+        proposal: { amountReduction: 10.1 - 10.09 },
+      });
+      expect(floatNoiseAmount.items[0]).toMatchObject({
+        status: "valid",
+        regularPrice: 17.99,
+        proposedCashPrice: 17.98,
+        savings: 0.01,
+      });
+      expect(floatNoiseAmount.auditRecord.proposalValue).toBe(0.01);
     });
   });
 
@@ -448,7 +564,13 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
         meter: 1,
         unit: 1,
       });
+      expect(percentResult.summary.totalSavingsByUnit).toEqual({
+        closed_roll: 4,
+        meter: 0.25,
+        unit: 1.2,
+      });
       expect(percentResult.summary.totalSavings).toBe(5.45);
+      expect(percentResult.auditRecord.proposalValue).toBe(10);
 
       // Cenário 3: selecionar apenas o rolo fechado deixa o metro fora da seleção e sem derivação
       const onlyRollResult = buildCashPriceBatchPreview({
@@ -611,6 +733,57 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
         savings: null,
       });
     });
+
+    it("marca conflito se releitura tiver fração de centavo e evita falso conflito por ruído 0.1+0.2", () => {
+      const result = buildCashPriceBatchPreview({
+        items: [
+          makeItem({
+            id: "reread-cash-frac",
+            regularPrice: 30,
+            previousCashPrice: 25,
+            currentCashPrice: 25.005,
+          }),
+          makeItem({
+            id: "reread-reg-frac",
+            regularPrice: 30,
+            previousCashPrice: 25,
+            currentCashPrice: 25,
+            currentRegularPrice: 30.005,
+          }),
+          makeItem({
+            id: "reread-float-noise-same",
+            regularPrice: 19.99 - 2,
+            previousCashPrice: 0.3,
+            currentCashPrice: 0.1 + 0.2,
+            currentRegularPrice: 17.99,
+          }),
+        ],
+        selectedIds: [
+          "reread-cash-frac",
+          "reread-reg-frac",
+          "reread-float-noise-same",
+        ],
+        proposal: { fixedPrice: 15 },
+      });
+
+      expect(result.items[0]).toMatchObject({
+        status: "conflict",
+        reasonCode: "concurrency_conflict",
+        currentCashPrice: null,
+      });
+      expect(result.items[1]).toMatchObject({
+        status: "conflict",
+        reasonCode: "concurrency_conflict",
+      });
+      expect(result.items[2]).toMatchObject({
+        status: "valid",
+        regularPrice: 17.99,
+        previousCashPrice: 0.3,
+        currentCashPrice: 0.3,
+        proposedCashPrice: 15,
+        savings: 2.99,
+      });
+    });
   });
 
   describe("inválidos e bordas (NaN, Infinity, zero, negativo, >= regular, propostas)", () => {
@@ -659,7 +832,7 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
       });
     });
 
-    it("rejeita preço regular ausente, zero, negativo, NaN ou Infinity", () => {
+    it("rejeita preço regular ausente, zero, negativo, NaN, Infinity ou com fração de centavo", () => {
       const badRegulars: Array<number | null | undefined> = [
         null,
         undefined,
@@ -669,6 +842,10 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
         Number.NaN,
         Number.POSITIVE_INFINITY,
         Number.NEGATIVE_INFINITY,
+        10.123,
+        19.995,
+        0.005,
+        1e-12,
       ];
 
       const items = badRegulars.map((regularPrice, index) =>
@@ -686,9 +863,14 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
           status: "invalid",
           applicable: false,
           reasonCode: "invalid_regular_price",
+          regularPrice: null,
           proposedCashPrice: null,
           savings: null,
         });
+      }
+      // Mensagem específica para fração de centavo nos últimos 4 casos
+      for (const fractionalItem of result.items.slice(-4)) {
+        expect(fractionalItem.reasonMessage).toContain("fração de centavo");
       }
       expect(result.auditRecord.entries).toHaveLength(0);
     });
@@ -760,7 +942,7 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
       }
     });
 
-    it("rejeita unidade inválida, rótulo vazio, id vazio, id duplicado e previousCashPrice não finito", () => {
+    it("rejeita unidade inválida, rótulo vazio, id vazio, id duplicado, variante sem productId e previousCashPrice inválido/fracionário", () => {
       const result = buildCashPriceBatchPreview({
         items: [
           makeItem({
@@ -771,10 +953,27 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
           makeItem({ id: "", label: "Sem ID" }),
           makeItem({ id: "dup", label: "Duplicado 1" }),
           makeItem({ id: "dup", label: "Duplicado 2" }),
+          makeItem({
+            id: "var-sem-prod",
+            variantId: "var-azul",
+            productId: undefined,
+          }),
           makeItem({ id: "prev-nan", previousCashPrice: Number.NaN }),
           makeItem({ id: "prev-neg", previousCashPrice: -1 }),
+          makeItem({ id: "prev-frac", previousCashPrice: 12.345 }),
+          makeItem({ id: "prev-tiny", previousCashPrice: 1e-12 }),
         ],
-        selectedIds: ["unit-bad", "label-bad", "", "dup", "prev-nan", "prev-neg"],
+        selectedIds: [
+          "unit-bad",
+          "label-bad",
+          "",
+          "dup",
+          "var-sem-prod",
+          "prev-nan",
+          "prev-neg",
+          "prev-frac",
+          "prev-tiny",
+        ],
         proposal: { fixedPrice: 40 },
       });
 
@@ -784,12 +983,80 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
         "invalid_item_id",
         "duplicate_item_id",
         "duplicate_item_id",
+        "invalid_product_id",
+        "invalid_previous_cash_price",
+        "invalid_previous_cash_price",
         "invalid_previous_cash_price",
         "invalid_previous_cash_price",
       ]);
+      expect(result.items[5].productId).toBe("");
+      expect(result.items[8].reasonMessage).toContain("fração de centavo");
+      expect(result.items[9].reasonMessage).toContain("fração de centavo");
       expect(result.auditRecord.entries).toHaveLength(0);
-      expect(result.summary.invalidCount).toBe(7);
+      expect(result.summary.invalidCount).toBe(10);
       expect(result.summary.validCount).toBe(0);
+    });
+
+    it("reporta IDs selecionados inexistentes em unmatchedSelectedIds e trata entradas nulas sem lançar exceção", () => {
+      const withMissing = buildCashPriceBatchPreview({
+        items: [makeItem({ id: "existe-1", regularPrice: 30 })],
+        selectedIds: ["existe-1", "fantasma-1", "fantasma-2", "fantasma-1"],
+        proposal: { fixedPrice: 25 },
+      });
+
+      expect(withMissing.unmatchedSelectedIds).toEqual([
+        "fantasma-1",
+        "fantasma-2",
+      ]);
+      expect(withMissing.summary.validCount).toBe(1);
+
+      const nullItems = buildCashPriceBatchPreview({
+        items: null as unknown as CashPriceBatchItemInput[],
+        selectedIds: ["a"],
+        proposal: { fixedPrice: 10 },
+      });
+      expect(nullItems.items).toEqual([]);
+      expect(nullItems.unmatchedSelectedIds).toEqual(["a"]);
+      expect(nullItems.summary.totalItems).toBe(0);
+
+      const withNullElement = buildCashPriceBatchPreview({
+        items: [
+          null as unknown as CashPriceBatchItemInput,
+          undefined as unknown as CashPriceBatchItemInput,
+          makeItem({ id: "valido", regularPrice: 20 }),
+        ],
+        selectedIds: ["valido", ""],
+        proposal: { fixedPrice: 15 },
+      });
+      expect(withNullElement.items).toHaveLength(3);
+      expect(withNullElement.items[0]).toMatchObject({
+        status: "unselected",
+        applicable: false,
+      });
+      expect(withNullElement.items[1]).toMatchObject({
+        status: "unselected",
+        applicable: false,
+      });
+      expect(withNullElement.items[2]).toMatchObject({
+        status: "valid",
+        proposedCashPrice: 15,
+      });
+      expect(withNullElement.unmatchedSelectedIds).toEqual([""]);
+      expect(withNullElement.auditRecord.entries).toHaveLength(1);
+      expect(withNullElement.summary).toMatchObject({
+        totalItems: 3,
+        selectedCount: 1,
+        validCount: 1,
+        unselectedCount: 2,
+      });
+
+      const nullInput = buildCashPriceBatchPreview(
+        null as unknown as CashPriceBatchPreviewInput
+      );
+      expect(nullInput.items).toEqual([]);
+      expect(nullInput.unmatchedSelectedIds).toEqual([]);
+      expect(nullInput.proposalMode).toBeNull();
+      expect(nullInput.auditRecord.proposalValue).toBeNull();
     });
   });
 
@@ -846,6 +1113,7 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
         proposal: { fixedPrice: 15 },
       });
 
+      expect(result.unmatchedSelectedIds).toEqual([]);
       expect(result.summary).toEqual({
         totalItems: 5,
         selectedCount: 4,
@@ -854,6 +1122,11 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
         conflictCount: 1,
         unselectedCount: 1,
         totalSavings: 20, // (30 - 15) + (20 - 15)
+        totalSavingsByUnit: {
+          closed_roll: 15,
+          meter: 0,
+          unit: 5,
+        },
         applicableCountByUnit: {
           closed_roll: 1,
           meter: 0,
@@ -863,6 +1136,7 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
 
       expect(result.auditRecord).toEqual({
         proposalMode: "fixed",
+        proposalValue: 15,
         entries: [
           {
             id: "valido-1",
