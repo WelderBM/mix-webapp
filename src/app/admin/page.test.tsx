@@ -447,3 +447,51 @@ describe("AdminPage — cabeçalho com botão Mais opções visível (#734)", ()
     expect(narrowClone.textContent?.trim()).toBe("Mais");
   });
 });
+
+describe("AdminPage — compactação mobile do topo preservando md+ (#740)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    params.delete("view");
+    params.delete("aba");
+  });
+
+  it("compacta espaçamento, padding e botão Lançar produtos no celular mantendo md+ e todas as ações", async () => {
+    render(<AdminPage />);
+    await waitFor(() => expect(screen.getByTestId("orders-tab")).toBeTruthy());
+
+    const heading = screen.getByRole("heading", { name: "Painel Mix Novidades" });
+    const headerCard = heading.parentElement?.parentElement;
+    expect(headerCard).not.toBeNull();
+    expect(headerCard?.classList.contains("p-4")).toBe(true);
+    expect(headerCard?.classList.contains("md:p-6")).toBe(true);
+    expect(headerCard?.classList.contains("gap-3")).toBe(true);
+    expect(headerCard?.classList.contains("md:gap-4")).toBe(true);
+    expect(headerCard?.classList.contains("flex-col")).toBe(true);
+    expect(headerCard?.classList.contains("md:flex-row")).toBe(true);
+
+    const pageContainer = headerCard?.parentElement;
+    expect(pageContainer).not.toBeNull();
+    expect(pageContainer?.classList.contains("space-y-4")).toBe(true);
+    expect(pageContainer?.classList.contains("md:space-y-6")).toBe(true);
+    expect(pageContainer?.classList.contains("space-y-6")).toBe(false);
+
+    const launchLink = screen.getByRole("link", { name: /lançar produtos/i });
+    expect(launchLink.getAttribute("href")).toBe("/admin/lancamento");
+    expect(launchLink.classList.contains("h-11")).toBe(true);
+    expect(launchLink.classList.contains("w-auto")).toBe(true);
+    expect(launchLink.classList.contains("flex-1")).toBe(true);
+    expect(launchLink.classList.contains("text-sm")).toBe(true);
+    expect(launchLink.classList.contains("w-full")).toBe(false);
+    expect(launchLink.classList.contains("h-12")).toBe(false);
+    expect(launchLink.classList.contains("text-base")).toBe(false);
+    expect(launchLink.classList.contains("md:h-11")).toBe(true);
+    expect(launchLink.classList.contains("md:w-auto")).toBe(true);
+    expect(launchLink.classList.contains("md:flex-none")).toBe(true);
+    expect(launchLink.classList.contains("md:text-sm")).toBe(true);
+
+    // Nenhuma ação do cabeçalho foi escondida no celular.
+    expect(screen.getByRole("link", { name: /ver loja/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^sair$/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /mais opções/i })).toBeTruthy();
+  });
+});

@@ -48,4 +48,36 @@ describe("NoturnoImportBanner (#416)", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(container.textContent).toBe("");
   });
+
+  it("compacta o aviso em linha no celular e preserva o layout md+ (#740)", async () => {
+    getDocMock.mockResolvedValue(snap(undefined));
+    render(<NoturnoImportBanner />);
+
+    const banner = await screen.findByRole("status");
+    expect(banner.classList.contains("flex-row")).toBe(true);
+    expect(banner.classList.contains("flex-col")).toBe(false);
+    expect(banner.classList.contains("items-center")).toBe(true);
+    expect(banner.classList.contains("justify-between")).toBe(true);
+    expect(banner.classList.contains("p-3")).toBe(true);
+    expect(banner.classList.contains("md:p-4")).toBe(true);
+    expect(banner.classList.contains("md:gap-3")).toBe(true);
+
+    const title = screen.getByText("Hora de atualizar o estoque");
+    expect(title.classList.contains("text-sm")).toBe(true);
+    expect(title.classList.contains("md:text-base")).toBe(true);
+
+    const description = screen.getByText(/ainda não foi importado/);
+    expect(description.classList.contains("text-xs")).toBe(true);
+    expect(description.classList.contains("md:text-sm")).toBe(true);
+
+    const cta = screen.getByRole("link", { name: "Importar agora" });
+    expect(cta.getAttribute("href")).toBe("/admin/lancamento/importar");
+    expect(cta.classList.contains("min-h-11")).toBe(true);
+    expect(cta.classList.contains("shrink-0")).toBe(true);
+    expect(cta.classList.contains("w-full")).toBe(false);
+    expect(cta.classList.contains("px-3")).toBe(true);
+    expect(cta.classList.contains("text-xs")).toBe(true);
+    expect(cta.classList.contains("md:px-4")).toBe(true);
+    expect(cta.classList.contains("md:text-base")).toBe(true);
+  });
 });

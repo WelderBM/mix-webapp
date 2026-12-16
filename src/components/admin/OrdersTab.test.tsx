@@ -663,3 +663,66 @@ describe("OrdersTab — ponto de referência e troco pedido (#160)", () => {
     expect(screen.queryAllByText(/Não deveria aparecer/).length).toBe(0);
   });
 });
+
+describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#740)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    params.delete("pedido");
+    params.delete("produto");
+    params.delete("page");
+    params.delete("status");
+  });
+
+  it("mantém os filtros em linha horizontal rolável no celular, sem espremer filhos, e quebra em md+", async () => {
+    (firestore.onSnapshot as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      (_q: unknown, callback: (snap: unknown) => void) => {
+        callback({
+          docChanges: () => [],
+          docs: [makeOrder()].map((o) => ({ id: o.id, data: () => o })),
+        });
+        return () => {};
+      }
+    );
+
+    render(<OrdersTab />);
+
+    const allButton = await screen.findByRole("button", { name: /^Todos \(1\)$/ });
+    const pendingButton = screen.getByRole("button", { name: /^Pendentes \(1\)$/ });
+    const preparingButton = screen.getByRole("button", { name: /^Preparando \(0\)$/ });
+    const readyButton = screen.getByRole("button", { name: /^Pronto p\/ Entrega \(0\)$/ });
+    const outButton = screen.getByRole("button", { name: /^Saiu p\/ Entrega \(0\)$/ });
+    const deliveredButton = screen.getByRole("button", { name: /^Entregues \(0\)$/ });
+
+    const filterButtons = [
+      allButton,
+      pendingButton,
+      preparingButton,
+      readyButton,
+      outButton,
+      deliveredButton,
+    ];
+
+    const filterRow = allButton.parentElement;
+    expect(filterRow).not.toBeNull();
+    expect(filterRow?.classList.contains("flex-nowrap")).toBe(true);
+    expect(filterRow?.classList.contains("flex-wrap")).toBe(false);
+    expect(filterRow?.classList.contains("overflow-x-auto")).toBe(true);
+    expect(filterRow?.classList.contains("pb-1")).toBe(true);
+    expect(filterRow?.classList.contains("md:flex-wrap")).toBe(true);
+    expect(filterRow?.classList.contains("md:overflow-visible")).toBe(true);
+    expect(filterRow?.classList.contains("md:pb-0")).toBe(true);
+
+    for (const button of filterButtons) {
+      expect(button.parentElement).toBe(filterRow);
+      expect(button.classList.contains("min-h-11")).toBe(true);
+      expect(button.classList.contains("shrink-0")).toBe(true);
+      expect(button.classList.contains("whitespace-nowrap")).toBe(true);
+    }
+
+    fireEvent.click(pendingButton);
+    expect(replaceMock).toHaveBeenCalledWith(
+      expect.stringContaining("status=pending"),
+      { scroll: false }
+    );
+  });
+});
