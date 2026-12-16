@@ -1,5 +1,5 @@
 import { unzlibSync } from "fflate";
-import type { NoturnoRow } from "./noturno";
+import { canonicalNoturnoCode, type NoturnoRow } from "./noturno";
 
 export interface PdfReport {
   rows: NoturnoRow[];
@@ -39,8 +39,7 @@ function readPage(content: string, page: number, report: PdfReport) {
       columns = cells.map(([x]) => x);
       continue;
     }
-    // Rodapé de impressão do RDPrint na margem inferior.
-    if (!columns || y <= 55 || /^-+$/.test(first)) continue;
+    if (!columns || /^-+$/.test(first)) continue;
     if (first.startsWith("QUANTIDADE DE PRODUTOS CADASTRADOS")) {
       const count = numberBR(cells[1]?.[1] ?? "");
       if (!Number.isSafeInteger(count) || count < 0) throw new Error("Total de produtos inválido no PDF.");
@@ -48,6 +47,8 @@ function readPage(content: string, page: number, report: PdfReport) {
       continue;
     }
     if (/^TOTAL (DE ITENS ESTOCADO|DO CUSTO DO ESTOQUE)/.test(first)) continue;
+    // Rodapé de impressão do RDPrint na margem inferior.
+    if (y <= 55) continue;
 
     // Números são alinhados à direita e podem começar antes do título.
     const values = header.map(() => "");
@@ -68,7 +69,14 @@ function readPage(content: string, page: number, report: PdfReport) {
     else if (!Number.isFinite(unitCost)) reason = "Custo unitário inválido";
     else if (!Number.isFinite(numberBR(total))) reason = "Custo total inválido";
     if (reason) report.rejected.push({ page, line, reason });
-    else report.rows.push({ code, ref: ref || null, description, brand: brand || null, stock, unitCost });
+    else report.rows.push({
+      code: canonicalNoturnoCode(code),
+      ref: ref || null,
+      description,
+      brand: brand || null,
+      stock,
+      unitCost,
+    });
   }
   if (!columns) throw new Error(invalid + " Página " + page + ".");
 }

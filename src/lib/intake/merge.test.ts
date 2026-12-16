@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { mergeIntake, isTruncationOf, splitCatalogBalloons } from "./merge";
-import { analyzeNoturnoRows, type NoturnoRow } from "./noturno";
+import { analyzeNoturnoRows, rowsFromSheet, type NoturnoRow } from "./noturno";
+import { readNoturnoPdf } from "./pdf";
+import { applyWrites } from "./summary";
+import { computeStockSync } from "./stockSync";
+import { labels, line, pdf } from "@/test/noturnoPdf";
 import type { IntakeItem } from "@/types/intake";
 
 const src = (o: Partial<NoturnoRow>) =>
@@ -70,6 +74,84 @@ describe("mergeIntake", () => {
   it("código repetido no arquivo conta uma vez só", () => {
     const r = mergeIntake(new Map(), [src({}), src({})]);
     expect(r.created).toBe(1);
+  });
+});
+
+describe("compatibilidade canônica de códigos entre Excel e PDF (#717)", () => {
+  const fullName = "PONTA GRAFITE 0,7MM 12UN PCT C/12 TUBOS PRETO";
+  const cutName = "PONTA GRAFITE 0,7MM 12UN PCT C/12 TUBOS PRE";
+  const pdfHeader = line(750, ["LOJA SINTÉTICA"]) + line(715, labels) + line(703, ["------"]);
+
+  const buildSheet = (stock: number) => [
+    ["ID_PRODUTO", "REFORIGINAL", "DESCRICAO", "MARCA", "ESTOQUE", "CUSTOBASE"],
+    [13734, "0-245.2.08", fullName, "VMP", stock, 0.74],
+    [123456789, null, "PRODUTO NAO CADASTRADO", null, 2, 1.5],
+  ];
+
+  const buildPdf = (stockBR: string) =>
+    pdf(
+      pdfHeader +
+        line(691, ["0013734", "0-245.2.08", cutName, "VMP", stockBR, "0,74", "35,52"]) +
+        line(679, ["123456789", "", "PRODUTO NAO CADASTRADO", "", "2,000", "1,50", "3,00"]) +
+        line(655, ["QUANTIDADE DE PRODUTOS CADASTRADOS:", "2,00"]),
+    );
+
+  it("reimportação PDF sobre base criada por Excel não duplica, preserva nomes completos e não esgota publicados", () => {
+    const excelItems = analyzeNoturnoRows(rowsFromSheet(buildSheet(48)));
+    const initial = applyWrites(new Map(), mergeIntake(new Map(), excelItems).writes);
+    const published = initial.get("13734")!;
+    initial.set("13734", { ...published, status: "publicado", productId: "prod-13734" });
+
+    const pdfReport = readNoturnoPdf(buildPdf("48,000"));
+    expect(pdfReport.declaredTotal).toBe(2);
+    const pdfItems = analyzeNoturnoRows(pdfReport.rows);
+    const merged = mergeIntake(initial, pdfItems, true);
+
+    expect(merged.created).toBe(0);
+    expect(merged.missing).toBe(0);
+    expect(merged.updated).toBe(0);
+    expect(merged.unchanged).toBe(2);
+    expect(merged.writes).toEqual([]);
+
+    const after = applyWrites(initial, merged.writes);
+    expect(after.size).toBe(2);
+    expect(after.get("13734")).toMatchObject({
+      id: "13734",
+      sourceCode: "13734",
+      name: fullName,
+      status: "publicado",
+      productId: "prod-13734",
+      inLatestImport: true,
+    });
+    expect(after.get("123456789")?.flags).toContain("placeholder");
+    expect(computeStockSync(initial, after)).toEqual([]);
+  });
+
+  it("reimportação Excel sobre base criada por PDF não duplica, completa nome truncado e mantém publicados em estoque", () => {
+    const pdfItems = analyzeNoturnoRows(readNoturnoPdf(buildPdf("10,000")).rows);
+    const initial = applyWrites(new Map(), mergeIntake(new Map(), pdfItems).writes);
+    const published = initial.get("13734")!;
+    initial.set("13734", { ...published, status: "publicado", productId: "prod-13734" });
+
+    const excelItems = analyzeNoturnoRows(rowsFromSheet(buildSheet(10)));
+    const merged = mergeIntake(initial, excelItems, true);
+
+    expect(merged.created).toBe(0);
+    expect(merged.missing).toBe(0);
+    expect(merged.updated).toBe(1);
+    expect(merged.unchanged).toBe(1);
+
+    const after = applyWrites(initial, merged.writes);
+    expect(after.size).toBe(2);
+    expect(after.get("13734")).toMatchObject({
+      id: "13734",
+      sourceCode: "13734",
+      name: fullName,
+      status: "publicado",
+      productId: "prod-13734",
+      inLatestImport: true,
+    });
+    expect(computeStockSync(initial, after)).toEqual([]);
   });
 });
 

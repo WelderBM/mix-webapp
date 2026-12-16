@@ -55,10 +55,21 @@ function resolveLimit(options: CodeNameSearchOptions | undefined): number {
   return Math.floor(raw);
 }
 
-function buildSearchText(item: CodeNameItem, itemCode: string): string {
+function stripLeadingZeros(code: string): string {
+  return /^\d+$/.test(code) ? code.replace(/^0+(?=\d)/, "") : code;
+}
+
+function buildSearchText(
+  item: CodeNameItem,
+  itemCode: string,
+  canonicalItemCode: string
+): string {
   const parts: string[] = [item.name, item.code];
   if (itemCode.length > 0 && itemCode !== normalizeText(item.code)) {
     parts.push(itemCode);
+  }
+  if (canonicalItemCode.length > 0 && canonicalItemCode !== itemCode) {
+    parts.push(canonicalItemCode);
   }
   if (item.ref != null && item.ref !== "") {
     parts.push(item.ref);
@@ -73,23 +84,49 @@ function buildSearchText(item: CodeNameItem, itemCode: string): string {
   return parts.join(" ");
 }
 
+function matchesTermsWithCode(
+  searchText: string,
+  canonicalItemCode: string,
+  terms: string[]
+): boolean {
+  if (matchesQuery(searchText, terms)) return true;
+  if (canonicalItemCode.length === 0) return false;
+  const words = tokenize(searchText);
+  return terms.every(
+    (t) =>
+      words.some((w) => w.startsWith(t)) ||
+      (/^0+\d+$/.test(t) && stripLeadingZeros(t) === canonicalItemCode)
+  );
+}
+
 function classifyItem(
   item: CodeNameItem,
   queryCode: string,
+  canonicalQueryCode: string,
   terms: string[]
 ): CodeNameMatchKind | null {
   const itemCode = normalizeCode(item.code);
+  const canonicalItemCode = stripLeadingZeros(itemCode);
 
   if (itemCode.length > 0) {
-    if (itemCode === queryCode) return "exact-code";
+    if (itemCode === queryCode || canonicalItemCode === canonicalQueryCode) {
+      return "exact-code";
+    }
     if (terms.length === 1 && queryCode.length >= MIN_PARTIAL_CODE_LENGTH) {
-      if (itemCode.startsWith(queryCode)) return "code-prefix";
+      if (
+        itemCode.startsWith(queryCode) ||
+        canonicalItemCode.startsWith(queryCode) ||
+        (canonicalQueryCode.length >= MIN_PARTIAL_CODE_LENGTH &&
+          canonicalItemCode.startsWith(canonicalQueryCode))
+      ) {
+        return "code-prefix";
+      }
       if (itemCode.includes(queryCode)) return "code-partial";
     }
   }
 
-  const searchText = buildSearchText(item, itemCode);
-  if (matchesQuery(searchText, terms)) {
+  const searchText = buildSearchText(item, itemCode, canonicalItemCode);
+  if (matchesTermsWithCode(searchText, canonicalItemCode, terms)) {
     return "terms";
   }
 
@@ -121,6 +158,7 @@ export function searchCodeName<T extends CodeNameItem>(
   if (terms.length === 0 || queryCode.length === 0) {
     return [];
   }
+  const canonicalQueryCode = stripLeadingZeros(queryCode);
 
   const buckets: Record<CodeNameMatchKind, CodeNameSearchResult<T>[]> = {
     "exact-code": [],
@@ -130,7 +168,7 @@ export function searchCodeName<T extends CodeNameItem>(
   };
 
   for (const item of items) {
-    const matchKind = classifyItem(item, queryCode, terms);
+    const matchKind = classifyItem(item, queryCode, canonicalQueryCode, terms);
     if (matchKind != null) {
       buckets[matchKind].push({ item, matchKind });
     }

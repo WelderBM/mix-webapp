@@ -18,10 +18,29 @@ describe("Cadastro de Produto RDPrint", () => {
     expect(report.declaredTotal).toBe(3);
     expect(report.rejected).toEqual([{ page: 2, line: 4, reason: "Estoque inválido" }]);
     expect(report.rows).toEqual([
-      { code: "0000421", ref: null, description: name, brand: "TESTE", stock: 1234.125, unitCost: 2345.67 },
+      { code: "421", ref: null, description: name, brand: "TESTE", stock: 1234.125, unitCost: 2345.67 },
       { code: "123456789", ref: "X.4-Y", description: "BALÃO", brand: null, stock: 0, unitCost: 0 },
     ]);
     expect(analyzeNoturnoRows(report.rows)[1].flags).toContain("placeholder");
+  });
+
+  it("captura rodapé de total mesmo quando impresso perto da margem inferior (y <= 55)", () => {
+    const report = readNoturnoPdf(pdf(
+      header +
+        line(691, ["0013734", "", "LAÇO AZUL", "MARCA", "5,000", "2,50", "12,50"]) +
+        line(43, ["QUANTIDADE DE PRODUTOS CADASTRADOS:", "1,00"]),
+    ));
+    expect(report.declaredTotal).toBe(1);
+    expect(report.rows.map((r) => r.code)).toEqual(["13734"]);
+  });
+
+  it("deixa declaredTotal indefinido quando o PDF não traz rodapé de total", () => {
+    const report = readNoturnoPdf(pdf(
+      header + line(691, ["0013734", "", "LAÇO AZUL", "MARCA", "5,000", "2,50", "12,50"]),
+    ));
+    expect(report.declaredTotal).toBeUndefined();
+    expect(report.rows).toHaveLength(1);
+    expect(report.rejected).toEqual([]);
   });
 
   it("recusa arquivo sem cabeçalho mesmo em página posterior", () => {

@@ -324,4 +324,42 @@ describe("searchCodeName", () => {
     ]);
     expect(items).toEqual(snapshot);
   });
+
+  it("casa códigos numéricos com ou sem zeros à esquerda, inclusive em busca código+nome", () => {
+    const items: CodeNameItem[] = [
+      { code: "0004321", name: "LAÇO AZUL", brand: "TESTE" },
+      { code: "4322", name: "LAÇO VERDE", brand: "TESTE" },
+      { code: "123456789", name: "PRODUTO LONGO" },
+      { code: "701", name: "BALÃO ROXO N.7" },
+    ];
+
+    expect(searchCodeName(items, "4321").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["0004321", "exact-code"],
+    ]);
+    expect(searchCodeName(items, "0004322").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["4322", "exact-code"],
+    ]);
+    expect(searchCodeName(items, "432").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["0004321", "code-prefix"],
+      ["4322", "code-prefix"],
+    ]);
+    expect(searchCodeName(items, "000432").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["0004321", "code-prefix"],
+      ["4322", "code-prefix"],
+    ]);
+    expect(searchCodeName(items, "4321 azul").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["0004321", "terms"],
+    ]);
+    expect(searchCodeName(items, "432 azul").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["0004321", "terms"],
+    ]);
+    expect(searchCodeName(items, "0004322 verde").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["4322", "terms"],
+    ]);
+    expect(searchCodeName(items, "123456789 longo").map((r) => [r.item.code, r.matchKind])).toEqual([
+      ["123456789", "terms"],
+    ]);
+    // Zeros à esquerda de 2 dígitos ("07") não devem casar prefixo de código "701" em consulta multi-termo
+    expect(searchCodeName(items, "balao 07")).toEqual([]);
+  });
 });

@@ -41,14 +41,14 @@ export function Directory() {
 
   return (
     <section className="space-y-2 rounded-xl border bg-white p-4 text-sm">
-      <Button variant="outline" disabled={loading} onClick={load}>
+      <Button variant="outline" className="h-11" disabled={loading} onClick={load}>
         {loading ? "Consultando…" : entries ? "Atualizar consulta" : "Consultar código ou nome"}
       </Button>
       {error && <p role="alert">Não foi possível ler a fila. Tente novamente.</p>}
       {entries && <>
-        <p>{entries.length} produtos · Última importação {date ?? "sem data"}</p>
+        <p>{entries.length.toLocaleString("pt-BR")} produtos · Última importação {date ?? "sem data"}</p>
         <input type="search" aria-label="Código ou nome" placeholder="Código ou nome"
-          className="w-full rounded-lg border p-2 text-base"
+          className="h-11 w-full rounded-lg border px-3 text-base"
           value={query} onChange={(event) => setQuery(event.target.value)} />
         {term.trim() && !results.length && <p>Nenhum produto encontrado.</p>}
         {results.length === 50 && <p>Exibindo até 50 resultados. Refine a busca.</p>}

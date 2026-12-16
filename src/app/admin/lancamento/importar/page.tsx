@@ -236,14 +236,21 @@ export default function NoturnoImportPage() {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const { rowsFromSheet, analyzeNoturnoRows } = await import("@/lib/intake/noturno");
-      const { rows, rejected, declaredTotal } = file.name.toLowerCase().endsWith(".pdf")
+      const isPdf = file.name.toLowerCase().endsWith(".pdf");
+      const { rows, rejected, declaredTotal } = isPdf
         ? (await import("@/lib/intake/pdf")).readNoturnoPdf(bytes)
         : { rows: rowsFromSheet((await import("@/lib/intake/xlsx")).readFirstSheet(bytes)),
             rejected: [], declaredTotal: undefined };
       const unique = new Map<string, (typeof rows)[number]>();
       for (const row of rows) if (!unique.has(row.code)) unique.set(row.code, row);
       const items = analyzeNoturnoRows([...unique.values()]);
-      const report = { rejected, declaredTotal, parsed: rows.length, duplicates: rows.length - items.length };
+      const report: Report = {
+        source: isPdf ? "pdf" : "xlsx",
+        rejected,
+        declaredTotal,
+        parsed: rows.length,
+        duplicates: rows.length - items.length,
+      };
       const plan = await computeImport(items, report);
       setAnalysis({ fileName: file.name, items, report, ...plan });
     } catch (err) {
