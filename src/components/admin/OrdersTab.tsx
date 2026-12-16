@@ -47,6 +47,7 @@ import { toast } from "sonner";
 import {
   Loader2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   MapPin,
   Phone,
@@ -100,11 +101,35 @@ export function paymentLabel(method: string | undefined, long = false): string {
 
 const ITEMS_PER_PAGE = 10;
 const FILTER_SCROLL_MARGIN_PX = 8;
+// Medidas do overlay do indício na borda direita (#758):
+// pl-6 (24px) + ícone ChevronRight (16px) + pr-0.5 (2px) = 42px.
+// Manter sincronizado com as classes de `orders-filter-scroll-hint`.
+const FILTER_SCROLL_HINT_ICON_PX = 16;
+const FILTER_SCROLL_HINT_WIDTH_PX = 24 + FILTER_SCROLL_HINT_ICON_PX + 2;
+// Margem direita usada no auto-scroll quando ainda há conteúdo à direita:
+// preserva o botão inteiro fora dos 42px do degradê + respiro padrão de 8px.
+const FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX =
+  FILTER_SCROLL_HINT_WIDTH_PX + FILTER_SCROLL_MARGIN_PX;
 // Tolerância subpixel (zoom/DPR fracionário) para evitar rolagem espúria
 // quando as bordas fracionárias de getBoundingClientRect() divergem em até 1px
 // da janela visível derivada de scrollLeft (double nos navegadores modernos) e
 // clientWidth (inteiro no DOM) (#750, #754).
 const FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX = 1;
+
+// Indica se há transbordo horizontal real e ainda resta conteúdo escondido à
+// direita da faixa de filtros (#758), reusando a tolerância subpixel de 1px.
+function hasHorizontalOverflowRight(el: {
+  clientWidth: number;
+  scrollWidth: number;
+  scrollLeft: number;
+}): boolean {
+  return (
+    el.clientWidth > 0 &&
+    el.scrollWidth > el.clientWidth + FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX &&
+    el.scrollLeft + el.clientWidth <
+      el.scrollWidth - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX
+  );
+}
 
 /**
  * Item de pedido clicável (issue #73). Com `product`, abre o
@@ -273,14 +298,23 @@ export function OrdersTab() {
   const [statusFilter, setStatusFilter] = useState<string>(
     () => searchParams.get("status") || "all"
   );
+  // Indício visual de rolagem na borda direita da faixa no celular (#758):
+  // só aparece com transbordo real e conteúdo restante à direita.
+  const [hasMoreFiltersRight, setHasMoreFiltersRight] = useState(false);
+  const updateFilterScrollHint = useCallback(() => {
+    const container = filterListRef.current;
+    const next = container ? hasHorizontalOverflowRight(container) : false;
+    setHasMoreFiltersRight((prev) => (prev === next ? prev : next));
+  }, []);
 
   // Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
   // quando o carregamento termina (ex.: ?status= na URL) ou ao trocar de
   // filtro, e apenas se houver transbordo horizontal real (scrollWidth >
-  // clientWidth) com o botão ativo fora da área visível. No desktop (sem
-  // transbordo), com o botão já totalmente visível (com tolerância subpixel),
-  // ou sem layout (medidas zero), não faz nada — nunca chama scrollIntoView
-  // nem rola a página (#748, #750).
+  // clientWidth) com o botão ativo fora da área útil visível (descontando os
+  // 42px do degradê à direita quando ainda há conteúdo à direita, #758). No
+  // desktop (sem transbordo), com o botão já totalmente visível fora do
+  // degradê (com tolerância subpixel), ou sem layout (medidas zero), não faz
+  // nada — nunca chama scrollIntoView nem rola a página (#748, #750, #758).
   useEffect(() => {
     if (loading) return;
     const container = filterListRef.current;
@@ -302,8 +336,10 @@ export function OrdersTab() {
     const buttonLeft =
       buttonRect.left - containerRect.left - clientLeft + scrollLeft;
     const buttonRight = buttonLeft + buttonWidth;
+    const hasOverflowRight = hasHorizontalOverflowRight(container);
+    const rightHintInset = hasOverflowRight ? FILTER_SCROLL_HINT_WIDTH_PX : 0;
     const visibleLeft = scrollLeft;
-    const visibleRight = scrollLeft + clientWidth;
+    const visibleRight = scrollLeft + clientWidth - rightHintInset;
 
     const isOutOfViewLeft =
       buttonLeft < visibleLeft - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
@@ -322,11 +358,15 @@ export function OrdersTab() {
         Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
       );
     } else {
+      const rightMargin = hasOverflowRight
+        ? FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX
+        : FILTER_SCROLL_MARGIN_PX;
       targetScrollLeft = Math.max(
         0,
         Math.min(
           maxScrollLeft,
-          buttonRight - clientWidth + FILTER_SCROLL_MARGIN_PX
+          buttonLeft,
+          buttonRight - clientWidth + rightMargin
         )
       );
     }
@@ -339,6 +379,31 @@ export function OrdersTab() {
       container.scrollLeft = targetScrollLeft;
     }
   }, [statusFilter, loading]);
+
+  // Recalcula o indício da borda direita após a montagem, o auto-scroll do
+  // filtro ativo (#748/#750) e atualizações de contagem dos chips (#758).
+  useEffect(() => {
+    if (loading) return;
+    updateFilterScrollHint();
+  }, [loading, statusFilter, orders, updateFilterScrollHint]);
+
+  // Reavalia o indício ao redimensionar a janela ou a própria faixa (#758).
+  useEffect(() => {
+    if (loading) return;
+    const container = filterListRef.current;
+    window.addEventListener("resize", updateFilterScrollHint);
+    const observer =
+      container && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(updateFilterScrollHint)
+        : null;
+    if (observer && container) {
+      observer.observe(container);
+    }
+    return () => {
+      window.removeEventListener("resize", updateFilterScrollHint);
+      observer?.disconnect();
+    };
+  }, [loading, updateFilterScrollHint]);
   // `page` vive na URL (não em estado local) — decisão da issue #73: assim
   // a paginação sobrevive a refresh/compartilhamento/voltar do navegador da
   // mesma forma que `status`/`pedido`, e o gotcha de "pedido deep-linkado
@@ -707,11 +772,14 @@ ${paymentInstruction}`;
         {/* No celular (#740, revisão visual do #739), filtros ficam em 1 linha
             rolável na horizontal para o primeiro pedido aparecer sem precisar
             rolar ~820px; -mt-1 pt-1 dá respiro vertical mínimo pro anel de foco
-            sem alterar a altura percebida do bloco (#745). No desktop (md+)
-            mantêm a quebra em linha idêntica ao anterior ao #744. */}
-        <div className="w-full pb-2">
+            sem alterar a altura percebida do bloco (#745). O degradê + seta na
+            borda direita (#758) sinaliza que há mais filtros ao rolar e some no
+            fim da faixa. No desktop (md+) mantêm a quebra em linha idêntica ao
+            anterior ao #744. */}
+        <div className="relative w-full pb-2">
           <div
             ref={filterListRef}
+            onScroll={updateFilterScrollHint}
             className="flex flex-nowrap overflow-x-auto gap-2 px-1 -mt-1 pt-1 pb-1 md:mt-0 md:flex-wrap md:overflow-visible md:pt-0 md:pb-0"
           >
             <OrderFilterButton
@@ -765,6 +833,19 @@ ${paymentInstruction}`;
               onRegisterRef={registerFilterButton}
             />
           </div>
+          {hasMoreFiltersRight && (
+            <div
+              aria-hidden="true"
+              data-testid="orders-filter-scroll-hint"
+              className="pointer-events-none absolute top-0 bottom-2 right-0 flex items-center justify-end bg-linear-to-l from-slate-50 via-slate-50/90 to-transparent pl-6 pr-0.5 py-1 md:hidden"
+            >
+              <ChevronRight
+                size={FILTER_SCROLL_HINT_ICON_PX}
+                className="text-slate-600"
+                aria-hidden="true"
+              />
+            </div>
+          )}
         </div>
       </div>
 
