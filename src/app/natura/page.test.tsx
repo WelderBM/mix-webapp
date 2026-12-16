@@ -50,6 +50,15 @@ vi.mock("firebase/firestore", async () => {
   };
 });
 
+const createNaturaSection = (isActive: boolean): StoreSection => ({
+  id: "natura-destaques",
+  title: "Destaques Natura",
+  type: "product_shelf",
+  width: "full",
+  source: { mode: "manual", productIds: [] },
+  isActive,
+});
+
 describe("NaturaPage", () => {
   afterEach(cleanup);
 
@@ -156,19 +165,10 @@ describe("NaturaPage", () => {
     expect(emptyLink.className).toMatch(/\b(?:h-12|h-14|min-h-11|min-h-12)\b/);
   });
 
-  it("com seções ativas não renderiza o estado vazio nem seu botão Falar no WhatsApp (#734)", async () => {
-    const activeSection: StoreSection = {
-      id: "natura-destaques",
-      title: "Destaques Natura",
-      type: "product_shelf",
-      width: "full",
-      source: { mode: "manual", productIds: [] },
-      isActive: true,
-    };
-
+  it("com seções ativas não renderiza o estado vazio nem seu botão Falar no WhatsApp em #produtos (#734)", async () => {
     mockGetDoc.mockResolvedValueOnce({
       exists: () => true,
-      data: () => ({ sections: [activeSection] }),
+      data: () => ({ sections: [createNaturaSection(true)] }),
     } as never);
 
     const jsx = await NaturaPage();
@@ -180,14 +180,6 @@ describe("NaturaPage", () => {
       })
     ).toBeNull();
 
-    const whatsappLinks = screen.getAllByRole("link", {
-      name: /Falar no WhatsApp/i,
-    });
-    expect(whatsappLinks).toHaveLength(1);
-
-    const heroSection = container.querySelector("section");
-    expect(heroSection?.contains(whatsappLinks[0])).toBe(true);
-
     const productsSection = container.querySelector<HTMLElement>("#produtos");
     expect(productsSection).not.toBeNull();
     expect(
@@ -195,6 +187,45 @@ describe("NaturaPage", () => {
         name: /Falar no WhatsApp/i,
       })
     ).toBeNull();
+
+    const heroSection = screen
+      .getByRole("heading", { level: 1, name: /Natura em Boa Vista/i })
+      .closest("section");
+    expect(heroSection).not.toBeNull();
+    expect(heroSection).not.toBe(productsSection);
+    const heroWhatsappLink = within(heroSection!).getByRole("link", {
+      name: /Falar no WhatsApp/i,
+    });
+    expect(productsSection!.contains(heroWhatsappLink)).toBe(false);
+  });
+
+  it("com seções apenas inativas (isActive: false) renderiza o estado vazio e seu botão Falar no WhatsApp em #produtos (#734)", async () => {
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ sections: [createNaturaSection(false)] }),
+    } as never);
+
+    const jsx = await NaturaPage();
+    const { container } = render(jsx);
+
+    const productsSection = container.querySelector<HTMLElement>("#produtos");
+    expect(productsSection).not.toBeNull();
+
+    expect(
+      within(productsSection!).getByRole("heading", {
+        level: 3,
+        name: /Nenhum produto publicado nesta vitrine no momento/i,
+      })
+    ).toBeTruthy();
+
+    const emptyLink = within(productsSection!).getByRole("link", {
+      name: /Falar no WhatsApp/i,
+    });
+    expect(emptyLink.getAttribute("href")).toBe(
+      storeWhatsAppUrl(undefined, pageHelloText(`${SITE_URL}/natura`))
+    );
+    expect(emptyLink.getAttribute("target")).toBe("_blank");
+    expect(emptyLink.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
   it("renderiza mapa com faixa visível z-20 acima do iframe, fallback aria-hidden e link Como chegar abaixo (#731)", async () => {
