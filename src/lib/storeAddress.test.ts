@@ -3,6 +3,7 @@ import {
   STORE_ADDRESS,
   STORE_ADDRESS_LINE,
   STORE_MAPS_URL,
+  storeMapsEmbedUrl,
   postalAddressJsonLd,
 } from "./storeAddress";
 
@@ -29,5 +30,17 @@ describe("storeAddress (#448)", () => {
       postalCode: "69314-543",
       addressCountry: "BR",
     });
+  });
+
+  it("gera a URL de embed do Google Maps com zoom parametrizado e guard de limites (#731)", () => {
+    expect(storeMapsEmbedUrl()).toBe(
+      "https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=15&ie=UTF8&iwloc=&output=embed"
+    );
+    expect(storeMapsEmbedUrl(16)).toBe(
+      "https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=16&ie=UTF8&iwloc=&output=embed"
+    );
+    expect(storeMapsEmbedUrl(0)).toContain("&z=1&");
+    expect(storeMapsEmbedUrl(99)).toContain("&z=21&");
+    expect(storeMapsEmbedUrl(Number.NaN)).toContain("&z=15&");
   });
 });
