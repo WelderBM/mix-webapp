@@ -35,23 +35,30 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
           className={`order-1 md:order-2 relative w-full overflow-hidden bg-[#FDECEC] ${
             compact
               ? "aspect-[12/5] md:aspect-auto md:h-[160px] md:self-center"
-              : "aspect-[3/2] md:aspect-auto md:min-h-[240px] lg:min-h-[220px] xl:min-h-[240px] md:h-full"
+              : "aspect-[3/2] md:aspect-auto md:min-h-[320px] lg:min-h-[340px] xl:min-h-[360px] md:h-full"
           }`}
         >
-          {/* Enquadramento: o corte fica abaixo do letreiro da fachada
-              (topo da foto) para o nome na foto não competir com o titulo
-              do bloco; a janela mostra toldos, entrada e vitrine. */}
+          {/* Enquadramento desktop (#631): janela mais alta, foco em
+              42%/35% e zoom fechado na fachada (origin 48%/32%, scale
+              1.18/1.28/1.30 por breakpoint) para letreiro e toldos
+              caberem inteiros, vizinhos saírem de quadro, a Mix dominar
+              a foto e a calçada ficar abaixo de 13% em telas >850px.
+              Mobile (<md) preservado byte a byte. */}
           <SafeImage
             src="/loja-fachada.webp"
             alt="Fachada da loja de presentes Mix Novidades"
             name="Fachada da loja de presentes Mix Novidades"
             width={1200}
             height={800}
-            sizes="(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
+            sizes={
+              compact
+                ? "(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
+                : "(min-width: 1152px) 730px, (min-width: 768px) 65vw, 100vw"
+            }
             className={`h-full w-full md:absolute md:inset-0 object-cover transition-transform duration-700 hover:scale-105 ${
               compact
                 ? "object-[50%_90%] md:object-bottom lg:object-[50%_72%]"
-                : "object-[50%_30%] md:object-bottom"
+                : "object-[50%_30%] md:object-[42%_35%] md:origin-[48%_32%] md:scale-[1.18] md:hover:scale-[1.23] lg:scale-[1.28] lg:hover:scale-[1.33] xl:scale-[1.30] xl:hover:scale-[1.35]"
             }`}
             priority
           />

@@ -11,6 +11,6 @@ export const size = storefrontShareImageSize;
 
 export const contentType = storefrontShareImageContentType;
 
-export default function Image() {
+export default async function Image() {
   return renderStorefrontShareImage();
 }

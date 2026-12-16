@@ -47,13 +47,18 @@ export function NoturnoImportBanner({ periodDays }: { periodDays?: number }) {
   return (
     <div
       role="status"
-      className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 md:flex-row md:items-center md:justify-between"
+      className="flex flex-row items-center justify-between gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 md:gap-3 md:p-4"
     >
-      <div className="flex items-start gap-3">
-        <FileSpreadsheet className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
-        <div>
-          <p className="font-semibold text-amber-900">Hora de atualizar o estoque</p>
-          <p className="text-sm text-amber-900">
+      <div className="flex min-w-0 items-start gap-2 md:gap-3">
+        <FileSpreadsheet
+          className="mt-0.5 size-4 shrink-0 text-amber-700 md:size-6"
+          aria-hidden="true"
+        />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold leading-tight text-amber-900 md:text-base md:leading-normal">
+            Hora de atualizar o estoque
+          </p>
+          <p className="text-xs leading-snug text-amber-900 md:text-sm md:leading-5">
             {when} Baixe o Excel no Noturno e importe aqui (lembrete a cada{" "}
             {importPeriodDays(periodDays)} dias).
           </p>
@@ -61,7 +66,7 @@ export function NoturnoImportBanner({ periodDays }: { periodDays?: number }) {
       </div>
       <Link
         href="/admin/lancamento/importar"
-        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-amber-700 px-4 font-semibold text-white hover:bg-amber-800"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white hover:bg-amber-800 md:px-4 md:text-base"
       >
         Importar agora
       </Link>

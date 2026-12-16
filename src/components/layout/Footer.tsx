@@ -1,7 +1,11 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { SITE_URL } from "@/lib/siteUrl";
-import { STORE_ADDRESS, STORE_CITY_LINE } from "@/lib/storeAddress";
+import {
+  STORE_ADDRESS,
+  STORE_CITY_LINE,
+  STORE_MAPS_URL,
+} from "@/lib/storeAddress";
 import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
 import {
   MapPin,
@@ -20,6 +24,7 @@ import Link from "next/link";
 import { useSettingsStore } from "@/store/settingsStore";
 import { STORE_HOURS_DISPLAY } from "@/lib/storeHours";
 import { ThirdPartyBrandNotice } from "@/components/layout/ThirdPartyBrandNotice";
+import { StoreMapEmbed } from "@/components/layout/StoreMapEmbed";
 import { STORE_CNPJ, STORE_LEGAL_NAME } from "@/lib/storeIdentity";
 
 export function Footer() {
@@ -32,10 +37,6 @@ export function Footer() {
     whatsappNumber,
     pageHelloText(`${SITE_URL}${pathname}`)
   );
-  const publicMapUrl =
-    "https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=16&ie=UTF8&iwloc=&output=embed";
-  const mapsDirectionsUrl =
-    "https://maps.google.com/?q=Mix+Novidades+Boa+Vista";
 
   return (
     <footer className="bg-[#FDECEC] text-[#6B0F1A] py-12 border-t border-[#6B0F1A]/15">
@@ -127,7 +128,7 @@ export function Footer() {
         <div className="space-y-4">
           <h3 className="text-lg font-bold text-[#6B0F1A]">Contato</h3>
           <a
-            href={mapsDirectionsUrl}
+            href={STORE_MAPS_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="flex min-h-11 items-start gap-3 group cursor-pointer text-[#6B0F1A] hover:text-[#B30F1F] transition-colors"
@@ -173,28 +174,24 @@ export function Footer() {
 
         {/* Coluna 3: Mapa */}
         <div className="w-full min-w-0 max-w-full rounded-2xl overflow-hidden shadow-md border border-[#6B0F1A]/15 bg-white flex flex-col">
-          <div className="relative aspect-[4/3] w-full min-w-0 max-w-full overflow-hidden bg-[#FFF5F5] sm:aspect-[16/10] md:aspect-auto md:min-h-64 md:flex-1">
-            <iframe
-              title="Mapa: localização da Mix Novidades em Boa Vista"
-              src={publicMapUrl}
-              style={{ border: 0 }}
-              allowFullScreen={true}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="block h-full w-full min-w-0 max-w-full border-0"
-            ></iframe>
-            <div className="absolute top-3 left-3 bg-white/95 backdrop-blur text-[#6B0F1A] border border-[#6B0F1A]/15 px-3 py-1 rounded-full text-xs font-bold shadow-sm pointer-events-none flex items-center gap-1.5">
-              <MapPin size={14} className="text-[#B30F1F] shrink-0" />
-              <span>Mix Novidades</span>
-            </div>
-          </div>
+          <StoreMapEmbed
+            zoom={16}
+            allowFullScreen
+            className="aspect-[4/3] w-full min-w-0 max-w-full sm:aspect-[16/10] md:aspect-auto md:min-h-64 md:flex-1"
+            overlay={
+              <div className="absolute top-3 left-3 z-20 bg-white/95 backdrop-blur text-[#6B0F1A] border border-[#6B0F1A]/15 px-3 py-1 rounded-full text-xs font-bold shadow-sm pointer-events-none flex items-center gap-1.5">
+                <MapPin size={14} className="text-[#B30F1F] shrink-0" />
+                <span>Mix Novidades</span>
+              </div>
+            }
+          />
           <div className="p-4 bg-white border-t border-[#6B0F1A]/10 flex flex-col sm:flex-row md:flex-col lg:flex-row sm:items-center md:items-start lg:items-center justify-between gap-3">
             <p className="text-xs text-[#6B0F1A] leading-relaxed">
               <span className="font-semibold block">{STORE_ADDRESS.street}</span>
               {STORE_ADDRESS.neighborhood} — {STORE_CITY_LINE}
             </p>
             <a
-              href={mapsDirectionsUrl}
+              href={STORE_MAPS_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#B30F1F] hover:bg-[#E3141E] text-white px-4 py-2 text-sm font-semibold transition-colors shadow-sm sm:w-auto md:w-full lg:w-auto"
@@ -208,16 +205,18 @@ export function Footer() {
       <div className="max-w-6xl mx-auto px-4 mt-12">
         <ThirdPartyBrandNotice className="text-[#6B0F1A]/85" />
       </div>
-      <div className="border-t border-[#6B0F1A]/15 mt-8 pt-8 text-center">
-        <p className="text-xs text-[#6B0F1A] flex justify-center items-center gap-2">
-          © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+      <div className="border-t border-[#6B0F1A]/15 mt-8 pt-8 px-4 text-center">
+        <p className="max-w-6xl mx-auto text-xs text-[#6B0F1A] flex flex-wrap justify-center items-center gap-x-2 gap-y-1">
           <span>
-            {" "}
-            {STORE_LEGAL_NAME} — CNPJ: {STORE_CNPJ}.
+            © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+          </span>
+          <span>
+            {STORE_LEGAL_NAME} —{" "}
+            <span className="whitespace-nowrap">CNPJ: {STORE_CNPJ}.</span>
           </span>
           <Link
             href="/admin"
-            className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center text-[#6B0F1A]/75 hover:text-[#B30F1F] transition-colors"
+            className="sm:ml-1 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[#6B0F1A]/75 hover:text-[#B30F1F] transition-colors"
             aria-label="Acesso Administrativo"
           >
             <Lock size={12} />

@@ -403,3 +403,96 @@ describe("AdminPage — guard de login (whitelist de funcionários)", () => {
     expect(screen.queryByTestId("orders-tab")).toBeNull();
   });
 });
+
+describe("AdminPage — cabeçalho com botão Mais opções visível (#734)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    params.delete("view");
+    params.delete("aba");
+  });
+
+  it("exibe nome visível e acessível no botão de mais opções com altura >= 44px ao lado de Ver Loja e Sair", async () => {
+    render(<AdminPage />);
+    await waitFor(() => expect(screen.getByTestId("orders-tab")).toBeTruthy());
+
+    const moreButton = screen.getByRole("button", { name: /mais opções/i });
+    expect(moreButton.getAttribute("aria-label")).toBe("Mais opções");
+    expect(moreButton.textContent?.trim()).toBe("Mais opções");
+    expect(moreButton.className).toMatch(/\bh-11\b/);
+    expect(moreButton.className).not.toMatch(/\bsize-(?:9|11)\b/);
+
+    expect(screen.getByRole("link", { name: /ver loja/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^sair$/i })).toBeTruthy();
+  });
+
+  it("mantém 'Mais' visível em telas estreitas e oculta só 'opções' com hidden sm:inline (#734)", async () => {
+    render(<AdminPage />);
+    await waitFor(() => expect(screen.getByTestId("orders-tab")).toBeTruthy());
+
+    const moreButton = screen.getByRole("button", { name: /mais opções/i });
+    const hiddenSpans = Array.from(moreButton.querySelectorAll("span")).filter(
+      (span) => span.classList.contains("hidden")
+    );
+    expect(hiddenSpans).toHaveLength(1);
+
+    const suffixSpan = hiddenSpans[0];
+    expect(suffixSpan.classList.contains("hidden")).toBe(true);
+    expect(suffixSpan.classList.contains("sm:inline")).toBe(true);
+    expect(suffixSpan.textContent?.trim()).toBe("opções");
+
+    const narrowClone = moreButton.cloneNode(true) as HTMLElement;
+    narrowClone
+      .querySelectorAll("svg, .hidden, .sr-only")
+      .forEach((el) => el.remove());
+    expect(narrowClone.textContent?.trim()).toBe("Mais");
+  });
+});
+
+describe("AdminPage — compactação mobile do topo preservando md+ (#740)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    params.delete("view");
+    params.delete("aba");
+  });
+
+  it("compacta espaçamento, padding e botão Lançar produtos no celular mantendo md+ e todas as ações", async () => {
+    render(<AdminPage />);
+    await waitFor(() => expect(screen.getByTestId("orders-tab")).toBeTruthy());
+
+    const heading = screen.getByRole("heading", { name: "Painel Mix Novidades" });
+    const headerCard = heading.parentElement?.parentElement;
+    expect(headerCard).not.toBeNull();
+    expect(headerCard?.classList.contains("p-4")).toBe(true);
+    expect(headerCard?.classList.contains("md:p-6")).toBe(true);
+    expect(headerCard?.classList.contains("gap-3")).toBe(true);
+    expect(headerCard?.classList.contains("md:gap-4")).toBe(true);
+    expect(headerCard?.classList.contains("flex-col")).toBe(true);
+    expect(headerCard?.classList.contains("md:flex-row")).toBe(true);
+
+    const pageContainer = headerCard?.parentElement;
+    expect(pageContainer).not.toBeNull();
+    expect(pageContainer?.classList.contains("space-y-4")).toBe(true);
+    expect(pageContainer?.classList.contains("md:space-y-6")).toBe(true);
+    expect(pageContainer?.classList.contains("space-y-6")).toBe(false);
+
+    const launchLink = screen.getByRole("link", { name: /lançar produtos/i });
+    expect(launchLink.getAttribute("href")).toBe("/admin/lancamento");
+    expect(launchLink.classList.contains("h-11")).toBe(true);
+    expect(launchLink.classList.contains("w-auto")).toBe(true);
+    expect(launchLink.classList.contains("flex-1")).toBe(true);
+    expect(launchLink.classList.contains("text-sm")).toBe(true);
+    expect(launchLink.classList.contains("w-full")).toBe(false);
+    expect(launchLink.classList.contains("h-12")).toBe(false);
+    expect(launchLink.classList.contains("text-base")).toBe(false);
+    expect(launchLink.classList.contains("md:flex-none")).toBe(true);
+    // Classes md: redundantes com a base (h-11, w-auto, text-sm) removidas (#745).
+    expect(launchLink.classList.contains("md:h-11")).toBe(false);
+    expect(launchLink.classList.contains("md:w-auto")).toBe(false);
+    expect(launchLink.classList.contains("md:text-sm")).toBe(false);
+
+    // Nenhuma ação do cabeçalho foi escondida no celular.
+    expect(screen.getByRole("link", { name: /ver loja/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^sair$/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /mais opções/i })).toBeTruthy();
+  });
+});
