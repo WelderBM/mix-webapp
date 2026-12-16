@@ -101,8 +101,9 @@ export function paymentLabel(method: string | undefined, long = false): string {
 const ITEMS_PER_PAGE = 10;
 const FILTER_SCROLL_MARGIN_PX = 8;
 // Tolerância subpixel (zoom/DPR fracionário) para evitar rolagem espúria
-// quando getBoundingClientRect() mede até 1px além de scrollLeft/clientWidth
-// (que são inteiros no DOM) (#750).
+// quando as bordas fracionárias de getBoundingClientRect() divergem em até 1px
+// da janela visível derivada de scrollLeft (double nos navegadores modernos) e
+// clientWidth (inteiro no DOM) (#750, #754).
 const FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX = 1;
 
 /**

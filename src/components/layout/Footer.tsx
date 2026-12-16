@@ -211,7 +211,6 @@ export function Footer() {
             © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
           </span>
           <span>
-            {" "}
             {STORE_LEGAL_NAME} —{" "}
             <span className="whitespace-nowrap">CNPJ: {STORE_CNPJ}.</span>
           </span>

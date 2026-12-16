@@ -120,4 +120,27 @@ describe("Footer — linha final com CNPJ e cadeado (#752)", () => {
     expect(adminClasses).toContain("min-w-11");
     expect(adminClasses).toContain("shrink-0");
   });
+
+  it("não inicia o bloco da razão social com espaço residual (#754)", () => {
+    render(<Footer />);
+
+    const adminLink = screen.getByRole("link", {
+      name: "Acesso Administrativo",
+    });
+    const bottomLine = adminLink.closest("p");
+    expect(bottomLine).not.toBeNull();
+
+    const escapedCnpj = STORE_CNPJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const cnpjElement = screen.getByText(new RegExp(escapedCnpj));
+    const legalBlock = cnpjElement.parentElement;
+
+    expect(legalBlock).not.toBeNull();
+    expect(legalBlock?.tagName).toBe("SPAN");
+    expect(legalBlock?.parentElement).toBe(bottomLine);
+    expect(legalBlock?.textContent).toBe(
+      `${STORE_LEGAL_NAME} — CNPJ: ${STORE_CNPJ}.`
+    );
+    expect(legalBlock?.textContent?.startsWith(STORE_LEGAL_NAME)).toBe(true);
+    expect(legalBlock?.textContent).not.toMatch(/^\s/);
+  });
 });
