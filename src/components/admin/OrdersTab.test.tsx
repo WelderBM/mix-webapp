@@ -118,11 +118,48 @@ describe("OrdersTab — deep-link ?pedido= não dispara setState-durante-render"
       expect(screen.getAllByText(/Produto Teste/).length).toBeGreaterThan(0);
     });
 
-    // Item 2 da issue #73: além de expandir, o card do pedido deep-linkado
-    // precisa rolar até a tela (scrollIntoView mockado no topo do arquivo).
+    // Item 2 da issue #73: além de expandir, o card/linha do pedido
+    // deep-linkado precisa rolar até a tela (não basta o efeito do filtro
+    // ativo ter chamado scrollIntoView ao montar).
+    const scrollMock = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
     await waitFor(() => {
-      expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+      expect(scrollMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "start",
+      });
     });
+
+    const orderScrollIndices = scrollMock.mock.calls.reduce<number[]>(
+      (indices, [arg], idx) => {
+        if (
+          typeof arg === "object" &&
+          arg !== null &&
+          arg.behavior === "smooth" &&
+          arg.block === "start"
+        ) {
+          indices.push(idx);
+        }
+        return indices;
+      },
+      []
+    );
+    expect(orderScrollIndices).toHaveLength(1);
+    const scrolledOrderEl = scrollMock.mock.contexts[orderScrollIndices[0]];
+    expect(scrolledOrderEl).toBeInstanceOf(window.HTMLElement);
+    if (!(scrolledOrderEl instanceof window.HTMLElement)) {
+      throw new Error("Elemento rolado do pedido não é HTMLElement");
+    }
+    expect(scrolledOrderEl.tagName).not.toBe("BUTTON");
+    expect(
+      screen
+        .getAllByText("Maria Silva")
+        .some((node) => scrolledOrderEl.contains(node))
+    ).toBe(true);
+    expect(
+      scrolledOrderEl.contains(
+        screen.getByRole("button", { name: /^Todos \(1\)$/ })
+      )
+    ).toBe(false);
 
     expect(
       errorSpy.mock.calls.some((call) =>
@@ -542,12 +579,21 @@ describe("OrdersTab — paginação do `?pedido=` numa página > 1 (gotcha da is
       }
     );
 
+    const scrollMock = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
+
     const { rerender } = render(<OrdersTab />);
 
     await waitFor(() => {
       expect(
         replaceMock.mock.calls.some(([url]) => String(url).includes("page=2"))
       ).toBe(true);
+    });
+
+    // Na página 1 o pedido alvo ainda não montou, então a rolagem do pedido
+    // não pode ter disparado ainda (apenas a do filtro ativo).
+    expect(scrollMock).not.toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "start",
     });
 
     // O mock de router.replace só registra a chamada — simula a navegação
@@ -562,8 +608,39 @@ describe("OrdersTab — paginação do `?pedido=` numa página > 1 (gotcha da is
       );
     });
     await waitFor(() => {
-      expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+      expect(scrollMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "start",
+      });
     });
+
+    const orderScrollIndices = scrollMock.mock.calls.reduce<number[]>(
+      (indices, [arg], idx) => {
+        if (
+          typeof arg === "object" &&
+          arg !== null &&
+          arg.behavior === "smooth" &&
+          arg.block === "start"
+        ) {
+          indices.push(idx);
+        }
+        return indices;
+      },
+      []
+    );
+    expect(orderScrollIndices).toHaveLength(1);
+    const scrolledOrderEl = scrollMock.mock.contexts[orderScrollIndices[0]];
+    expect(scrolledOrderEl).toBeInstanceOf(window.HTMLElement);
+    if (!(scrolledOrderEl instanceof window.HTMLElement)) {
+      throw new Error("Elemento rolado do pedido não é HTMLElement");
+    }
+    expect(scrolledOrderEl.tagName).not.toBe("BUTTON");
+    expect(
+      screen
+        .getAllByText(target.customerName)
+        .some((node) => scrolledOrderEl.contains(node))
+    ).toBe(true);
+    expect(scrolledOrderEl.textContent).not.toContain(orders[10].customerName);
   });
 });
 
@@ -730,7 +807,7 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
     );
   });
 
-  it("rola a faixa horizontal até o filtro ativo vindo da URL e ao trocar de filtro, sem rolar a página (#745)", async () => {
+  it("chama scrollIntoView com block/inline nearest no botão de filtro ativo vindo da URL e ao trocar de filtro (#745)", async () => {
     params.set("status", "delivered");
     (firestore.onSnapshot as unknown as ReturnType<typeof vi.fn>).mockImplementation(
       (_q: unknown, callback: (snap: unknown) => void) => {
