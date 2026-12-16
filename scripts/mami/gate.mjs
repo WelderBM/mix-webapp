@@ -134,7 +134,38 @@ export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
   return { ok: true, pendente: false, motivo: null };
 }
 
-const compacto = (s) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+const compacto = (s) => (typeof s === "string" ? s : "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+const tokens = (s) => (typeof s === "string" ? s : "")
+  .normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+  .split(/[^a-z0-9]+/).filter(Boolean);
+const FAMILIAS_AGENTE = [
+  new Set(["claude", "claudecode", "anthropic"]),
+  new Set(["gemini", "antigravity", "agy", "agygemini"]),
+  new Set(["codex", "openai", "chatgpt", "gpt"]),
+];
+function familiasDe(valor) {
+  const encontradas = new Set();
+  const chaves = [...tokens(valor), compacto(valor)].map((t) => t.replace(/\d+$/, "")).filter(Boolean);
+  for (let i = 0; i < FAMILIAS_AGENTE.length; i++) {
+    if (chaves.some((k) => FAMILIAS_AGENTE[i].has(k))) encontradas.add(i);
+  }
+  return encontradas;
+}
+function conflitaIdentidade(alvo, candidato) {
+  const alvoC = compacto(alvo);
+  const candC = compacto(candidato);
+  if (!alvoC || !candC) return false;
+  if (alvoC === candC) return true;
+  const alvoTokens = tokens(alvo);
+  const candTokens = new Set(tokens(candidato));
+  if (alvoTokens.length > 0 && alvoTokens.every((t) => candTokens.has(t))) return true;
+  const famAlvo = familiasDe(alvo);
+  if (famAlvo.size > 0) {
+    const famCand = familiasDe(candidato);
+    for (const f of famAlvo) if (famCand.has(f)) return true;
+  }
+  return false;
+}
 
 // Dados REST do próprio PR. A App dedicada atesta uma única identidade,
 // fixada fora do texto do comentário. Nunca recuar para um voto anterior.
@@ -144,9 +175,9 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
     || /^(github-actions|welderbm)\[/i.test(bot) || /russell|orquestrador/.test(compacto(bot))
     || typeof chefe !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/i.test(chefe)
     || /russell|orquestrador|welderbm/.test(compacto(chefe))) return null;
-  const daApp = (item) => item.user?.type === "Bot" && item.user.login === bot;
+  const daApp = (item) => item?.user?.type === "Bot" && item.user.login === bot;
   const prefixo = "mami-veredito-chefe:";
-  const comentario = comentarios.findLast((c) => daApp(c) && c.body?.trim().startsWith(prefixo));
+  const comentario = comentarios.findLast((c) => daApp(c) && typeof c.body === "string" && c.body.trim().startsWith(prefixo));
   if (!comentario) return null;
   let voto;
   try { voto = JSON.parse(comentario.body.trim().slice(prefixo.length)); }
@@ -159,21 +190,45 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
     || voto.sha !== sha) return null;
 
   const revisao = revisoes.findLast(daApp);
+  const linhasRevisao = typeof revisao?.body === "string" ? revisao.body.split(/\r?\n/) : [];
   if (revisao?.id !== voto.review_id || revisao.commit_id !== sha || revisao.state !== "COMMENTED"
-    || !revisao.body?.startsWith(`mami-execucao: ${voto.request_id}\n`)
-    || !revisao.body.split("\n").slice(1).join("").trim()) return null;
+    || linhasRevisao[0] !== `mami-execucao: ${voto.request_id}`
+    || !linhasRevisao.slice(1).join("").trim()) return null;
+
+  const botSlug = bot.replace(/\[bot\]$/i, "");
+  const ehBot = (valor) => {
+    const c = compacto(valor);
+    return Boolean(c) && (valor === bot || c === compacto(bot) || c === compacto(botSlug));
+  };
 
   // O endpoint de commits do PR pode truncar a lista. Sem autoria
   // resolvida pelo GitHub ou com conjunto incompleto não há independência.
   if (!total || commits.length !== total || commits.at(-1)?.sha !== sha) return null;
   for (const c of commits) {
+    if (!c || typeof c !== "object") return null;
     const autor = c.author?.login;
-    if (!autor || autor === bot || compacto(autor) === compacto(chefe)
-      || compacto(autor) === compacto(bot.replace(/\[bot\]$/, ""))) return null;
-    const nomes = [c.commit.author.name, ...Array.from(
-      c.commit.message.matchAll(/^Co-authored-by:\s*([^<\n]+)/gim), (m) => m[1],
-    )];
-    if (nomes.some((nome) => !compacto(nome) || compacto(nome) === compacto(chefe))) return null;
+    if (typeof autor !== "string" || !compacto(autor) || ehBot(autor) || conflitaIdentidade(chefe, autor)) return null;
+    if (c.committer != null) {
+      if (typeof c.committer !== "object" || Array.isArray(c.committer)) return null;
+      const committer = c.committer.login;
+      if (committer != null) {
+        if (typeof committer !== "string" || !compacto(committer)
+          || ehBot(committer) || conflitaIdentidade(chefe, committer)) return null;
+      }
+    }
+    if (!c.commit || typeof c.commit !== "object") return null;
+    const autorNome = c.commit.author?.name;
+    const mensagem = c.commit.message;
+    if (typeof autorNome !== "string" || typeof mensagem !== "string") return null;
+    if (c.commit.committer != null && (typeof c.commit.committer !== "object" || Array.isArray(c.commit.committer))) return null;
+    const committerNome = c.commit.committer?.name;
+    if (committerNome != null && typeof committerNome !== "string") return null;
+    const nomes = [
+      autorNome,
+      ...(committerNome != null ? [committerNome] : []),
+      ...Array.from(mensagem.matchAll(/^Co-authored-by:\s*([^\r\n]*)/gim), (m) => m[1].split("<")[0]),
+    ];
+    if (nomes.some((nome) => !compacto(nome) || ehBot(nome) || conflitaIdentidade(chefe, nome))) return null;
   }
   const implementador = commits[0].author.login;
   // Achados reais ficam vermelhos. Evidência inválida fica pendente.

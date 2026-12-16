@@ -285,6 +285,89 @@ describe("entrada REST do mami/gate (#681)", () => {
     for (const dados of [{ commit_id: "b".repeat(40) }, { user: { login: "alice" } }, { state: "DISMISSED" }])
       expect(estado({ revisoes: [{ ...review, ...dados }] })).toBe("pendente");
   });
+  it("aceita CRLF no corpo da revisão REST sem afrouxar vínculo de request_id (I2)", () => {
+    for (const body of [
+      "mami-execucao: req-681-01\r\nParecer #675",
+      "mami-execucao: req-681-01\r\n\r\nParecer #675\r\n",
+    ]) expect(estado({ revisoes: [{ ...review, body }] })).toBe("liberado");
+    for (const body of [
+      "mami-execucao: req-681-01-extra\r\nParecer #675",
+      "mami-execucao: req-681-01 \r\nParecer #675",
+      "mami-execucao: req-681-01",
+      "mami-execucao: req-681-01\r\n   \r\n",
+      null,
+    ]) expect(estado({ revisoes: [{ ...review, body }] })).toBe("pendente");
+  });
+  it("barra trailers Co-Authored-By reais, autores equivalentes e committer bot (I4)", () => {
+    const commitMsg = (message, extras = {}) => ({
+      sha,
+      author: { login: "WelderBM" },
+      committer: { login: "WelderBM" },
+      commit: { author: { name: "Welder Barroso de Melo" }, committer: { name: "Welder Barroso de Melo" }, message },
+      ...extras,
+    });
+    const comChefe = (chefeNome, commits) => estado({
+      chefe: chefeNome,
+      total: commits.length,
+      commits,
+      comentarios: [comentario({ chefe: chefeNome })],
+    });
+    // claude-code bloqueado por trailers/autores reais de Claude
+    for (const msg of [
+      "fix: ajuste\n\nCo-Authored-By: Claude Code (implementador, modo texto via Russell)",
+      "fix: ajuste\r\n\r\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    ]) expect(comChefe("claude-code", [commitMsg(msg)])).toBe("pendente");
+    expect(comChefe("claude-code", [commitMsg("fix: ajuste", {
+      commit: { author: { name: "Claude Code (implementador)" }, message: "fix: ajuste" },
+    })])).toBe("pendente");
+
+    // agy-gemini bloqueado por trailers/autores reais de Antigravity/Gemini
+    for (const msg of [
+      "fix: ajuste\n\nCo-Authored-By: Antigravity (Gemini) <noreply@google.com>",
+      "fix: ajuste\n\nCo-Authored-By: Gemini (Antigravity) <noreply@google.com>",
+      "fix: ajuste\n\nCo-Authored-By: Antigravity <noreply@google.com>",
+    ]) expect(comChefe("agy-gemini", [commitMsg(msg)])).toBe("pendente");
+    expect(comChefe("agy-gemini", [commitMsg("fix: ajuste", {
+      commit: { author: { name: "Antigravity (Gemini)" }, message: "fix: ajuste" },
+    })])).toBe("pendente");
+
+    // codex bloqueado por trailers/autores reais de Codex
+    for (const msg of [
+      "fix: ajuste\n\nCo-Authored-By: Codex <noreply@openai.com>",
+      "fix: ajuste\n\nCo-Authored-By: OpenAI Codex <noreply@openai.com>",
+    ]) expect(comChefe("codex", [commitMsg(msg)])).toBe("pendente");
+
+    // committer da App/bot ou do próprio chefe é barrado; committer legítimo passa
+    for (const committer of [{ login: bot }, { login: "mix-parecer" }, { login: "agy-gemini" }])
+      expect(comChefe("agy-gemini", [commitMsg("fix: ajuste", { committer })])).toBe("pendente");
+    expect(comChefe("agy-gemini", [commitMsg("fix: ajuste", {
+      commit: { author: { name: "Welder Barroso de Melo" }, committer: { name: bot }, message: "fix: ajuste" },
+    })])).toBe("pendente");
+    expect(comChefe("agy-gemini", [commitMsg("fix: ajuste\n\nCo-Authored-By: <noreply@example.com>")])).toBe("pendente");
+
+    // revisão cruzada entre agentes distintos continua liberada
+    expect(comChefe("agy-gemini", [commitMsg(
+      "fix: ajuste\n\nCo-Authored-By: Codex <noreply@openai.com>",
+      { committer: { login: "web-flow" } },
+    )])).toBe("liberado");
+    expect(comChefe("agy-gemini", [commitMsg(
+      "fix: ajuste\n\nCo-Authored-By: Claude Code (implementador, modo texto via Russell)",
+      { committer: null },
+    )])).toBe("liberado");
+    expect(comChefe("claude-code", [commitMsg(
+      "fix: ajuste\n\nCo-Authored-By: Antigravity (Gemini) <noreply@google.com>",
+    )])).toBe("liberado");
+  });
+  it("falha fechado sem exceção quando commit tem author/message ausentes ou malformados", () => {
+    for (const ruim of [
+      null,
+      { sha, author: { login: "alice" } },
+      { sha, author: { login: "alice" }, commit: {} },
+      { sha, author: { login: "alice" }, commit: { author: null, message: "" } },
+      { sha, author: { login: "alice" }, commit: { author: { name: "alice" }, message: null } },
+      { sha, author: { login: "alice" }, commit: { author: { name: "alice" }, message: "" }, committer: "bot" },
+    ]) expect(estado({ total: 1, commits: [ruim] })).toBe("pendente");
+  });
 });
 
 it("o caminho automático exige sucesso do mesmo PR e fixa o head no merge", () => {
@@ -293,8 +376,10 @@ it("o caminho automático exige sucesso do mesmo PR e fixa o head no merge", () 
   const auto = workflow("claude-pr-review");
   expect(gate).toContain('external_id="pr-$PR"');
   expect(gate).toContain("vars.MAMI_CHEFE_BOT");
-  expect(auto).toContain('commits/$SHA/check-runs?check_name=mami%2Fgate');
-  expect(auto).toContain('.external_id == $id');
+  expect(gate).toContain("/tmp/comentarios.json");
+  expect(gate).not.toContain('gh pr view "$PR" --json comments');
+  expect(auto).toContain('gh api --paginate "repos/$GH_REPO/commits/$SHA/check-runs?check_name=mami%2Fgate&filter=all&per_page=100"');
+  expect(auto).toContain('jq -se --arg id "pr-$PR" \'[.[].check_runs[] | select(.app.slug == "github-actions" and .external_id == $id)]');
   expect(auto).toContain('max_by(.id) | .status == "completed" and .conclusion == "success"');
   expect(auto).toContain('gh pr merge "$PR" --merge --match-head-commit "$SHA"');
 });
