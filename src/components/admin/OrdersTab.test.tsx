@@ -2262,4 +2262,391 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
 
     scrollToSpy.mockRestore();
   });
+
+  it("corrige uma vez a posição do filtro ativo após o indício montar na primeira pintura com ?status= quando a largura real (60px) excede o fallback de 42px (#764)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+
+    // 1. ?status=ready ([316, 452]) com degradê real de 60px:
+    // antes de o indício montar usa fallback 42 + 8 = 50 => 452 - 320 + 50 = 182
+    // (ainda fica 10px sob o degradê real [442, 502]). Assim que o indício monta
+    // com 60px, corrige uma única vez para 452 - 320 + (60 + 8) = 200.
+    params.set("status", "ready");
+    const restoreOffscreen = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 170, width: 100 },
+        "Pronto p/ Entrega": { left: 316, width: 136 },
+        "Saiu p/ Entrega": { left: 460, width: 120 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+    let firstRender: ReturnType<typeof render> | undefined;
+    try {
+      firstRender = render(<OrdersTab />);
+      const readyButton = await screen.findByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const filterRow = readyButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(200);
+      });
+
+      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+      expect(scrollToSpy).toHaveBeenNthCalledWith(1, { left: 182 });
+      expect(scrollToSpy).toHaveBeenNthCalledWith(2, { left: 200 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(scrollToSpy.mock.contexts[1]).toBe(filterRow);
+      expect(452).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 60);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      firstRender?.unmount();
+      restoreOffscreen();
+      params.delete("status");
+      scrollToSpy.mockClear();
+    }
+
+    // 2. ?status=preparing ([170, 270]) com degradê real de 60px:
+    // com fallback de 42px ([0, 278]) parece visível e não rola na primeira
+    // passagem; ao montar o indício de 60px ([0, 260]), corrige uma única vez
+    // para 270 - 320 + (60 + 8) = 18.
+    params.set("status", "preparing");
+    const restoreUnderRealHint = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 170, width: 100 },
+        "Pronto p/ Entrega": { left: 316, width: 136 },
+      },
+    });
+    let secondRender: ReturnType<typeof render> | undefined;
+    try {
+      secondRender = render(<OrdersTab />);
+      const preparingButton = await screen.findByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const filterRow = preparingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(18);
+      });
+
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 18 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(270).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 60);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      secondRender?.unmount();
+      restoreUnderRealHint();
+      params.delete("status");
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("não dispara scroll extra após o indício montar quando o filtro ativo já fica fora do degradê real, sem ?status= ou sem transbordo (#764)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+
+    // 1. ?status=ready com largura real menor (30px): após o scroll inicial
+    // pelo fallback (182), o botão [316, 452] já fica bem fora do degradê real
+    // [472, 502] — nenhuma segunda rolagem deve ocorrer.
+    params.set("status", "ready");
+    const restoreSmallerHint = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 30,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        "Pronto p/ Entrega": { left: 316, width: 136 },
+      },
+    });
+    let firstRender: ReturnType<typeof render> | undefined;
+    try {
+      firstRender = render(<OrdersTab />);
+      const readyButton = await screen.findByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const filterRow = readyButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 182 });
+      expect(filterRow.scrollLeft).toBe(182);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      firstRender?.unmount();
+      restoreSmallerHint();
+      params.delete("status");
+      scrollToSpy.mockClear();
+    }
+
+    // 2. ?status=pending ([92, 192]) já visível fora do degradê real de 60px
+    // ([0, 260]): nenhum scroll inicial nem pós-montagem.
+    params.set("status", "pending");
+    const restoreVisibleWithStatus = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+      },
+    });
+    let secondRender: ReturnType<typeof render> | undefined;
+    try {
+      secondRender = render(<OrdersTab />);
+      const pendingButton = await screen.findByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const filterRow = pendingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      secondRender?.unmount();
+      restoreVisibleWithStatus();
+      params.delete("status");
+      scrollToSpy.mockClear();
+    }
+
+    // 3. Sem ?status= na URL ("all", [4, 84]) com degradê real de 60px:
+    // nenhum scroll ao montar o indício.
+    const restoreNoStatus = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+      },
+    });
+    let thirdRender: ReturnType<typeof render> | undefined;
+    try {
+      thirdRender = render(<OrdersTab />);
+      const allButton = await screen.findByRole("button", {
+        name: /^Todos \(1\)$/,
+      });
+      const filterRow = allButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      thirdRender?.unmount();
+      restoreNoStatus();
+      scrollToSpy.mockClear();
+    }
+
+    // 4. Desktop sem transbordo (scrollWidth === clientWidth) com ?status=ready:
+    // indício não monta e nenhuma rolagem ocorre.
+    params.set("status", "ready");
+    const restoreDesktop = mockFilterStripLayout({
+      clientWidth: 800,
+      scrollWidth: 800,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        "Pronto p/ Entrega": { left: 840, width: 136 },
+      },
+    });
+    let fourthRender: ReturnType<typeof render> | undefined;
+    try {
+      fourthRender = render(<OrdersTab />);
+      const readyButton = await screen.findByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const filterRow = readyButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      expect(
+        screen.queryByTestId("orders-filter-scroll-hint")
+      ).not.toBeInTheDocument();
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      fourthRender?.unmount();
+      restoreDesktop();
+      params.delete("status");
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("não repete a correção pós-montagem nem desfaz rolagem manual ao remontar o indício por scroll ou resize (#764)", async () => {
+    mockSnapshotWith([makeOrder({ status: "delivered" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+
+    // 1. Após a correção única de ?status=ready (182 -> 200), rolar manualmente
+    // até o fim (desmonta o indício) e voltar ao início (remonta o indício),
+    // ou redimensionar para desktop e voltar para mobile, nunca puxa de volta.
+    params.set("status", "ready");
+    let currentClientWidth = 320;
+    const isFilterStrip = (el: unknown): el is HTMLElement =>
+      el instanceof window.HTMLElement &&
+      el.classList.contains("overflow-x-auto");
+
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        "Pronto p/ Entrega": { left: 316, width: 136 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+    const dynamicClientWidthSpy = vi
+      .spyOn(window.HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isFilterStrip(this) ? currentClientWidth : 0;
+      });
+    let firstRender: ReturnType<typeof render> | undefined;
+    try {
+      firstRender = render(<OrdersTab />);
+      const readyButton = await screen.findByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const filterRow = readyButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await screen.findByTestId("orders-filter-scroll-hint");
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(200);
+      });
+      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+
+      scrollToSpy.mockClear();
+
+      // Rolagem manual até o fim: indício desmonta.
+      filterRow.scrollLeft = 380;
+      fireEvent.scroll(filterRow);
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+
+      // Rolagem manual de volta ao início: indício remonta, mas não pode
+      // re-rolar o filtro ativo nem desfazer scrollLeft=0.
+      filterRow.scrollLeft = 0;
+      fireEvent.scroll(filterRow);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+
+      // Resize para desktop (desmonta o indício) e volta para mobile (remonta):
+      // também não pode re-rolar nem desfazer a posição manual.
+      currentClientWidth = 720;
+      fireEvent(window, new Event("resize"));
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+
+      currentClientWidth = 320;
+      fireEvent(window, new Event("resize"));
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      firstRender?.unmount();
+      dynamicClientWidthSpy.mockRestore();
+      restoreLayout();
+      params.delete("status");
+      scrollToSpy.mockClear();
+    }
+
+    // 2. ?status=delivered clampa no fim da faixa (380), onde o indício não
+    // monta na primeira pintura: quando o usuário rolar manualmente para a
+    // esquerda e o indício montar pela primeira vez, não pode puxar de volta.
+    params.set("status", "delivered");
+    const restoreEndClamp = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+    let secondRender: ReturnType<typeof render> | undefined;
+    try {
+      secondRender = render(<OrdersTab />);
+      const deliveredButton = await screen.findByRole("button", {
+        name: /^Entregues \(1\)$/,
+      });
+      const filterRow = deliveredButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(380);
+      });
+      expect(
+        screen.queryByTestId("orders-filter-scroll-hint")
+      ).not.toBeInTheDocument();
+
+      scrollToSpy.mockClear();
+
+      filterRow.scrollLeft = 100;
+      fireEvent.scroll(filterRow);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(100);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      secondRender?.unmount();
+      restoreEndClamp();
+      params.delete("status");
+      scrollToSpy.mockRestore();
+    }
+  });
 });
