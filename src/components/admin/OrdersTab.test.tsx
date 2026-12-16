@@ -118,11 +118,48 @@ describe("OrdersTab — deep-link ?pedido= não dispara setState-durante-render"
       expect(screen.getAllByText(/Produto Teste/).length).toBeGreaterThan(0);
     });
 
-    // Item 2 da issue #73: além de expandir, o card do pedido deep-linkado
-    // precisa rolar até a tela (scrollIntoView mockado no topo do arquivo).
+    // Item 2 da issue #73: além de expandir, o card/linha do pedido
+    // deep-linkado precisa rolar até a tela (não basta o efeito do filtro
+    // ativo ter chamado scrollIntoView ao montar).
+    const scrollMock = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
     await waitFor(() => {
-      expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+      expect(scrollMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "start",
+      });
     });
+
+    const orderScrollIndices = scrollMock.mock.calls.reduce<number[]>(
+      (indices, [arg], idx) => {
+        if (
+          typeof arg === "object" &&
+          arg !== null &&
+          arg.behavior === "smooth" &&
+          arg.block === "start"
+        ) {
+          indices.push(idx);
+        }
+        return indices;
+      },
+      []
+    );
+    expect(orderScrollIndices).toHaveLength(1);
+    const scrolledOrderEl = scrollMock.mock.contexts[orderScrollIndices[0]];
+    expect(scrolledOrderEl).toBeInstanceOf(window.HTMLElement);
+    if (!(scrolledOrderEl instanceof window.HTMLElement)) {
+      throw new Error("Elemento rolado do pedido não é HTMLElement");
+    }
+    expect(scrolledOrderEl.tagName).not.toBe("BUTTON");
+    expect(
+      screen
+        .getAllByText("Maria Silva")
+        .some((node) => scrolledOrderEl.contains(node))
+    ).toBe(true);
+    expect(
+      scrolledOrderEl.contains(
+        screen.getByRole("button", { name: /^Todos \(1\)$/ })
+      )
+    ).toBe(false);
 
     expect(
       errorSpy.mock.calls.some((call) =>
@@ -542,12 +579,21 @@ describe("OrdersTab — paginação do `?pedido=` numa página > 1 (gotcha da is
       }
     );
 
+    const scrollMock = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
+
     const { rerender } = render(<OrdersTab />);
 
     await waitFor(() => {
       expect(
         replaceMock.mock.calls.some(([url]) => String(url).includes("page=2"))
       ).toBe(true);
+    });
+
+    // Na página 1 o pedido alvo ainda não montou, então a rolagem do pedido
+    // não pode ter disparado ainda (apenas a do filtro ativo).
+    expect(scrollMock).not.toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "start",
     });
 
     // O mock de router.replace só registra a chamada — simula a navegação
@@ -562,8 +608,39 @@ describe("OrdersTab — paginação do `?pedido=` numa página > 1 (gotcha da is
       );
     });
     await waitFor(() => {
-      expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+      expect(scrollMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "start",
+      });
     });
+
+    const orderScrollIndices = scrollMock.mock.calls.reduce<number[]>(
+      (indices, [arg], idx) => {
+        if (
+          typeof arg === "object" &&
+          arg !== null &&
+          arg.behavior === "smooth" &&
+          arg.block === "start"
+        ) {
+          indices.push(idx);
+        }
+        return indices;
+      },
+      []
+    );
+    expect(orderScrollIndices).toHaveLength(1);
+    const scrolledOrderEl = scrollMock.mock.contexts[orderScrollIndices[0]];
+    expect(scrolledOrderEl).toBeInstanceOf(window.HTMLElement);
+    if (!(scrolledOrderEl instanceof window.HTMLElement)) {
+      throw new Error("Elemento rolado do pedido não é HTMLElement");
+    }
+    expect(scrolledOrderEl.tagName).not.toBe("BUTTON");
+    expect(
+      screen
+        .getAllByText(target.customerName)
+        .some((node) => scrolledOrderEl.contains(node))
+    ).toBe(true);
+    expect(scrolledOrderEl.textContent).not.toContain(orders[10].customerName);
   });
 });
 
@@ -707,9 +784,13 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
     expect(filterRow?.classList.contains("flex-nowrap")).toBe(true);
     expect(filterRow?.classList.contains("flex-wrap")).toBe(false);
     expect(filterRow?.classList.contains("overflow-x-auto")).toBe(true);
+    expect(filterRow?.classList.contains("-mt-1")).toBe(true);
+    expect(filterRow?.classList.contains("pt-1")).toBe(true);
     expect(filterRow?.classList.contains("pb-1")).toBe(true);
+    expect(filterRow?.classList.contains("md:mt-0")).toBe(true);
     expect(filterRow?.classList.contains("md:flex-wrap")).toBe(true);
     expect(filterRow?.classList.contains("md:overflow-visible")).toBe(true);
+    expect(filterRow?.classList.contains("md:pt-0")).toBe(true);
     expect(filterRow?.classList.contains("md:pb-0")).toBe(true);
 
     for (const button of filterButtons) {
@@ -724,5 +805,101 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       expect.stringContaining("status=pending"),
       { scroll: false }
     );
+  });
+
+  it("chama scrollIntoView com block/inline nearest no botão de filtro ativo vindo da URL e ao trocar de filtro (#745)", async () => {
+    params.set("status", "delivered");
+    (firestore.onSnapshot as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      (_q: unknown, callback: (snap: unknown) => void) => {
+        callback({
+          docChanges: () => [],
+          docs: [makeOrder({ status: "delivered" })].map((o) => ({
+            id: o.id,
+            data: () => o,
+          })),
+        });
+        return () => {};
+      }
+    );
+
+    const scrollMock = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
+
+    render(<OrdersTab />);
+
+    const deliveredButton = await screen.findByRole("button", {
+      name: /^Entregues \(1\)$/,
+    });
+    const readyButton = screen.getByRole("button", {
+      name: /^Pronto p\/ Entrega \(0\)$/,
+    });
+
+    await waitFor(() => {
+      expect(scrollMock).toHaveBeenCalledTimes(1);
+    });
+    expect(scrollMock).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+    expect(scrollMock.mock.contexts[0]).toBe(deliveredButton);
+
+    scrollMock.mockClear();
+
+    fireEvent.click(readyButton);
+    await waitFor(() => {
+      expect(scrollMock).toHaveBeenCalledTimes(1);
+    });
+    expect(scrollMock).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+    expect(scrollMock.mock.contexts[0]).toBe(readyButton);
+  });
+
+  it("não falha em ambiente sem scrollIntoView ao montar ou trocar o filtro (#745)", async () => {
+    params.set("status", "delivered");
+    (firestore.onSnapshot as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      (_q: unknown, callback: (snap: unknown) => void) => {
+        callback({
+          docChanges: () => [],
+          docs: [makeOrder({ status: "delivered" })].map((o) => ({
+            id: o.id,
+            data: () => o,
+          })),
+        });
+        return () => {};
+      }
+    );
+
+    const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
+    Object.defineProperty(window.HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const deliveredButton = await screen.findByRole("button", {
+        name: /^Entregues \(1\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(0\)$/,
+      });
+
+      expect(deliveredButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(() => fireEvent.click(pendingButton)).not.toThrow();
+      expect(pendingButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(replaceMock).toHaveBeenCalledWith(
+        expect.stringContaining("status=pending"),
+        { scroll: false }
+      );
+    } finally {
+      Object.defineProperty(window.HTMLElement.prototype, "scrollIntoView", {
+        configurable: true,
+        writable: true,
+        value: originalScrollIntoView,
+      });
+    }
   });
 });

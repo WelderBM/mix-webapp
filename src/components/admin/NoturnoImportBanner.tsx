@@ -58,7 +58,7 @@ export function NoturnoImportBanner({ periodDays }: { periodDays?: number }) {
           <p className="text-sm font-semibold leading-tight text-amber-900 md:text-base md:leading-normal">
             Hora de atualizar o estoque
           </p>
-          <p className="text-xs leading-snug text-amber-900 md:text-sm md:leading-normal">
+          <p className="text-xs leading-snug text-amber-900 md:text-sm md:leading-5">
             {when} Baixe o Excel no Noturno e importe aqui (lembrete a cada{" "}
             {importPeriodDays(periodDays)} dias).
           </p>

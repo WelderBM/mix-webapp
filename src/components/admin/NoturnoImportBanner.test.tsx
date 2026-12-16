@@ -64,11 +64,17 @@ describe("NoturnoImportBanner (#416)", () => {
 
     const title = screen.getByText("Hora de atualizar o estoque");
     expect(title.classList.contains("text-sm")).toBe(true);
+    expect(title.classList.contains("leading-tight")).toBe(true);
     expect(title.classList.contains("md:text-base")).toBe(true);
+    expect(title.classList.contains("md:leading-normal")).toBe(true);
 
     const description = screen.getByText(/ainda não foi importado/);
     expect(description.classList.contains("text-xs")).toBe(true);
+    expect(description.classList.contains("leading-snug")).toBe(true);
     expect(description.classList.contains("md:text-sm")).toBe(true);
+    // Restaura o line-height desktop de text-sm (20px = leading-5) anterior ao #744 (#745).
+    expect(description.classList.contains("md:leading-5")).toBe(true);
+    expect(description.classList.contains("md:leading-normal")).toBe(false);
 
     const cta = screen.getByRole("link", { name: "Importar agora" });
     expect(cta.getAttribute("href")).toBe("/admin/lancamento/importar");
