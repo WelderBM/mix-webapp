@@ -48,6 +48,23 @@ describe("StoreMapEmbed (#731)", () => {
     expect(bar?.getAttribute("aria-hidden")).toBeNull();
   });
 
+  it("garante alvo de toque mínimo de 44px (min-h-11) no link Abrir no mapa sem quebrar truncamento nem linha (#734)", () => {
+    render(<StoreMapEmbed />);
+
+    const link = screen.getByRole("link", { name: /Abrir no mapa/i });
+    const linkClasses = link.className.split(/\s+/);
+
+    expect(linkClasses).toContain("min-h-11");
+    expect(linkClasses).not.toContain("min-h-9");
+    expect(linkClasses).toContain("shrink-0");
+    expect(linkClasses).toContain("whitespace-nowrap");
+
+    const address = screen.getByText(STORE_MAP_SHORT_ADDRESS);
+    const addressClasses = address.className.split(/\s+/);
+    expect(addressClasses).toContain("min-w-0");
+    expect(addressClasses).toContain("truncate");
+  });
+
   it("fixa a ordem das camadas (fallback z-0 atrás, iframe z-10 no meio, faixa z-20 acima) sem foco encoberto e sem duplicação em leitor de tela", () => {
     const { container } = render(<StoreMapEmbed />);
     const root = container.firstElementChild;

@@ -42,7 +42,7 @@ export function StoreMapEmbed({
         aria-hidden="true"
         data-map-layer="fallback"
         className={cn(
-          "absolute inset-0 z-0 flex flex-col items-center justify-center gap-2 bg-[#FFF5F5] px-6 py-6 pb-16 text-center text-[#6B0F1A]",
+          "absolute inset-0 z-0 flex flex-col items-center justify-center gap-2 bg-[#FFF5F5] px-6 py-6 pb-20 text-center text-[#6B0F1A]",
           overlay != null && "pt-12"
         )}
       >
@@ -75,7 +75,7 @@ export function StoreMapEmbed({
         data-map-layer="bar"
         className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-20 flex justify-center"
       >
-        <div className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-xl border border-[#6B0F1A]/15 bg-white/95 pl-3 pr-1.5 py-1 text-left shadow-md backdrop-blur-sm">
+        <div className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-xl border border-[#6B0F1A]/15 bg-white/95 pl-3 pr-1.5 py-1.5 text-left shadow-md backdrop-blur-sm">
           <MapPin
             size={14}
             className="shrink-0 text-[#B30F1F]"
@@ -91,7 +91,7 @@ export function StoreMapEmbed({
             href={STORE_MAPS_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-[#B30F1F] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#E3141E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E3141E] focus-visible:ring-offset-2"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-[#B30F1F] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#E3141E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E3141E] focus-visible:ring-offset-2"
           >
             Abrir no mapa
           </a>
