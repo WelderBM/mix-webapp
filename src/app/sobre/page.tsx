@@ -14,7 +14,7 @@ export const revalidate = 600;
 export const metadata: Metadata = {
   title: "Sobre a Mix Novidades | Loja física em Boa Vista - RR",
   description:
-    "Conheça a Mix Novidades: loja física em Boa Vista - RR há 22 anos, com endereço, telefone, horários e como funciona o pedido pelo WhatsApp.",
+    "Conheça a Mix Novidades: loja física em Boa Vista - RR há mais de 23 anos, com endereço, telefone, horários e como funciona o pedido pelo WhatsApp.",
   alternates: { canonical: "/sobre" },
 };
 
@@ -38,11 +38,12 @@ export default async function SobrePage() {
           </h1>
           <p className="text-lg text-slate-700 leading-relaxed">
             A Mix Novidades é uma loja física de bairro em Boa Vista, Roraima,
-            com 22 anos de história. Vendemos presentes, embalagens,
-            papelaria, canecas, brinquedos, utilidades e itens para festas.
-            É uma loja de família: a proprietária cuida da loja, e o filho
-            dela, Welder, é quem cuida da divulgação, do site e das redes
-            sociais — por isso é ele quem você pode ver respondendo online.
+            aberta desde 2003, com mais de 23 anos de história. Vendemos
+            presentes, embalagens, papelaria, canecas, brinquedos, utilidades e
+            itens para festas. É uma loja de família: a proprietária cuida da
+            loja, e o filho dela, Welder, é quem cuida da divulgação, do site e
+            das redes sociais — por isso é ele quem você pode ver respondendo
+            online.
           </p>
         </div>
       </section>
