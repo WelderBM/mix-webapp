@@ -1025,22 +1025,23 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
 
       expect(scrollToSpy).not.toHaveBeenCalled();
 
-      // Faixa já rolada em 110px (área visível [110, 430]):
+      // Faixa já rolada em 110px (área visível [110, 430], degradê [388, 430]):
       // "Pronto p/ Entrega" ocupa [316, 452] — parcialmente visível e cortado
-      // em 22px na borda direita => precisa rolar para 452 - 320 + 8 = 140.
+      // em 22px na borda direita => com margem direita do degradê (42 + 8 = 50),
+      // rola para 452 - 320 + 50 = 182.
       filterRow.scrollLeft = 110;
       fireEvent.click(readyButton);
       await waitFor(() => {
         expect(scrollToSpy).toHaveBeenCalledTimes(1);
       });
-      expect(scrollToSpy).toHaveBeenCalledWith({ left: 140 });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 182 });
       expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
-      expect(filterRow.scrollLeft).toBe(140);
+      expect(filterRow.scrollLeft).toBe(182);
       expect(scrollIntoViewMock).not.toHaveBeenCalled();
 
       scrollToSpy.mockClear();
 
-      // Com scrollLeft=140 (visível [140, 460]), "Pendentes" [92, 192] fica
+      // Com scrollLeft=182 (visível [182, 502]), "Pendentes" [92, 192] fica
       // parcialmente cortado à esquerda => rola para 92 - 8 = 84.
       fireEvent.click(pendingButton);
       await waitFor(() => {
@@ -1181,8 +1182,10 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       });
       const filterRow = deliveredButton.parentElement;
 
+      // Entregues [480, 580] em [0, 300] (scrollWidth=600): 580 - 300 + 50 = 330,
+      // limitado ao maxScrollLeft (300), onde o indício da direita some.
       await waitFor(() => {
-        expect(filterRow?.scrollLeft).toBe(288);
+        expect(filterRow?.scrollLeft).toBe(300);
       });
       expect(scrollIntoViewMock).not.toHaveBeenCalled();
     } finally {
@@ -1251,9 +1254,10 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       buttons: {
         Todos: { left: 4, width: 80 },
         Pendentes: { left: 99.5, width: 100 },
-        Preparando: { left: 210.25, width: 110.25 },
+        Preparando: { left: 168.25, width: 110.25 },
         "Pronto p/ Entrega": { left: 99, width: 130 },
-        "Saiu p/ Entrega": { left: 311, width: 110 },
+        "Saiu p/ Entrega": { left: 269, width: 110 },
+        Entregues: { left: 578.5, width: 102 },
       },
     });
 
@@ -1272,19 +1276,22 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       const outButton = screen.getByRole("button", {
         name: /^Saiu p\/ Entrega \(0\)$/,
       });
+      const deliveredButton = screen.getByRole("button", {
+        name: /^Entregues \(0\)$/,
+      });
       const filterRow = preparingButton.parentElement;
       expect(filterRow).not.toBeNull();
       if (!filterRow) throw new Error("Faixa de filtros não encontrada");
 
-      // Com scrollLeft=0 (visível [0, 320]), "Preparando" termina em 320.5
-      // (+0.5px de arredondamento subpixel além da borda direita): não deve rolar.
+      // Com scrollLeft=0 (área útil livre do degradê de 42px: [0, 278]),
+      // "Preparando" termina em 278.5 (+0.5px subpixel): não deve rolar.
       fireEvent.click(preparingButton);
       expect(preparingButton.classList.contains("bg-slate-800")).toBe(true);
       expect(scrollToSpy).not.toHaveBeenCalled();
       expect(filterRow.scrollLeft).toBe(0);
       expect(scrollIntoViewMock).not.toHaveBeenCalled();
 
-      // Com scrollLeft=100 (visível [100, 420]), "Pendentes" começa em 99.5
+      // Com scrollLeft=100 (área útil [100, 378]), "Pendentes" começa em 99.5
       // (-0.5px antes da borda esquerda): dentro da tolerância, não deve rolar.
       filterRow.scrollLeft = 100;
       fireEvent.click(pendingButton);
@@ -1293,7 +1300,7 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       expect(filterRow.scrollLeft).toBe(100);
       expect(scrollIntoViewMock).not.toHaveBeenCalled();
 
-      // No limite exato da tolerância (+1px na borda direita: 421 vs 420 e
+      // No limite exato da tolerância (+1px na borda direita útil: 379 vs 378 e
       // -1px na borda esquerda: 99 vs 100): também não deve disparar rolagem.
       fireEvent.click(outButton);
       expect(outButton.classList.contains("bg-slate-800")).toBe(true);
@@ -1305,6 +1312,15 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       expect(readyButton.classList.contains("bg-slate-800")).toBe(true);
       expect(scrollToSpy).not.toHaveBeenCalled();
       expect(filterRow.scrollLeft).toBe(100);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+
+      // No fim da faixa (scrollLeft=360, sem indício à direita, visível [360, 680]),
+      // "Entregues" termina em 680.5 (+0.5px subpixel): não deve rolar.
+      filterRow.scrollLeft = 360;
+      fireEvent.click(deliveredButton);
+      expect(deliveredButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(360);
       expect(scrollIntoViewMock).not.toHaveBeenCalled();
     } finally {
       restoreLayout();
@@ -1326,7 +1342,7 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       buttons: {
         Todos: { left: 4, width: 80 },
         Pendentes: { left: 98.5, width: 100 },
-        "Pronto p/ Entrega": { left: 291.5, width: 130 },
+        "Pronto p/ Entrega": { left: 249.5, width: 130 },
       },
     });
 
@@ -1343,9 +1359,9 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       expect(filterRow).not.toBeNull();
       if (!filterRow) throw new Error("Faixa de filtros não encontrada");
 
-      // Com scrollLeft=100 (visível [100, 420]), "Pronto p/ Entrega" termina em
-      // 421.5 (+1.5px além da borda direita > tolerância de 1px) => rola para
-      // 421.5 - 320 + 8 = 109.5.
+      // Com scrollLeft=100 (área útil livre do degradê de 42px: [100, 378]),
+      // "Pronto p/ Entrega" termina em 379.5 (+1.5px além da borda útil >
+      // tolerância de 1px) => rola para 379.5 - 320 + 50 = 109.5.
       filterRow.scrollLeft = 100;
       fireEvent.click(readyButton);
       await waitFor(() => {
@@ -1561,6 +1577,155 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
     } finally {
       dynamicClientWidthSpy.mockRestore();
       restoreLayout();
+    }
+  });
+
+  it("auto-scroll de filtro intermediário oculto à direita mantém o botão fora dos 42px do degradê com indício visível (#758)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 200, width: 108 },
+        "Pronto p/ Entrega": { left: 316, width: 136 },
+        "Saiu p/ Entrega": { left: 460, width: 120 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const readyButton = await screen.findByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const deliveredButton = screen.getByRole("button", {
+        name: /^Entregues \(0\)$/,
+      });
+      const filterRow = readyButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      // "Pronto p/ Entrega" ocupa [316, 452] e está oculto à direita com scrollLeft=0.
+      // Com degradê de 42px + margem de 8px (= 50px): 452 - 320 + 50 = 182.
+      // Nova janela [182, 502]; degradê em [460, 502] => botão [316, 452] fica 8px fora do degradê.
+      fireEvent.click(readyButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 182 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(182);
+      expect(452).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 42);
+      expect(
+        screen.getByTestId("orders-filter-scroll-hint")
+      ).toBeInTheDocument();
+
+      scrollToSpy.mockClear();
+
+      // Último filtro ("Entregues" [588, 696]): clampa no limite 380 e o indício some.
+      fireEvent.click(deliveredButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 380 });
+      expect(filterRow.scrollLeft).toBe(380);
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("reposiciona botão já visível na faixa mas parcialmente sob o degradê de 42px sem cortar botão largo à esquerda (#758)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 720,
+      containerLeft: 16,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 200, width: 108 },
+        "Pronto p/ Entrega": { left: 260, width: 290 },
+        "Saiu p/ Entrega": { left: 260, width: 340 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const preparingButton = await screen.findByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const readyButton = screen.getByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const outButton = screen.getByRole("button", {
+        name: /^Saiu p\/ Entrega \(0\)$/,
+      });
+      const filterRow = preparingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      // Com scrollLeft=0 (visível [0, 320]), degradê ocupa [278, 320].
+      // "Preparando" [200, 308] está dentro do viewport mas 30px sob o degradê
+      // => rola para 308 - 320 + 50 = 38 (visível [38, 358], degradê [316, 358]).
+      fireEvent.click(preparingButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(filterRow.scrollLeft).toBe(38);
+      expect(308).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 42);
+      expect(
+        screen.getByTestId("orders-filter-scroll-hint")
+      ).toBeInTheDocument();
+
+      scrollToSpy.mockClear();
+
+      // Botão menor que clientWidth porém largo demais para caber com margem direita
+      // completa ([260, 550], width=290): não pode passar de buttonLeft (260) para
+      // não cortar o início do rótulo à esquerda.
+      fireEvent.click(readyButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 260 });
+      expect(filterRow.scrollLeft).toBe(260);
+
+      scrollToSpy.mockClear();
+
+      // Botão >= clientWidth ([260, 600], width=340): mantém alinhamento pela
+      // esquerda com margem padrão de 8px (260 - 8 = 252).
+      fireEvent.click(outButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 252 });
+      expect(filterRow.scrollLeft).toBe(252);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
     }
   });
 });

@@ -101,6 +101,15 @@ export function paymentLabel(method: string | undefined, long = false): string {
 
 const ITEMS_PER_PAGE = 10;
 const FILTER_SCROLL_MARGIN_PX = 8;
+// Medidas do overlay do indício na borda direita (#758):
+// pl-6 (24px) + ícone ChevronRight (16px) + pr-0.5 (2px) = 42px.
+// Manter sincronizado com as classes de `orders-filter-scroll-hint`.
+const FILTER_SCROLL_HINT_ICON_PX = 16;
+const FILTER_SCROLL_HINT_WIDTH_PX = 24 + FILTER_SCROLL_HINT_ICON_PX + 2;
+// Margem direita usada no auto-scroll quando ainda há conteúdo à direita:
+// preserva o botão inteiro fora dos 42px do degradê + respiro padrão de 8px.
+const FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX =
+  FILTER_SCROLL_HINT_WIDTH_PX + FILTER_SCROLL_MARGIN_PX;
 // Tolerância subpixel (zoom/DPR fracionário) para evitar rolagem espúria
 // quando as bordas fracionárias de getBoundingClientRect() divergem em até 1px
 // da janela visível derivada de scrollLeft (double nos navegadores modernos) e
@@ -301,10 +310,11 @@ export function OrdersTab() {
   // Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
   // quando o carregamento termina (ex.: ?status= na URL) ou ao trocar de
   // filtro, e apenas se houver transbordo horizontal real (scrollWidth >
-  // clientWidth) com o botão ativo fora da área visível. No desktop (sem
-  // transbordo), com o botão já totalmente visível (com tolerância subpixel),
-  // ou sem layout (medidas zero), não faz nada — nunca chama scrollIntoView
-  // nem rola a página (#748, #750).
+  // clientWidth) com o botão ativo fora da área útil visível (descontando os
+  // 42px do degradê à direita quando ainda há conteúdo à direita, #758). No
+  // desktop (sem transbordo), com o botão já totalmente visível fora do
+  // degradê (com tolerância subpixel), ou sem layout (medidas zero), não faz
+  // nada — nunca chama scrollIntoView nem rola a página (#748, #750, #758).
   useEffect(() => {
     if (loading) return;
     const container = filterListRef.current;
@@ -326,8 +336,10 @@ export function OrdersTab() {
     const buttonLeft =
       buttonRect.left - containerRect.left - clientLeft + scrollLeft;
     const buttonRight = buttonLeft + buttonWidth;
+    const hasOverflowRight = hasHorizontalOverflowRight(container);
+    const rightHintInset = hasOverflowRight ? FILTER_SCROLL_HINT_WIDTH_PX : 0;
     const visibleLeft = scrollLeft;
-    const visibleRight = scrollLeft + clientWidth;
+    const visibleRight = scrollLeft + clientWidth - rightHintInset;
 
     const isOutOfViewLeft =
       buttonLeft < visibleLeft - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
@@ -346,11 +358,15 @@ export function OrdersTab() {
         Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
       );
     } else {
+      const rightMargin = hasOverflowRight
+        ? FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX
+        : FILTER_SCROLL_MARGIN_PX;
       targetScrollLeft = Math.max(
         0,
         Math.min(
           maxScrollLeft,
-          buttonRight - clientWidth + FILTER_SCROLL_MARGIN_PX
+          buttonLeft,
+          buttonRight - clientWidth + rightMargin
         )
       );
     }
@@ -824,7 +840,7 @@ ${paymentInstruction}`;
               className="pointer-events-none absolute top-0 bottom-2 right-0 flex items-center justify-end bg-linear-to-l from-slate-50 via-slate-50/90 to-transparent pl-6 pr-0.5 py-1 md:hidden"
             >
               <ChevronRight
-                size={16}
+                size={FILTER_SCROLL_HINT_ICON_PX}
                 className="text-slate-600"
                 aria-hidden="true"
               />
