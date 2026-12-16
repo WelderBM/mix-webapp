@@ -86,7 +86,8 @@ export function RibbonSectionFilter({
           type="search"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          placeholder="Buscar cor ou estampa (ex.: rosa, xadrez)"
+          placeholder="Buscar cor ou estampa"
+          title="Buscar cor ou estampa (ex.: rosa, xadrez)"
           className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-base outline-none focus:border-primary"
         />
       </label>

@@ -225,7 +225,13 @@ describe("BalloonBuilder", () => {
     fireEvent.error(foto);
     expect(screen.getAllByTestId("foto-marca-placeholder")).toHaveLength(1);
     expect(screen.queryByText("Gate")).toBeNull(); // foil não é dividido por marca
-    expect(screen.getByText("★ Mais pedida")).toBeTruthy();
+    const preferredBadge = screen.getByText("★ Mais pedida");
+    expect(preferredBadge).toBeTruthy();
+    // Contraste AA no cartão destacado (#669, #687): text-slate-600 sobre
+    // bg-[#FDECEC]/60 (7,03:1), sem regredir para text-slate-500 (4,41:1).
+    const preferredSubtitle = preferredBadge.closest("button")?.querySelector("p");
+    expect(preferredSubtitle?.className).toContain("text-slate-600");
+    expect(preferredSubtitle?.className).not.toContain("text-slate-500");
 
     // Depois da falha dupla a arte é decorativa (alt vazio): clica no cartão.
     fireEvent.click(screen.getByRole("button", { name: /Riberball/ }));
