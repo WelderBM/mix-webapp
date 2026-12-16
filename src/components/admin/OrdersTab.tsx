@@ -101,20 +101,36 @@ export function paymentLabel(method: string | undefined, long = false): string {
 
 const ITEMS_PER_PAGE = 10;
 const FILTER_SCROLL_MARGIN_PX = 8;
-// Medidas do overlay do indício na borda direita (#758):
-// pl-6 (24px) + ícone ChevronRight (16px) + pr-0.5 (2px) = 42px.
-// Manter sincronizado com as classes de `orders-filter-scroll-hint`.
+// Largura de fallback do overlay do indício na borda direita (#758, #762):
+// pl-6 (24px) + ícone ChevronRight (16px) + pr-0.5 (2px) = 42px em 1rem = 16px.
+// Usada somente como fallback quando o indício ainda não montou (primeira
+// pintura) ou quando a medida real do elemento retorna <= 0 / inválida (jsdom).
 const FILTER_SCROLL_HINT_ICON_PX = 16;
 const FILTER_SCROLL_HINT_WIDTH_PX = 24 + FILTER_SCROLL_HINT_ICON_PX + 2;
-// Margem direita usada no auto-scroll quando ainda há conteúdo à direita:
-// preserva o botão inteiro fora dos 42px do degradê + respiro padrão de 8px.
-const FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX =
-  FILTER_SCROLL_HINT_WIDTH_PX + FILTER_SCROLL_MARGIN_PX;
 // Tolerância subpixel (zoom/DPR fracionário) para evitar rolagem espúria
 // quando as bordas fracionárias de getBoundingClientRect() divergem em até 1px
 // da janela visível derivada de scrollLeft (double nos navegadores modernos) e
 // clientWidth (inteiro no DOM) (#750, #754).
 const FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX = 1;
+
+// Mede a largura real do overlay do indício quando montado (#762), evitando
+// depender de 1rem = 16px ou de sincronização manual com as classes CSS.
+// Cai no fallback de 42px se o elemento ainda não montou ou se o ambiente
+// retornar medida <= 0 / inválida (primeira pintura, jsdom).
+function measureFilterScrollHintWidth(
+  hintEl: HTMLElement | null | undefined
+): number {
+  if (hintEl == null) return FILTER_SCROLL_HINT_WIDTH_PX;
+  const rectWidth = hintEl.getBoundingClientRect().width;
+  if (Number.isFinite(rectWidth) && rectWidth > 0) {
+    return rectWidth;
+  }
+  const offsetWidth = hintEl.offsetWidth;
+  if (Number.isFinite(offsetWidth) && offsetWidth > 0) {
+    return offsetWidth;
+  }
+  return FILTER_SCROLL_HINT_WIDTH_PX;
+}
 
 // Indica se há transbordo horizontal real e ainda resta conteúdo escondido à
 // direita da faixa de filtros (#758), reusando a tolerância subpixel de 1px.
@@ -132,14 +148,16 @@ function hasHorizontalOverflowRight(el: {
 }
 
 // Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
-// para manter `button` inteiro fora dos 42px do degradê à direita quando ainda
-// há conteúdo escondido à direita (#748, #750, #758, #760). No desktop (sem
-// transbordo), com o botão já totalmente visível fora do degradê (com
-// tolerância subpixel de 1px), ou sem layout (medidas zero), não faz nada —
-// nunca chama scrollIntoView nem rola a página. Retorna `true` se rolou.
+// para manter `button` inteiro fora do degradê à direita quando ainda há
+// conteúdo escondido à direita (#748, #750, #758, #760, #762), medindo a
+// largura real do indício (fallback 42px). No desktop (sem transbordo), com o
+// botão já totalmente visível fora do degradê (com tolerância subpixel de 1px),
+// ou sem layout (medidas zero), não faz nada — nunca chama scrollIntoView nem
+// rola a página. Retorna `true` se rolou.
 function scrollFilterButtonIntoView(
   container: HTMLDivElement,
-  button: HTMLButtonElement
+  button: HTMLButtonElement,
+  hintEl?: HTMLElement | null
 ): boolean {
   const { clientWidth, scrollWidth, scrollLeft, clientLeft } = container;
   if (!(clientWidth > 0 && scrollWidth > clientWidth)) {
@@ -157,7 +175,9 @@ function scrollFilterButtonIntoView(
     buttonRect.left - containerRect.left - clientLeft + scrollLeft;
   const buttonRight = buttonLeft + buttonWidth;
   const hasOverflowRight = hasHorizontalOverflowRight(container);
-  const rightHintInset = hasOverflowRight ? FILTER_SCROLL_HINT_WIDTH_PX : 0;
+  const rightHintInset = hasOverflowRight
+    ? measureFilterScrollHintWidth(hintEl)
+    : 0;
   const visibleLeft = scrollLeft;
   const visibleRight = scrollLeft + clientWidth - rightHintInset;
 
@@ -178,9 +198,7 @@ function scrollFilterButtonIntoView(
       Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
     );
   } else {
-    const rightMargin = hasOverflowRight
-      ? FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX
-      : FILTER_SCROLL_MARGIN_PX;
+    const rightMargin = rightHintInset + FILTER_SCROLL_MARGIN_PX;
     targetScrollLeft = Math.max(
       0,
       Math.min(
@@ -364,6 +382,7 @@ export function OrdersTab() {
   // usados para manter o filtro ativo visível somente dentro da faixa
   // horizontal quando há transbordo (celular), sem nunca rolar a página.
   const filterListRef = useRef<HTMLDivElement | null>(null);
+  const filterScrollHintRef = useRef<HTMLDivElement | null>(null);
   const filterButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const registerFilterButton = useCallback(
     (value: string, el: HTMLButtonElement | null) => {
@@ -419,8 +438,8 @@ export function OrdersTab() {
   }, [loading, clearPointerFocusTarget]);
 
   // Ao navegar por teclado (Tab) na faixa rolável (#760), o navegador rola só
-  // o suficiente para revelar o botão focado sem descontar os 42px do degradê
-  // à direita (#758). Reusa a mesma lógica do filtro ativo para manter o botão
+  // o suficiente para revelar o botão focado sem descontar o degradê à direita
+  // (#758, #762). Reusa a mesma lógica do filtro ativo para manter o botão
   // focado e seu anel de foco inteiros fora do degradê, sem rolar a página;
   // suprime apenas o focus originado por ponteiro antes do clique completar.
   const handleFilterButtonFocus = useCallback(
@@ -431,7 +450,13 @@ export function OrdersTab() {
       if (isPointerFocus) return;
       const container = filterListRef.current;
       if (!container) return;
-      if (scrollFilterButtonIntoView(container, event.currentTarget)) {
+      if (
+        scrollFilterButtonIntoView(
+          container,
+          event.currentTarget,
+          filterScrollHintRef.current
+        )
+      ) {
         updateFilterScrollHint();
       }
     },
@@ -445,7 +470,11 @@ export function OrdersTab() {
     const container = filterListRef.current;
     const activeButton = filterButtonRefs.current.get(statusFilter);
     if (!container || !activeButton) return;
-    scrollFilterButtonIntoView(container, activeButton);
+    scrollFilterButtonIntoView(
+      container,
+      activeButton,
+      filterScrollHintRef.current
+    );
   }, [statusFilter, loading]);
 
   // Recalcula o indício da borda direita após a montagem, o auto-scroll do
@@ -922,6 +951,7 @@ ${paymentInstruction}`;
           </div>
           {hasMoreFiltersRight && (
             <div
+              ref={filterScrollHintRef}
               aria-hidden="true"
               data-testid="orders-filter-scroll-hint"
               className="pointer-events-none absolute top-0 bottom-2 right-0 flex items-center justify-end bg-linear-to-l from-slate-50 via-slate-50/90 to-transparent pl-6 pr-0.5 py-1 md:hidden"
