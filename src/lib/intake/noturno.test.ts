@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import type { IntakeFlag } from "@/types/intake";
 import {
   analyzeNoturnoRows,
+  canonicalNoturnoCode,
   rowsFromSheet,
   priorityScore,
   normalizeText,
@@ -41,6 +43,23 @@ describe("rowsFromSheet", () => {
     expect(r.stock).toBe(5933);
     expect(r.unitCost).toBe(1.49);
     expect(r.ref).toBeNull();
+  });
+
+  it("normaliza código numérico com zeros à esquerda preservando 9 dígitos e não numéricos", () => {
+    expect(canonicalNoturnoCode("0013734")).toBe("13734");
+    expect(canonicalNoturnoCode(" 0000421 ")).toBe("421");
+    expect(canonicalNoturnoCode("0000000")).toBe("0");
+    expect(canonicalNoturnoCode("123456789")).toBe("123456789");
+    expect(canonicalNoturnoCode("AB-1")).toBe("AB-1");
+    expect(canonicalNoturnoCode("00A-1")).toBe("00A-1");
+
+    const sheet = [
+      ["ID_PRODUTO", "REFORIGINAL", "DESCRICAO", "MARCA", "ESTOQUE", "CUSTOBASE"],
+      ["0013734", "", "ITEM ZERO PADDED", "", 2, 1],
+      [123456789, "", "ITEM LONGO", "", 1, 1],
+      ["AB-1", "", "ITEM ALFANUM", "", 1, 1],
+    ];
+    expect(rowsFromSheet(sheet).map((r) => r.code)).toEqual(["13734", "123456789", "AB-1"]);
   });
 
   it("erro claro quando o arquivo não é o export do Noturno", () => {
@@ -158,7 +177,7 @@ describe("analyzeNoturnoRows", () => {
 });
 
 describe("priorityScore", () => {
-  const base = { isCoreFamily: false, flags: [] as any[], stock: 1, unitCost: 0 };
+  const base = { isCoreFamily: false, flags: [] as IntakeFlag[], stock: 1, unitCost: 0 };
 
   it("núcleo da loja vem antes de fora do núcleo", () => {
     expect(priorityScore({ ...base, isCoreFamily: true })).toBeGreaterThan(
