@@ -173,6 +173,36 @@ function OrderItemRow({
   );
 }
 
+function OrderFilterButton({
+  label,
+  count,
+  active,
+  onSelect,
+  buttonRef,
+}: {
+  label: string;
+  count?: number;
+  active: boolean;
+  onSelect: () => void;
+  buttonRef: (el: HTMLButtonElement | null) => void;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        "min-h-11 shrink-0 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
+        active
+          ? "bg-slate-800 text-white border-slate-800"
+          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+      )}
+    >
+      {label} {count !== undefined && `(${count})`}
+    </button>
+  );
+}
+
 export function OrdersTab() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -211,10 +241,28 @@ export function OrdersTab() {
   // admin inteiro.
   const pushedProdutoRef = useRef(false);
 
+  // Refs dos botões de status na faixa rolável (#745): permite trazer o
+  // filtro ativo pra área visível no celular ao montar (ex: ?status= na URL)
+  // ou ao trocar de filtro, sem rolar a página verticalmente.
+  const filterButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const setFilterButtonRef =
+    (value: string) => (el: HTMLButtonElement | null) => {
+      if (el) filterButtonRefs.current.set(value, el);
+      else filterButtonRefs.current.delete(value);
+    };
+
   // Filtros e Paginação
   const [statusFilter, setStatusFilter] = useState<string>(
     () => searchParams.get("status") || "all"
   );
+
+  useEffect(() => {
+    if (loading) return;
+    const activeButton = filterButtonRefs.current.get(statusFilter);
+    if (typeof activeButton?.scrollIntoView === "function") {
+      activeButton.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [statusFilter, loading]);
   // `page` vive na URL (não em estado local) — decisão da issue #73: assim
   // a paginação sobrevive a refresh/compartilhamento/voltar do navegador da
   // mesma forma que `status`/`pedido`, e o gotcha de "pedido deep-linkado
@@ -569,28 +617,6 @@ ${paymentInstruction}`;
     );
   }
 
-  const FilterButton = ({
-    label,
-    value,
-    count,
-  }: {
-    label: string;
-    value: string;
-    count?: number;
-  }) => (
-    <button
-      onClick={() => handleStatusFilterChange(value)}
-      className={cn(
-        "min-h-11 shrink-0 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
-        statusFilter === value
-          ? "bg-slate-800 text-white border-slate-800"
-          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-      )}
-    >
-      {label} {count !== undefined && `(${count})`}
-    </button>
-  );
-
   return (
     <div className="space-y-6">
       {/* HEADER & FILTROS */}
@@ -604,36 +630,54 @@ ${paymentInstruction}`;
 
         {/* No celular (#740, revisão visual do #739), filtros ficam em 1 linha
             rolável na horizontal para o primeiro pedido aparecer sem precisar
-            rolar ~820px; no desktop (md+) mantêm a quebra em linha. */}
+            rolar ~820px; -mt-1 pt-1 dá respiro vertical mínimo pro anel de foco
+            sem alterar a altura percebida do bloco (#745). No desktop (md+)
+            mantêm a quebra em linha idêntica ao anterior ao #744. */}
         <div className="w-full pb-2">
-          <div className="flex flex-nowrap overflow-x-auto gap-2 px-1 pb-1 md:flex-wrap md:overflow-visible md:pb-0">
-            <FilterButton label="Todos" value="all" count={orders.length} />
-            <FilterButton
+          <div className="flex flex-nowrap overflow-x-auto gap-2 px-1 -mt-1 pt-1 pb-1 md:mt-0 md:flex-wrap md:overflow-visible md:pt-0 md:pb-0">
+            <OrderFilterButton
+              label="Todos"
+              count={orders.length}
+              active={statusFilter === "all"}
+              onSelect={() => handleStatusFilterChange("all")}
+              buttonRef={setFilterButtonRef("all")}
+            />
+            <OrderFilterButton
               label="Pendentes"
-              value="pending"
               count={orders.filter((o) => o.status === "pending").length}
+              active={statusFilter === "pending"}
+              onSelect={() => handleStatusFilterChange("pending")}
+              buttonRef={setFilterButtonRef("pending")}
             />
-            <FilterButton
+            <OrderFilterButton
               label="Preparando"
-              value="preparing"
               count={orders.filter((o) => o.status === "preparing").length}
+              active={statusFilter === "preparing"}
+              onSelect={() => handleStatusFilterChange("preparing")}
+              buttonRef={setFilterButtonRef("preparing")}
             />
-            <FilterButton
+            <OrderFilterButton
               label="Pronto p/ Entrega"
-              value="ready"
               count={orders.filter((o) => o.status === "ready").length}
+              active={statusFilter === "ready"}
+              onSelect={() => handleStatusFilterChange("ready")}
+              buttonRef={setFilterButtonRef("ready")}
             />
-            <FilterButton
+            <OrderFilterButton
               label="Saiu p/ Entrega"
-              value="out_for_delivery"
               count={
                 orders.filter((o) => o.status === "out_for_delivery").length
               }
+              active={statusFilter === "out_for_delivery"}
+              onSelect={() => handleStatusFilterChange("out_for_delivery")}
+              buttonRef={setFilterButtonRef("out_for_delivery")}
             />
-            <FilterButton
+            <OrderFilterButton
               label="Entregues"
-              value="delivered"
               count={orders.filter((o) => o.status === "delivered").length}
+              active={statusFilter === "delivered"}
+              onSelect={() => handleStatusFilterChange("delivered")}
+              buttonRef={setFilterButtonRef("delivered")}
             />
           </div>
         </div>

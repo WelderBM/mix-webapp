@@ -484,10 +484,11 @@ describe("AdminPage — compactação mobile do topo preservando md+ (#740)", ()
     expect(launchLink.classList.contains("w-full")).toBe(false);
     expect(launchLink.classList.contains("h-12")).toBe(false);
     expect(launchLink.classList.contains("text-base")).toBe(false);
-    expect(launchLink.classList.contains("md:h-11")).toBe(true);
-    expect(launchLink.classList.contains("md:w-auto")).toBe(true);
     expect(launchLink.classList.contains("md:flex-none")).toBe(true);
-    expect(launchLink.classList.contains("md:text-sm")).toBe(true);
+    // Classes md: redundantes com a base (h-11, w-auto, text-sm) removidas (#745).
+    expect(launchLink.classList.contains("md:h-11")).toBe(false);
+    expect(launchLink.classList.contains("md:w-auto")).toBe(false);
+    expect(launchLink.classList.contains("md:text-sm")).toBe(false);
 
     // Nenhuma ação do cabeçalho foi escondida no celular.
     expect(screen.getByRole("link", { name: /ver loja/i })).toBeTruthy();

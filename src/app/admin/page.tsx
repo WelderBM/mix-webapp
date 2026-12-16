@@ -376,7 +376,7 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
                 botão media quase 0px no axe (target-size, #357). */}
             <Button
               asChild
-              className="h-11 w-auto flex-1 gap-2 bg-purple-600 text-sm hover:bg-purple-700 md:h-11 md:w-auto md:flex-none md:text-sm"
+              className="h-11 w-auto flex-1 gap-2 bg-purple-600 text-sm hover:bg-purple-700 md:flex-none"
             >
               <Link href="/admin/lancamento">
                 <ClipboardList size={18} /> Lançar produtos
