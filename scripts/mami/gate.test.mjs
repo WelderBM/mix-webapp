@@ -368,6 +368,53 @@ describe("entrada REST do mami/gate (#681)", () => {
       { sha, author: { login: "alice" }, commit: { author: { name: "alice" }, message: "" }, committer: "bot" },
     ]) expect(estado({ total: 1, commits: [ruim] })).toBe("pendente");
   });
+  it("aceita MAMI_CHEFE como allowlist e aplica conflito ao chefe real do voto (#783)", () => {
+    const lista = "claude-code,agy-gemini,codex";
+    for (const nome of ["claude-code", "agy-gemini", "codex"]) {
+      expect(estado({ chefe: lista, comentarios: [comentario({ chefe: nome })] })).toBe("liberado");
+    }
+    // espaços ao redor das vírgulas e normalização de caixa na allowlist
+    expect(estado({
+      chefe: " Claude-Code , agy-gemini , CODEX ",
+      comentarios: [comentario({ chefe: "claude-code" })],
+    })).toBe("liberado");
+    // valor único continua funcionando
+    expect(estado({ chefe: "codex", comentarios: [comentario({ chefe: "codex" })] })).toBe("liberado");
+    // voto fora da lista -> pendente
+    expect(estado({ chefe: lista, comentarios: [comentario({ chefe: "outro-agente" })] })).toBe("pendente");
+    // item vazio, malformado ou proibido na lista -> pendente (fail-closed)
+    for (const ruim of [
+      "",
+      " , ",
+      "claude-code,",
+      ",agy-gemini",
+      "claude-code,,codex",
+      "claude-code,agy_gemini",
+      "claude-code,russell,codex",
+      "claude-code,orquestrador",
+      "claude-code,WelderBM",
+    ]) {
+      expect(estado({ chefe: ruim, comentarios: [comentario({ chefe: "claude-code" })] })).toBe("pendente");
+    }
+    // conflito aplicado ao chefe real do voto, não à allowlist inteira
+    const commitCodex = {
+      sha,
+      author: { login: "WelderBM" },
+      commit: { author: { name: "Welder Barroso" }, message: "fix: ajuste\n\nCo-Authored-By: Codex <noreply@openai.com>" },
+    };
+    expect(estado({
+      chefe: lista,
+      total: 1,
+      commits: [commitCodex],
+      comentarios: [comentario({ chefe: "codex" })],
+    })).toBe("pendente");
+    expect(estado({
+      chefe: lista,
+      total: 1,
+      commits: [commitCodex],
+      comentarios: [comentario({ chefe: "agy-gemini" })],
+    })).toBe("liberado");
+  });
 });
 
 it("o caminho automático exige sucesso do mesmo PR e fixa o head no merge", () => {

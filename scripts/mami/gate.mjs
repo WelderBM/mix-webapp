@@ -151,7 +151,7 @@ function familiasDe(valor) {
   }
   return encontradas;
 }
-function conflitaIdentidade(alvo, candidato) {
+export function conflitaIdentidade(alvo, candidato) {
   const alvoC = compacto(alvo);
   const candC = compacto(candidato);
   if (!alvoC || !candC) return false;
@@ -167,14 +167,27 @@ function conflitaIdentidade(alvo, candidato) {
   return false;
 }
 
-// Dados REST do próprio PR. A App dedicada atesta uma única identidade,
-// fixada fora do texto do comentário. Nunca recuar para um voto anterior.
+// Dados REST do próprio PR. A App dedicada atesta a publicação; chefe aceita
+// valor único ou allowlist separada por vírgula. Nunca recuar para voto anterior.
+function parseChefesPermitidos(chefe) {
+  if (typeof chefe !== "string") return null;
+  const itens = chefe.split(",").map((item) => item.trim());
+  if (!itens.length) return null;
+  const permitidos = new Set();
+  for (const item of itens) {
+    if (!item || !/^[a-z0-9]+(-[a-z0-9]+)*$/i.test(item)
+      || /russell|orquestrador|welderbm/.test(compacto(item))) return null;
+    permitidos.add(item.toLowerCase());
+  }
+  return permitidos;
+}
+
 function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits = [], total, sha }) {
   if (![comentarios, revisoes, commits].every(Array.isArray)) return null;
+  const chefesPermitidos = parseChefesPermitidos(chefe);
   if (typeof bot !== "string" || !/^[a-z0-9-]+\[bot\]$/i.test(bot)
     || /^(github-actions|welderbm)\[/i.test(bot) || /russell|orquestrador/.test(compacto(bot))
-    || typeof chefe !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/i.test(chefe)
-    || /russell|orquestrador|welderbm/.test(compacto(chefe))) return null;
+    || !chefesPermitidos) return null;
   const daApp = (item) => item?.user?.type === "Bot" && item.user.login === bot;
   const prefixo = "mami-veredito-chefe:";
   const comentario = comentarios.findLast((c) => daApp(c) && typeof c.body === "string" && c.body.trim().startsWith(prefixo));
@@ -182,12 +195,13 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
   let voto;
   try { voto = JSON.parse(comentario.body.trim().slice(prefixo.length)); }
   catch { return null; }
-  if (voto?.chefe !== chefe || voto.rubrica !== "#675"
+  if (typeof voto?.chefe !== "string" || !chefesPermitidos.has(voto.chefe) || voto.rubrica !== "#675"
     || typeof voto.request_id !== "string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(voto.request_id)
     || !Number.isSafeInteger(voto.review_id) || voto.review_id <= 0
     || !["bloqueantes", "importantes"].every((k) => Number.isSafeInteger(voto[k]) && voto[k] >= 0)
     || (Object.hasOwn(voto, "menores") && (!Number.isSafeInteger(voto.menores) || voto.menores < 0))
     || voto.sha !== sha) return null;
+  const chefeVoto = voto.chefe;
 
   const revisao = revisoes.findLast(daApp);
   const linhasRevisao = typeof revisao?.body === "string" ? revisao.body.split(/\r?\n/) : [];
@@ -207,13 +221,13 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
   for (const c of commits) {
     if (!c || typeof c !== "object") return null;
     const autor = c.author?.login;
-    if (typeof autor !== "string" || !compacto(autor) || ehBot(autor) || conflitaIdentidade(chefe, autor)) return null;
+    if (typeof autor !== "string" || !compacto(autor) || ehBot(autor) || conflitaIdentidade(chefeVoto, autor)) return null;
     if (c.committer != null) {
       if (typeof c.committer !== "object" || Array.isArray(c.committer)) return null;
       const committer = c.committer.login;
       if (committer != null) {
         if (typeof committer !== "string" || !compacto(committer)
-          || ehBot(committer) || conflitaIdentidade(chefe, committer)) return null;
+          || ehBot(committer) || conflitaIdentidade(chefeVoto, committer)) return null;
       }
     }
     if (!c.commit || typeof c.commit !== "object") return null;
@@ -228,7 +242,7 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
       ...(committerNome != null ? [committerNome] : []),
       ...Array.from(mensagem.matchAll(/^Co-authored-by:\s*([^\r\n]*)/gim), (m) => m[1].split("<")[0]),
     ];
-    if (nomes.some((nome) => !compacto(nome) || ehBot(nome) || conflitaIdentidade(chefe, nome))) return null;
+    if (nomes.some((nome) => !compacto(nome) || ehBot(nome) || conflitaIdentidade(chefeVoto, nome))) return null;
   }
   const implementador = commits[0].author.login;
   // Achados reais ficam vermelhos. Evidência inválida fica pendente.
