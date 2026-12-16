@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { getDoc } from "firebase/firestore";
+import type { StoreSection } from "@/types";
 import { SITE_URL } from "@/lib/siteUrl";
 import {
   STORE_ADDRESS_LINE,
@@ -25,6 +27,7 @@ vi.mock("@/lib/storeWhatsAppServer", () => ({
 }));
 
 const mockGetStoreWhatsAppNumber = vi.mocked(getStoreWhatsAppNumber);
+const mockGetDoc = vi.mocked(getDoc);
 
 // Página é um Server Component async que busca produtos/settings no Firestore.
 // Mockamos firebase/firestore pra resolver com dados vazios e testar só a
@@ -53,6 +56,11 @@ describe("NaturaPage", () => {
   beforeEach(() => {
     mockGetStoreWhatsAppNumber.mockReset();
     mockGetStoreWhatsAppNumber.mockResolvedValue(undefined);
+    mockGetDoc.mockReset();
+    mockGetDoc.mockResolvedValue({
+      exists: () => false,
+      data: () => ({}),
+    } as never);
   });
 
   it("renders the hero heading without throwing", async () => {
@@ -146,6 +154,47 @@ describe("NaturaPage", () => {
     expect(emptyLink.getAttribute("target")).toBe("_blank");
     expect(emptyLink.getAttribute("rel")).toBe("noopener noreferrer");
     expect(emptyLink.className).toMatch(/\b(?:h-12|h-14|min-h-11|min-h-12)\b/);
+  });
+
+  it("com seções ativas não renderiza o estado vazio nem seu botão Falar no WhatsApp (#734)", async () => {
+    const activeSection: StoreSection = {
+      id: "natura-destaques",
+      title: "Destaques Natura",
+      type: "product_shelf",
+      width: "full",
+      source: { mode: "manual", productIds: [] },
+      isActive: true,
+    };
+
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ sections: [activeSection] }),
+    } as never);
+
+    const jsx = await NaturaPage();
+    const { container } = render(jsx);
+
+    expect(
+      screen.queryByRole("heading", {
+        name: /Nenhum produto publicado nesta vitrine no momento/i,
+      })
+    ).toBeNull();
+
+    const whatsappLinks = screen.getAllByRole("link", {
+      name: /Falar no WhatsApp/i,
+    });
+    expect(whatsappLinks).toHaveLength(1);
+
+    const heroSection = container.querySelector("section");
+    expect(heroSection?.contains(whatsappLinks[0])).toBe(true);
+
+    const productsSection = container.querySelector<HTMLElement>("#produtos");
+    expect(productsSection).not.toBeNull();
+    expect(
+      within(productsSection!).queryByRole("link", {
+        name: /Falar no WhatsApp/i,
+      })
+    ).toBeNull();
   });
 
   it("renderiza mapa com faixa visível z-20 acima do iframe, fallback aria-hidden e link Como chegar abaixo (#731)", async () => {

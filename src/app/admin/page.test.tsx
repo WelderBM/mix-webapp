@@ -424,4 +424,26 @@ describe("AdminPage — cabeçalho com botão Mais opções visível (#734)", ()
     expect(screen.getByRole("link", { name: /ver loja/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^sair$/i })).toBeTruthy();
   });
+
+  it("mantém 'Mais' visível em telas estreitas e oculta só ' opções' com hidden sm:inline (#734)", async () => {
+    render(<AdminPage />);
+    await waitFor(() => expect(screen.getByTestId("orders-tab")).toBeTruthy());
+
+    const moreButton = screen.getByRole("button", { name: /mais opções/i });
+    const hiddenSpans = Array.from(moreButton.querySelectorAll("span")).filter(
+      (span) => span.classList.contains("hidden")
+    );
+    expect(hiddenSpans).toHaveLength(1);
+
+    const suffixSpan = hiddenSpans[0];
+    expect(suffixSpan.classList.contains("hidden")).toBe(true);
+    expect(suffixSpan.classList.contains("sm:inline")).toBe(true);
+    expect(suffixSpan.textContent).toBe(" opções");
+
+    const narrowClone = moreButton.cloneNode(true) as HTMLElement;
+    narrowClone
+      .querySelectorAll("svg, .hidden, .sr-only")
+      .forEach((el) => el.remove());
+    expect(narrowClone.textContent?.trim()).toBe("Mais");
+  });
 });
