@@ -581,7 +581,7 @@ ${paymentInstruction}`;
     <button
       onClick={() => handleStatusFilterChange(value)}
       className={cn(
-        "min-h-11 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
+        "min-h-11 shrink-0 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
         statusFilter === value
           ? "bg-slate-800 text-white border-slate-800"
           : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
@@ -602,10 +602,11 @@ ${paymentInstruction}`;
           </Badge>
         </div>
 
-        {/* Filtros quebram linha no celular (vistoria do #242): rolando
-            para o lado, "Pronto p/ Entrega" em diante ficava escondido. */}
+        {/* No celular (#740, revisão visual do #739), filtros ficam em 1 linha
+            rolável na horizontal para o primeiro pedido aparecer sem precisar
+            rolar ~820px; no desktop (md+) mantêm a quebra em linha. */}
         <div className="w-full pb-2">
-          <div className="flex flex-wrap gap-2 px-1">
+          <div className="flex flex-nowrap overflow-x-auto gap-2 px-1 pb-1 md:flex-wrap md:overflow-visible md:pb-0">
             <FilterButton label="Todos" value="all" count={orders.length} />
             <FilterButton
               label="Pendentes"
