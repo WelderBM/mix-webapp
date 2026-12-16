@@ -1,7 +1,7 @@
 "use client";
 import { STORE_ADDRESS } from "@/lib/storeAddress";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSearchParamsPatch } from "@/hooks/useSearchParamsPatch";
 import {
@@ -99,6 +99,7 @@ export function paymentLabel(method: string | undefined, long = false): string {
 }
 
 const ITEMS_PER_PAGE = 10;
+const FILTER_SCROLL_MARGIN_PX = 8;
 
 /**
  * Item de pedido clicável (issue #73). Com `product`, abre o
@@ -174,18 +175,27 @@ function OrderItemRow({
 }
 
 function OrderFilterButton({
+  value,
   label,
   count,
   active,
   onSelect,
-  buttonRef,
+  onRegisterRef,
 }: {
+  value: string;
   label: string;
   count?: number;
   active: boolean;
   onSelect: () => void;
-  buttonRef: (el: HTMLButtonElement | null) => void;
+  onRegisterRef: (value: string, el: HTMLButtonElement | null) => void;
 }) {
+  const buttonRef = useCallback(
+    (el: HTMLButtonElement | null) => {
+      onRegisterRef(value, el);
+    },
+    [onRegisterRef, value]
+  );
+
   return (
     <button
       ref={buttonRef}
@@ -241,26 +251,77 @@ export function OrdersTab() {
   // admin inteiro.
   const pushedProdutoRef = useRef(false);
 
-  // Refs dos botões de status na faixa rolável (#745): permite trazer o
-  // filtro ativo pra área visível no celular ao montar (ex: ?status= na URL)
-  // ou ao trocar de filtro, sem rolar a página verticalmente.
+  // Refs da faixa rolável de filtros e dos botões de status (#745, #748):
+  // usados para manter o filtro ativo visível somente dentro da faixa
+  // horizontal quando há transbordo (celular), sem nunca rolar a página.
+  const filterListRef = useRef<HTMLDivElement | null>(null);
   const filterButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const setFilterButtonRef =
-    (value: string) => (el: HTMLButtonElement | null) => {
+  const registerFilterButton = useCallback(
+    (value: string, el: HTMLButtonElement | null) => {
       if (el) filterButtonRefs.current.set(value, el);
       else filterButtonRefs.current.delete(value);
-    };
+    },
+    []
+  );
 
   // Filtros e Paginação
   const [statusFilter, setStatusFilter] = useState<string>(
     () => searchParams.get("status") || "all"
   );
 
+  // Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
+  // quando o carregamento termina (ex.: ?status= na URL) ou ao trocar de
+  // filtro, e apenas se houver transbordo horizontal real (scrollWidth >
+  // clientWidth) com o botão ativo fora da área visível. No desktop (sem
+  // transbordo), com o botão já totalmente visível, ou sem layout (medidas
+  // zero), não faz nada — nunca chama scrollIntoView nem rola a página (#748).
   useEffect(() => {
     if (loading) return;
+    const container = filterListRef.current;
     const activeButton = filterButtonRefs.current.get(statusFilter);
-    if (typeof activeButton?.scrollIntoView === "function") {
-      activeButton.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (!container || !activeButton) return;
+
+    const { clientWidth, scrollWidth, scrollLeft } = container;
+    const buttonWidth = activeButton.offsetWidth;
+    if (!(clientWidth > 0 && buttonWidth > 0 && scrollWidth > clientWidth)) {
+      return;
+    }
+
+    const buttonLeft =
+      activeButton.offsetParent === container
+        ? activeButton.offsetLeft
+        : activeButton.offsetLeft - container.offsetLeft;
+    const buttonRight = buttonLeft + buttonWidth;
+    const visibleLeft = scrollLeft;
+    const visibleRight = scrollLeft + clientWidth;
+
+    if (buttonLeft >= visibleLeft && buttonRight <= visibleRight) {
+      return;
+    }
+
+    const maxScrollLeft = scrollWidth - clientWidth;
+    let targetScrollLeft: number;
+    if (buttonLeft < visibleLeft || buttonWidth >= clientWidth) {
+      targetScrollLeft = Math.min(
+        maxScrollLeft,
+        Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
+      );
+    } else {
+      targetScrollLeft = Math.max(
+        0,
+        Math.min(
+          maxScrollLeft,
+          buttonRight - clientWidth + FILTER_SCROLL_MARGIN_PX
+        )
+      );
+    }
+
+    if (targetScrollLeft === scrollLeft) return;
+
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ left: targetScrollLeft });
+    } else {
+      container.scrollLeft = targetScrollLeft;
     }
   }, [statusFilter, loading]);
   // `page` vive na URL (não em estado local) — decisão da issue #73: assim
@@ -634,50 +695,59 @@ ${paymentInstruction}`;
             sem alterar a altura percebida do bloco (#745). No desktop (md+)
             mantêm a quebra em linha idêntica ao anterior ao #744. */}
         <div className="w-full pb-2">
-          <div className="flex flex-nowrap overflow-x-auto gap-2 px-1 -mt-1 pt-1 pb-1 md:mt-0 md:flex-wrap md:overflow-visible md:pt-0 md:pb-0">
+          <div
+            ref={filterListRef}
+            className="flex flex-nowrap overflow-x-auto gap-2 px-1 -mt-1 pt-1 pb-1 md:mt-0 md:flex-wrap md:overflow-visible md:pt-0 md:pb-0"
+          >
             <OrderFilterButton
+              value="all"
               label="Todos"
               count={orders.length}
               active={statusFilter === "all"}
               onSelect={() => handleStatusFilterChange("all")}
-              buttonRef={setFilterButtonRef("all")}
+              onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
+              value="pending"
               label="Pendentes"
               count={orders.filter((o) => o.status === "pending").length}
               active={statusFilter === "pending"}
               onSelect={() => handleStatusFilterChange("pending")}
-              buttonRef={setFilterButtonRef("pending")}
+              onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
+              value="preparing"
               label="Preparando"
               count={orders.filter((o) => o.status === "preparing").length}
               active={statusFilter === "preparing"}
               onSelect={() => handleStatusFilterChange("preparing")}
-              buttonRef={setFilterButtonRef("preparing")}
+              onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
+              value="ready"
               label="Pronto p/ Entrega"
               count={orders.filter((o) => o.status === "ready").length}
               active={statusFilter === "ready"}
               onSelect={() => handleStatusFilterChange("ready")}
-              buttonRef={setFilterButtonRef("ready")}
+              onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
+              value="out_for_delivery"
               label="Saiu p/ Entrega"
               count={
                 orders.filter((o) => o.status === "out_for_delivery").length
               }
               active={statusFilter === "out_for_delivery"}
               onSelect={() => handleStatusFilterChange("out_for_delivery")}
-              buttonRef={setFilterButtonRef("out_for_delivery")}
+              onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
+              value="delivered"
               label="Entregues"
               count={orders.filter((o) => o.status === "delivered").length}
               active={statusFilter === "delivered"}
               onSelect={() => handleStatusFilterChange("delivered")}
-              buttonRef={setFilterButtonRef("delivered")}
+              onRegisterRef={registerFilterButton}
             />
           </div>
         </div>

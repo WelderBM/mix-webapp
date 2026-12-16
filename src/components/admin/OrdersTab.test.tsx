@@ -807,70 +807,265 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
     );
   });
 
-  it("chama scrollIntoView com block/inline nearest no botão de filtro ativo vindo da URL e ao trocar de filtro (#745)", async () => {
-    params.set("status", "delivered");
-    (firestore.onSnapshot as unknown as ReturnType<typeof vi.fn>).mockImplementation(
-      (_q: unknown, callback: (snap: unknown) => void) => {
-        callback({
-          docChanges: () => [],
-          docs: [makeOrder({ status: "delivered" })].map((o) => ({
-            id: o.id,
-            data: () => o,
-          })),
-        });
-        return () => {};
+  function mockSnapshotWith(orders: Order[]) {
+    (
+      firestore.onSnapshot as unknown as ReturnType<typeof vi.fn>
+    ).mockImplementation((_q: unknown, callback: (snap: unknown) => void) => {
+      callback({
+        docChanges: () => [],
+        docs: orders.map((o) => ({ id: o.id, data: () => o })),
+      });
+      return () => {};
+    });
+  }
+
+  function mockFilterStripLayout(config: {
+    clientWidth: number;
+    scrollWidth: number;
+    containerOffsetLeft?: number;
+    buttons: Record<string, { offsetLeft: number; offsetWidth: number }>;
+  }) {
+    const isFilterStrip = (el: unknown): el is HTMLElement =>
+      el instanceof window.HTMLElement &&
+      el.classList.contains("overflow-x-auto");
+
+    const findButtonGeometry = (el: unknown) => {
+      if (!(el instanceof window.HTMLButtonElement)) return undefined;
+      const text = el.textContent?.trim() ?? "";
+      for (const [labelPrefix, geometry] of Object.entries(config.buttons)) {
+        if (text.startsWith(labelPrefix)) return geometry;
       }
+      return undefined;
+    };
+
+    const clientWidthSpy = vi
+      .spyOn(window.HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isFilterStrip(this) ? config.clientWidth : 0;
+      });
+    const scrollWidthSpy = vi
+      .spyOn(window.Element.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: Element) {
+        return isFilterStrip(this) ? config.scrollWidth : 0;
+      });
+    const offsetLeftSpy = vi
+      .spyOn(window.HTMLElement.prototype, "offsetLeft", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        if (isFilterStrip(this)) return config.containerOffsetLeft ?? 0;
+        return findButtonGeometry(this)?.offsetLeft ?? 0;
+      });
+    const offsetWidthSpy = vi
+      .spyOn(window.HTMLElement.prototype, "offsetWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return findButtonGeometry(this)?.offsetWidth ?? 0;
+      });
+
+    return () => {
+      clientWidthSpy.mockRestore();
+      scrollWidthSpy.mockRestore();
+      offsetLeftSpy.mockRestore();
+      offsetWidthSpy.mockRestore();
+    };
+  }
+
+  it("rola somente a faixa horizontal quando há transbordo e o filtro ativo está fora da área visível, sem chamar scrollIntoView (#748)", async () => {
+    params.set("status", "delivered");
+    mockSnapshotWith([makeOrder({ status: "delivered" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
     );
-
-    const scrollMock = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
-
-    render(<OrdersTab />);
-
-    const deliveredButton = await screen.findByRole("button", {
-      name: /^Entregues \(1\)$/,
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 680,
+      containerOffsetLeft: 16,
+      buttons: {
+        Todos: { offsetLeft: 20, offsetWidth: 80 },
+        Pendentes: { offsetLeft: 108, offsetWidth: 100 },
+        Preparando: { offsetLeft: 216, offsetWidth: 110 },
+        "Pronto p/ Entrega": { offsetLeft: 334, offsetWidth: 130 },
+        "Saiu p/ Entrega": { offsetLeft: 472, offsetWidth: 110 },
+        Entregues: { offsetLeft: 590, offsetWidth: 102 },
+      },
     });
-    const readyButton = screen.getByRole("button", {
-      name: /^Pronto p\/ Entrega \(0\)$/,
-    });
 
-    await waitFor(() => {
-      expect(scrollMock).toHaveBeenCalledTimes(1);
-    });
-    expect(scrollMock).toHaveBeenCalledWith({
-      block: "nearest",
-      inline: "nearest",
-    });
-    expect(scrollMock.mock.contexts[0]).toBe(deliveredButton);
+    try {
+      render(<OrdersTab />);
 
-    scrollMock.mockClear();
+      const deliveredButton = await screen.findByRole("button", {
+        name: /^Entregues \(1\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(0\)$/,
+      });
+      const filterRow = deliveredButton.parentElement;
+      expect(filterRow).not.toBeNull();
 
-    fireEvent.click(readyButton);
-    await waitFor(() => {
-      expect(scrollMock).toHaveBeenCalledTimes(1);
-    });
-    expect(scrollMock).toHaveBeenCalledWith({
-      block: "nearest",
-      inline: "nearest",
-    });
-    expect(scrollMock.mock.contexts[0]).toBe(readyButton);
+      // Carga inicial com ?status=delivered fora da área visível à direita:
+      // botão relativo [574, 676] em faixa [0, 320] => rola até o limite 360.
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 360 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow?.scrollLeft).toBe(360);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+
+      scrollToSpy.mockClear();
+
+      // Troca de filtro para botão fora da área visível à esquerda:
+      // Pendentes relativo [92, 192] com scrollLeft=360 => rola para 92 - 8 = 84.
+      fireEvent.click(pendingButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 84 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow?.scrollLeft).toBe(84);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
   });
 
-  it("não falha em ambiente sem scrollIntoView ao montar ou trocar o filtro (#745)", async () => {
+  it("não rola a faixa nem chama scrollIntoView quando não há transbordo horizontal (desktop) (#748)", async () => {
     params.set("status", "delivered");
-    (firestore.onSnapshot as unknown as ReturnType<typeof vi.fn>).mockImplementation(
-      (_q: unknown, callback: (snap: unknown) => void) => {
-        callback({
-          docChanges: () => [],
-          docs: [makeOrder({ status: "delivered" })].map((o) => ({
-            id: o.id,
-            data: () => o,
-          })),
-        });
-        return () => {};
-      }
+    mockSnapshotWith([makeOrder({ status: "delivered" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
     );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 800,
+      scrollWidth: 800,
+      buttons: {
+        Todos: { offsetLeft: 4, offsetWidth: 80 },
+        Pendentes: { offsetLeft: 92, offsetWidth: 100 },
+        Entregues: { offsetLeft: 500, offsetWidth: 100 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const deliveredButton = await screen.findByRole("button", {
+        name: /^Entregues \(1\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(0\)$/,
+      });
+      const filterRow = deliveredButton.parentElement;
+
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow?.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+
+      fireEvent.click(pendingButton);
+      expect(pendingButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow?.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("não rola a faixa quando o botão ativo já está totalmente visível mesmo com transbordo (#748)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 680,
+      buttons: {
+        Todos: { offsetLeft: 4, offsetWidth: 80 },
+        Pendentes: { offsetLeft: 92, offsetWidth: 100 },
+        Entregues: { offsetLeft: 574, offsetWidth: 102 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const allButton = await screen.findByRole("button", {
+        name: /^Todos \(1\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const filterRow = allButton.parentElement;
+
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow?.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+
+      fireEvent.click(pendingButton);
+      expect(pendingButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow?.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("faz fallback para scrollLeft quando container.scrollTo não existe (#748)", async () => {
+    params.set("status", "delivered");
+    mockSnapshotWith([makeOrder({ status: "delivered" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const originalScrollTo = window.Element.prototype.scrollTo;
+    Object.defineProperty(window.Element.prototype, "scrollTo", {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 300,
+      scrollWidth: 600,
+      buttons: {
+        Entregues: { offsetLeft: 480, offsetWidth: 100 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const deliveredButton = await screen.findByRole("button", {
+        name: /^Entregues \(1\)$/,
+      });
+      const filterRow = deliveredButton.parentElement;
+
+      await waitFor(() => {
+        expect(filterRow?.scrollLeft).toBe(288);
+      });
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      Object.defineProperty(window.Element.prototype, "scrollTo", {
+        configurable: true,
+        writable: true,
+        value: originalScrollTo,
+      });
+    }
+  });
+
+  it("não falha nem rola em ambiente sem layout ou sem scrollIntoView ao montar ou trocar o filtro (#745, #748)", async () => {
+    params.set("status", "delivered");
+    mockSnapshotWith([makeOrder({ status: "delivered" })]);
 
     const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
     Object.defineProperty(window.HTMLElement.prototype, "scrollIntoView", {
       configurable: true,
       writable: true,
@@ -886,6 +1081,7 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       const pendingButton = screen.getByRole("button", {
         name: /^Pendentes \(0\)$/,
       });
+      const filterRow = deliveredButton.parentElement;
 
       expect(deliveredButton.classList.contains("bg-slate-800")).toBe(true);
       expect(() => fireEvent.click(pendingButton)).not.toThrow();
@@ -894,7 +1090,10 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
         expect.stringContaining("status=pending"),
         { scroll: false }
       );
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow?.scrollLeft).toBe(0);
     } finally {
+      scrollToSpy.mockRestore();
       Object.defineProperty(window.HTMLElement.prototype, "scrollIntoView", {
         configurable: true,
         writable: true,
