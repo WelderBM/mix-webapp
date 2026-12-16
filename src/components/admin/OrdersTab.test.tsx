@@ -118,9 +118,9 @@ describe("OrdersTab — deep-link ?pedido= não dispara setState-durante-render"
       expect(screen.getAllByText(/Produto Teste/).length).toBeGreaterThan(0);
     });
 
-    // Item 2 da issue #73: além de expandir, o card/linha do pedido
-    // deep-linkado precisa rolar até a tela (não basta o efeito do filtro
-    // ativo ter chamado scrollIntoView ao montar).
+    // Item 2 da issue #73 / #748: além de expandir, o card/linha do pedido
+    // deep-linkado precisa rolar até a tela; esse é o único scrollIntoView
+    // esperado, já que o filtro só rola a própria faixa horizontal.
     const scrollMock = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
     await waitFor(() => {
       expect(scrollMock).toHaveBeenCalledWith({
@@ -128,6 +128,7 @@ describe("OrdersTab — deep-link ?pedido= não dispara setState-durante-render"
         block: "start",
       });
     });
+    expect(scrollMock).toHaveBeenCalledTimes(1);
 
     const orderScrollIndices = scrollMock.mock.calls.reduce<number[]>(
       (indices, [arg], idx) => {
@@ -819,12 +820,30 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
     });
   }
 
+  function makeDOMRect(left: number, width: number): DOMRect {
+    return {
+      x: left,
+      y: 0,
+      left,
+      top: 0,
+      right: left + width,
+      bottom: 44,
+      width,
+      height: 44,
+      toJSON: () => ({}),
+    };
+  }
+
   function mockFilterStripLayout(config: {
     clientWidth: number;
     scrollWidth: number;
-    containerOffsetLeft?: number;
-    buttons: Record<string, { offsetLeft: number; offsetWidth: number }>;
+    containerLeft?: number;
+    clientLeft?: number;
+    buttons: Record<string, { left: number; width: number }>;
   }) {
+    const containerLeft = config.containerLeft ?? 0;
+    const clientLeft = config.clientLeft ?? 0;
+
     const isFilterStrip = (el: unknown): el is HTMLElement =>
       el instanceof window.HTMLElement &&
       el.classList.contains("overflow-x-auto");
@@ -843,28 +862,40 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       .mockImplementation(function (this: HTMLElement) {
         return isFilterStrip(this) ? config.clientWidth : 0;
       });
+    const clientLeftSpy = vi
+      .spyOn(window.HTMLElement.prototype, "clientLeft", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isFilterStrip(this) ? clientLeft : 0;
+      });
     const scrollWidthSpy = vi
       .spyOn(window.Element.prototype, "scrollWidth", "get")
       .mockImplementation(function (this: Element) {
         return isFilterStrip(this) ? config.scrollWidth : 0;
       });
-    const offsetLeftSpy = vi
-      .spyOn(window.HTMLElement.prototype, "offsetLeft", "get")
-      .mockImplementation(function (this: HTMLElement) {
-        if (isFilterStrip(this)) return config.containerOffsetLeft ?? 0;
-        return findButtonGeometry(this)?.offsetLeft ?? 0;
-      });
-    const offsetWidthSpy = vi
-      .spyOn(window.HTMLElement.prototype, "offsetWidth", "get")
-      .mockImplementation(function (this: HTMLElement) {
-        return findButtonGeometry(this)?.offsetWidth ?? 0;
+    const rectSpy = vi
+      .spyOn(window.Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        if (isFilterStrip(this)) {
+          return makeDOMRect(
+            containerLeft,
+            config.clientWidth + clientLeft * 2
+          );
+        }
+        const geometry = findButtonGeometry(this);
+        if (!geometry) return makeDOMRect(0, 0);
+        const strip = this.parentElement;
+        const currentScrollLeft =
+          strip != null && isFilterStrip(strip) ? strip.scrollLeft : 0;
+        const viewportLeft =
+          containerLeft + clientLeft + geometry.left - currentScrollLeft;
+        return makeDOMRect(viewportLeft, geometry.width);
       });
 
     return () => {
       clientWidthSpy.mockRestore();
+      clientLeftSpy.mockRestore();
       scrollWidthSpy.mockRestore();
-      offsetLeftSpy.mockRestore();
-      offsetWidthSpy.mockRestore();
+      rectSpy.mockRestore();
     };
   }
 
@@ -879,14 +910,14 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
     const restoreLayout = mockFilterStripLayout({
       clientWidth: 320,
       scrollWidth: 680,
-      containerOffsetLeft: 16,
+      containerLeft: 16,
       buttons: {
-        Todos: { offsetLeft: 20, offsetWidth: 80 },
-        Pendentes: { offsetLeft: 108, offsetWidth: 100 },
-        Preparando: { offsetLeft: 216, offsetWidth: 110 },
-        "Pronto p/ Entrega": { offsetLeft: 334, offsetWidth: 130 },
-        "Saiu p/ Entrega": { offsetLeft: 472, offsetWidth: 110 },
-        Entregues: { offsetLeft: 590, offsetWidth: 102 },
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 200, width: 110 },
+        "Pronto p/ Entrega": { left: 318, width: 130 },
+        "Saiu p/ Entrega": { left: 456, width: 110 },
+        Entregues: { left: 574, width: 102 },
       },
     });
 
@@ -930,6 +961,103 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
     }
   });
 
+  it("rola a faixa ao trocar para botão parcialmente visível na borda direita com a faixa já rolada, medindo por getBoundingClientRect (#748)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const containerLeft = 16;
+    const buttons = {
+      Todos: { left: 4, width: 80 },
+      Pendentes: { left: 92, width: 100 },
+      Preparando: { left: 200, width: 108 },
+      "Pronto p/ Entrega": { left: 316, width: 136 },
+      "Saiu p/ Entrega": { left: 460, width: 120 },
+      Entregues: { left: 588, width: 108 },
+    };
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft,
+      clientLeft: 2,
+      buttons,
+    });
+    // Simula também motor onde a faixa não é offsetParent e offsetLeft já
+    // desconta scrollLeft: uma conta por offsetLeft descontaria scrollLeft
+    // duas vezes e julgaria o botão cortado à direita como visível.
+    const offsetLeftSpy = vi
+      .spyOn(window.HTMLElement.prototype, "offsetLeft", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains("overflow-x-auto")) return containerLeft;
+        const text = this.textContent?.trim() ?? "";
+        for (const [labelPrefix, geometry] of Object.entries(buttons)) {
+          if (text.startsWith(labelPrefix)) {
+            const scrollLeft = this.parentElement?.scrollLeft ?? 0;
+            return containerLeft + geometry.left - scrollLeft;
+          }
+        }
+        return 0;
+      });
+    const offsetWidthSpy = vi
+      .spyOn(window.HTMLElement.prototype, "offsetWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        const text = this.textContent?.trim() ?? "";
+        for (const [labelPrefix, geometry] of Object.entries(buttons)) {
+          if (text.startsWith(labelPrefix)) return geometry.width;
+        }
+        return 0;
+      });
+
+    try {
+      render(<OrdersTab />);
+
+      const readyButton = await screen.findByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const filterRow = readyButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      expect(scrollToSpy).not.toHaveBeenCalled();
+
+      // Faixa já rolada em 110px (área visível [110, 430]):
+      // "Pronto p/ Entrega" ocupa [316, 452] — parcialmente visível e cortado
+      // em 22px na borda direita => precisa rolar para 452 - 320 + 8 = 140.
+      filterRow.scrollLeft = 110;
+      fireEvent.click(readyButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 140 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(140);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+
+      scrollToSpy.mockClear();
+
+      // Com scrollLeft=140 (visível [140, 460]), "Pendentes" [92, 192] fica
+      // parcialmente cortado à esquerda => rola para 92 - 8 = 84.
+      fireEvent.click(pendingButton);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 84 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(84);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      offsetLeftSpy.mockRestore();
+      offsetWidthSpy.mockRestore();
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
+
   it("não rola a faixa nem chama scrollIntoView quando não há transbordo horizontal (desktop) (#748)", async () => {
     params.set("status", "delivered");
     mockSnapshotWith([makeOrder({ status: "delivered" })]);
@@ -938,13 +1066,15 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       window.HTMLElement.prototype.scrollIntoView
     );
     const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    // Botões além de clientWidth mantendo scrollWidth === clientWidth para
+    // provar que é a guarda scrollWidth > clientWidth que barra o scroll.
     const restoreLayout = mockFilterStripLayout({
       clientWidth: 800,
       scrollWidth: 800,
       buttons: {
-        Todos: { offsetLeft: 4, offsetWidth: 80 },
-        Pendentes: { offsetLeft: 92, offsetWidth: 100 },
-        Entregues: { offsetLeft: 500, offsetWidth: 100 },
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 840, width: 100 },
+        Entregues: { left: 950, width: 100 },
       },
     });
 
@@ -958,15 +1088,20 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
         name: /^Pendentes \(0\)$/,
       });
       const filterRow = deliveredButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
 
       expect(scrollToSpy).not.toHaveBeenCalled();
-      expect(filterRow?.scrollLeft).toBe(0);
+      expect(filterRow.scrollLeft).toBe(0);
       expect(scrollIntoViewMock).not.toHaveBeenCalled();
 
+      // Mesmo com scrollLeft residual e botão além de clientWidth, sem
+      // transbordo (scrollWidth === clientWidth) a guarda barra qualquer scroll.
+      filterRow.scrollLeft = 24;
       fireEvent.click(pendingButton);
       expect(pendingButton.classList.contains("bg-slate-800")).toBe(true);
       expect(scrollToSpy).not.toHaveBeenCalled();
-      expect(filterRow?.scrollLeft).toBe(0);
+      expect(filterRow.scrollLeft).toBe(24);
       expect(scrollIntoViewMock).not.toHaveBeenCalled();
     } finally {
       restoreLayout();
@@ -985,9 +1120,9 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       clientWidth: 320,
       scrollWidth: 680,
       buttons: {
-        Todos: { offsetLeft: 4, offsetWidth: 80 },
-        Pendentes: { offsetLeft: 92, offsetWidth: 100 },
-        Entregues: { offsetLeft: 574, offsetWidth: 102 },
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Entregues: { left: 574, width: 102 },
       },
     });
 
@@ -1034,7 +1169,7 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       clientWidth: 300,
       scrollWidth: 600,
       buttons: {
-        Entregues: { offsetLeft: 480, offsetWidth: 100 },
+        Entregues: { left: 480, width: 100 },
       },
     });
 

@@ -281,16 +281,20 @@ export function OrdersTab() {
     const activeButton = filterButtonRefs.current.get(statusFilter);
     if (!container || !activeButton) return;
 
-    const { clientWidth, scrollWidth, scrollLeft } = container;
-    const buttonWidth = activeButton.offsetWidth;
-    if (!(clientWidth > 0 && buttonWidth > 0 && scrollWidth > clientWidth)) {
+    const { clientWidth, scrollWidth, scrollLeft, clientLeft } = container;
+    if (!(clientWidth > 0 && scrollWidth > clientWidth)) {
+      return;
+    }
+
+    const buttonRect = activeButton.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const buttonWidth = buttonRect.width;
+    if (!(containerRect.width > 0 && buttonWidth > 0)) {
       return;
     }
 
     const buttonLeft =
-      activeButton.offsetParent === container
-        ? activeButton.offsetLeft
-        : activeButton.offsetLeft - container.offsetLeft;
+      buttonRect.left - containerRect.left - clientLeft + scrollLeft;
     const buttonRight = buttonLeft + buttonWidth;
     const visibleLeft = scrollLeft;
     const visibleRight = scrollLeft + clientWidth;
