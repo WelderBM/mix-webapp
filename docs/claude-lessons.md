@@ -231,3 +231,7 @@ No HTML do servidor, `useStore()` usa o `getInitialState()` da store (snapshot d
 
 ### Handler assíncrono que grava pedido: reler o store DEPOIS do `await`
 No item 5 o `handleCheckout` capturava itens/estoque conhecido antes de reler o catálogo. Durante a espera, a leitura da abertura podia confirmar um esgotado (ou o cliente aumentar uma quantidade), e o pedido saía com o estado velho, ou com total maior que o mostrado. **Padrão:** guardar o que o cliente viu no clique (linhas indisponíveis e total), reler o store com `getState()` depois de todo `await`, tirar validação, itens e total dessa mesma leitura sem outro `await` até gravar, e exigir novo clique se o total subiu ou se uma linha antes indisponível voltou.
+
+### Noturno e a baixa por ausência (#717)
+
+O RDPrint posiciona cada campo com `Td`. Separar por espaços mistura descrição e marca e perde colunas vazias. O cadastro também aceita códigos longos, que a análise sinaliza como `placeholder`. Preserve o código inteiro. Se houver rejeição, duplicidade ou divergência com o rodapé, passe `complete = false` ao merge tanto na prévia quanto na confirmação. Uma ausência nesse arquivo não prova que o produto saiu de estoque.

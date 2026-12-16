@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Directory } from "./Directory";
+import { partial, Preview, type Report } from "./Report";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -63,6 +65,7 @@ import type { BalloonConfig } from "@/types/balloon";
 const BATCH_SIZE = 400; // limite do Firestore é 500 operações por batch
 
 interface Analysis {
+  report: Report;
   fileName: string;
   items: IntakeSourceFields[];
   existing: Map<string, IntakeItem>;
@@ -101,6 +104,7 @@ async function changedSince(sinceMs: number) {
 
 async function computeImport(
   items: IntakeSourceFields[],
+  report: Report,
   base?: { existing: Map<string, IntakeItem>; readAt: number },
 ) {
   const [{ mergeIntake }, { applyWrites }, { computeStockSync }] =
@@ -122,7 +126,7 @@ async function computeImport(
       snap.docs.map((d) => [d.id, { ...(d.data() as IntakeItem), id: d.id }]),
     );
   }
-  const merge = mergeIntake(existing, items);
+  const merge = mergeIntake(existing, items, !partial(report));
   const stockSync = computeStockSync(
     existing,
     applyWrites(existing, merge.writes),
@@ -156,7 +160,7 @@ export default function NoturnoImportPage() {
   }, [user]);
 
   const balloonSurvey = useMemo(
-    () => (analysis && balloonConfig ? surveyCatalog(analysis.items, balloonConfig) : null),
+    () => (analysis && !partial(analysis.report) && balloonConfig ? surveyCatalog(analysis.items, balloonConfig) : null),
     [analysis, balloonConfig],
   );
 
@@ -222,23 +226,26 @@ export default function NoturnoImportPage() {
   }, [router]);
 
   async function handleFile(file: File) {
-    if (!file.name.toLowerCase().endsWith(".xlsx")) {
-      toast.error("Envie o arquivo .xlsx exportado do Noturno.");
+    if (!/\.(xlsx|pdf)$/i.test(file.name)) {
+      toast.error("Envie o arquivo .xlsx ou .pdf exportado do Noturno.");
       return;
     }
     setAnalyzing(true);
     setAnalysis(null);
     setDone(null);
     try {
-      const [{ readFirstSheet }, { rowsFromSheet, analyzeNoturnoRows }] =
-        await Promise.all([
-          import("@/lib/intake/xlsx"),
-          import("@/lib/intake/noturno"),
-        ]);
-      const sheet = readFirstSheet(new Uint8Array(await file.arrayBuffer()));
-      const items = analyzeNoturnoRows(rowsFromSheet(sheet));
-      const { existing, readAt, merge, stockSync } = await computeImport(items);
-      setAnalysis({ fileName: file.name, items, existing, readAt, merge, stockSync });
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const { rowsFromSheet, analyzeNoturnoRows } = await import("@/lib/intake/noturno");
+      const { rows, rejected, declaredTotal } = file.name.toLowerCase().endsWith(".pdf")
+        ? (await import("@/lib/intake/pdf")).readNoturnoPdf(bytes)
+        : { rows: rowsFromSheet((await import("@/lib/intake/xlsx")).readFirstSheet(bytes)),
+            rejected: [], declaredTotal: undefined };
+      const unique = new Map<string, (typeof rows)[number]>();
+      for (const row of rows) if (!unique.has(row.code)) unique.set(row.code, row);
+      const items = analyzeNoturnoRows([...unique.values()]);
+      const report = { rejected, declaredTotal, parsed: rows.length, duplicates: rows.length - items.length };
+      const plan = await computeImport(items, report);
+      setAnalysis({ fileName: file.name, items, report, ...plan });
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Não foi possível ler o arquivo.",
@@ -255,6 +262,7 @@ export default function NoturnoImportPage() {
       // Recalcula com o estado ATUAL da fila (ver computeImport).
       const { existing, merge, stockSync } = await computeImport(
         analysis.items,
+        analysis.report,
         analysis,
       );
       const { writes } = merge;
@@ -323,7 +331,7 @@ export default function NoturnoImportPage() {
         updatedAt: serverTimestamp(),
       });
       // Estoque dos balões para o montador da loja (cor esgotada some).
-      if (balloonConfig) {
+      if (balloonConfig && !partial(analysis.report)) {
         // chars: estoque de cada letra/número do foil, por cor.
         const { stock, chars } = surveyCatalog(analysis.items, balloonConfig);
         await setDoc(doc(db, "settings", "balloonStock"), {
@@ -337,12 +345,14 @@ export default function NoturnoImportPage() {
       // falhar antes dela, o aviso continua no painel (revisão do #428).
       await setDoc(
         doc(db, "intake_meta", "import"),
-        { lastImportedAt: serverTimestamp() },
+        partial(analysis.report)
+          ? { lastDirectoryImportAt: serverTimestamp() }
+          : { lastDirectoryImportAt: serverTimestamp(), lastImportedAt: serverTimestamp() },
         { merge: true },
       );
       // Data pública da conferência do estoque, para o texto honesto da
       // loja (#460). `intake_meta` só o admin lê; esta cópia é só a data.
-      await setDoc(
+      if (!partial(analysis.report)) await setDoc(
         doc(db, "settings", "stockMeta"),
         { checkedAt: serverTimestamp() },
         { merge: true },
@@ -436,17 +446,18 @@ export default function NoturnoImportPage() {
       </header>
 
       <div className="mx-auto max-w-3xl space-y-4 p-4">
+        <Directory key={user.uid + (done ? "-done" : "")} />
         <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
           <p className="font-medium text-slate-800">Como exportar</p>
           <p className="mt-1">
             No Noturno, exporte o cadastro de produtos em{" "}
-            <strong>Excel (.xlsx)</strong> e envie aqui o arquivo completo, sem
+            <strong>Excel (.xlsx) ou PDF com estoque (.pdf)</strong> e envie aqui o arquivo completo, sem
             editar. Pode reenviar sempre que entrarem notas novas: só os
             produtos novos são criados, e o estoque dos já existentes é
             atualizado.
           </p>
           <p className="mt-2 text-xs text-slate-500">
-            Precisa ser o Excel: o relatório em PDF corta o nome do produto em
+            Prefira Excel para nomes completos. O relatório em PDF corta o nome do produto em
             44 letras e perde cor e estampa (ex.: vários sacos de presente ficam
             com o mesmo nome).
           </p>
@@ -473,7 +484,7 @@ export default function NoturnoImportPage() {
             <>
               <Upload size={28} />
               <span className="font-medium">
-                Toque para escolher o arquivo .xlsx
+                Toque para escolher o arquivo .xlsx ou .pdf
               </span>
               <span className="text-xs">ou arraste aqui</span>
             </>
@@ -482,7 +493,7 @@ export default function NoturnoImportPage() {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept=".pdf,application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -501,6 +512,7 @@ export default function NoturnoImportPage() {
               </span>
             </div>
 
+            <Preview report={analysis.report} existing={analysis.existing} writes={m.writes} />
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Stat label="Novos" value={m.created} tone="text-emerald-700" />
               <Stat label="Atualizados" value={m.updated} tone="text-sky-700" />
@@ -564,7 +576,7 @@ export default function NoturnoImportPage() {
               </div>
             )}
 
-            {m.writes.length === 0 && analysis.stockSync.length === 0 && (
+            {!partial(analysis.report) && m.writes.length === 0 && analysis.stockSync.length === 0 && (
               <p className="text-sm text-slate-600">
                 Nada mudou desde a última importação. Confirme para registrar
                 que o estoque está em dia.
@@ -575,7 +587,7 @@ export default function NoturnoImportPage() {
                 refazer o estoque dos balões se a gravação dele falhou. */}
             <Button
               className="h-12 w-full text-base"
-              disabled={importing}
+              disabled={importing || analysis.items.length === 0}
               onClick={runImport}
             >
               {importing ? (
