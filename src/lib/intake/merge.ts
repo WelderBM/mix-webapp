@@ -61,7 +61,8 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 export function mergeIntake(
   existing: Map<string, IntakeItem>,
-  incoming: IntakeSourceFields[]
+  incoming: IntakeSourceFields[],
+  complete = true,
 ): IntakeMergeResult {
   const result: IntakeMergeResult = {
     writes: [], created: 0, updated: 0, unchanged: 0, missing: 0,
@@ -127,6 +128,8 @@ export function mergeIntake(
     }
   }
 
+  // Arquivo parcial não comprova que produtos ausentes saíram do cadastro.
+  if (!complete) return result;
   for (const [id, prev] of existing) {
     if (!seen.has(id) && prev.inLatestImport) {
       result.missing++;

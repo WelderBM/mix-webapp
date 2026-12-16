@@ -26,6 +26,16 @@ export interface NoturnoRow {
 
 const HEADER = ["ID_PRODUTO", "REFORIGINAL", "DESCRICAO", "MARCA", "ESTOQUE", "CUSTOBASE"];
 
+/**
+ * Normaliza o código do Noturno para a forma canônica da fila (mesma do Excel):
+ * códigos puramente numéricos perdem zeros à esquerda ("0013734" → "13734",
+ * "0000000" → "0"), preservando códigos longos (9 dígitos) e não numéricos.
+ */
+export function canonicalNoturnoCode(value: string): string {
+  const trimmed = value.trim();
+  return /^\d+$/.test(trimmed) ? trimmed.replace(/^0+(?=\d)/, "") : trimmed;
+}
+
 // O export tem linhas de endereço da loja antes do cabeçalho — acha a
 // linha do cabeçalho em vez de assumir posição fixa.
 export function rowsFromSheet(sheet: Cell[][]): NoturnoRow[] {
@@ -46,7 +56,7 @@ export function rowsFromSheet(sheet: Cell[][]): NoturnoRow[] {
     const code = r[iCode];
     if (code == null || String(code).trim() === "") continue;
     out.push({
-      code: String(code).trim(),
+      code: canonicalNoturnoCode(String(code)),
       ref: blankToNull(r[iRef]),
       description: String(r[iDesc] ?? ""),
       brand: blankToNull(r[iBrand]),
@@ -163,6 +173,7 @@ export function analyzeNoturnoRows(rows: NoturnoRow[]): IntakeSourceFields[] {
     .forEach((k, i) => dupIds.set(k, i + 1));
 
   return rows.map((r) => {
+    const code = canonicalNoturnoCode(r.code);
     const name = cleanName(r.description);
     const d = upper(name);
     const brandRaw = r.brand ? cleanName(r.brand) : null;
@@ -172,7 +183,7 @@ export function analyzeNoturnoRows(rows: NoturnoRow[]): IntakeSourceFields[] {
     const fractional = r.stock !== Math.trunc(r.stock);
 
     const flags: IntakeFlag[] = [];
-    if (r.code.length > 7 || d.includes("NAO CADASTRADO")) flags.push("placeholder");
+    if (code.length > 7 || d.includes("NAO CADASTRADO")) flags.push("placeholder");
     if (ean === false) flags.push("ean_invalido");
     if (r.stock >= 1000 && r.unitCost <= 0.05) flags.push("estoque_suspeito");
     if ((dupCount.get(dupKey(name)) ?? 0) > 1) flags.push("duplicado");
@@ -186,7 +197,7 @@ export function analyzeNoturnoRows(rows: NoturnoRow[]): IntakeSourceFields[] {
     if (fractional) flags.push("estoque_fracionario");
     if (r.unitCost <= 0.05 || r.unitCost >= 300) flags.push("custo_extremo");
     if (r.stock === 1) flags.push("estoque_unico");
-    if (r.code.length <= 7 && Number(r.code) < 10000) flags.push("cadastro_antigo");
+    if (code.length <= 7 && Number(code) < 10000) flags.push("cadastro_antigo");
     if (ean !== true) flags.push("sem_ean");
 
     // Fita com rolo aberto (#436): calculado aqui com o mesmo isRibbon de baixo.
@@ -226,11 +237,11 @@ export function analyzeNoturnoRows(rows: NoturnoRow[]): IntakeSourceFields[] {
     const suggestedSubcategory = taxonomy?.subcategory ?? null;
 
     const brand = brandRaw ? BRAND_CANON[brandKey] ?? brandRaw : null;
-    const searchText = normalizeText([name, r.code, r.ref ?? "", brand ?? ""].join(" "));
+    const searchText = normalizeText([name, code, r.ref ?? "", brand ?? ""].join(" "));
 
     return {
       source: "noturno" as const,
-      sourceCode: r.code,
+      sourceCode: code,
       sourceRef: r.ref,
       ean: ean ? r.ref : null,
       rawName: r.description,
