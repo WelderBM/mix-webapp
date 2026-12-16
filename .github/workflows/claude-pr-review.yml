@@ -200,6 +200,8 @@ jobs:
 
       - name: Aplicar decisão
         if: steps.creds.outputs.ok == 'true' && steps.wait.outputs.skip != 'true'
+        env:
+          SHA: ${{ steps.decide.outputs.sha }}
         run: |
           set -uo pipefail
           D="$RUNNER_TEMP/decision.json"
@@ -241,7 +243,6 @@ jobs:
           fi
           if [ "$AUTO" = "true" ]; then
             # #681: a decisão automática também exige o gate deste PR e head.
-            SHA="${{ steps.decide.outputs.sha }}"
             if ! gh api "repos/$GH_REPO/commits/$SHA/check-runs?check_name=mami%2Fgate&filter=all" |
               jq -e --arg id "pr-$PR" '[.check_runs[] | select(.app.slug == "github-actions" and .external_id == $id)]
                 | max_by(.id) | .status == "completed" and .conclusion == "success"' >/dev/null; then
