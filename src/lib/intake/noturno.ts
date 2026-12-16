@@ -158,6 +158,33 @@ export function cleanName(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+// Reconstitui a linha de entrada do Noturno a partir de um item já analisado,
+// permitindo recalcular todos os campos derivados (flags, duplicados, status,
+// prioridade, categoria/subcategoria, tipo, unidade, pacote e busca) sobre a
+// descrição completa quando o merge detecta nome cortado do PDF (#774).
+export function toNoturnoRow(
+  src: Pick<
+    IntakeSourceFields,
+    "sourceCode" | "sourceRef" | "rawName" | "name" | "brandRaw" | "stock" | "unitCost"
+  >,
+  description?: string,
+): NoturnoRow {
+  const raw =
+    description != null
+      ? description
+      : src.rawName != null && cleanName(src.rawName) === src.name
+        ? src.rawName
+        : src.name;
+  return {
+    code: src.sourceCode,
+    ref: src.sourceRef,
+    description: raw,
+    brand: src.brandRaw,
+    stock: src.stock,
+    unitCost: src.unitCost,
+  };
+}
+
 export function analyzeNoturnoRows(rows: NoturnoRow[]): IntakeSourceFields[] {
   const dupKey = (d: string) => upper(d).replace(/\W+/g, " ").trim();
   const dupCount = new Map<string, number>();
