@@ -1728,4 +1728,338 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       scrollToSpy.mockRestore();
     }
   });
+
+  it("foco por teclado em botão sob o degradê ou fora da área útil rola somente a faixa com margem de 50px e atualiza o indício (#760)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 200, width: 108 },
+        "Pronto p/ Entrega": { left: 316, width: 136 },
+        "Saiu p/ Entrega": { left: 460, width: 120 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const allButton = await screen.findByRole("button", {
+        name: /^Todos \(1\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const preparingButton = screen.getByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const readyButton = screen.getByRole("button", {
+        name: /^Pronto p\/ Entrega \(0\)$/,
+      });
+      const deliveredButton = screen.getByRole("button", {
+        name: /^Entregues \(0\)$/,
+      });
+      const filterRow = allButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      expect(scrollToSpy).not.toHaveBeenCalled();
+
+      // Com scrollLeft=0 (visível [0, 320], degradê [278, 320]):
+      // foco em "Preparando" [200, 308] (30px sob o degradê) => rola para
+      // 308 - 320 + 50 = 38 (botão fica 8px livre do degradê).
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(38);
+      expect(308).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 42);
+      expect(
+        screen.getByTestId("orders-filter-scroll-hint")
+      ).toBeInTheDocument();
+
+      scrollToSpy.mockClear();
+
+      // Simula o Tab nativo do navegador revelando apenas até a borda direita
+      // da faixa (scrollLeft=132 => "Pronto p/ Entrega" [316, 452] sob os 42px
+      // do degradê [410, 452]) => rola para 452 - 320 + 50 = 182.
+      filterRow.scrollLeft = 132;
+      fireEvent.focus(readyButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 182 });
+      expect(scrollToSpy.mock.contexts[0]).toBe(filterRow);
+      expect(filterRow.scrollLeft).toBe(182);
+      expect(452).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 42);
+      expect(
+        screen.getByTestId("orders-filter-scroll-hint")
+      ).toBeInTheDocument();
+
+      scrollToSpy.mockClear();
+
+      // Foco no último botão ("Entregues" [588, 696]) ainda com sobra à direita
+      // (scrollLeft=376) => clampa em maxScrollLeft=380 e oculta o indício.
+      filterRow.scrollLeft = 376;
+      fireEvent.focus(deliveredButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 380 });
+      expect(filterRow.scrollLeft).toBe(380);
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+
+      scrollToSpy.mockClear();
+
+      // Shift+Tab voltando para botão fora da borda esquerda ("Pendentes" [92, 192]):
+      // rola para 92 - 8 = 84 e reexibe o indício à direita.
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 84 });
+      expect(filterRow.scrollLeft).toBe(84);
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("orders-filter-scroll-hint")
+        ).toBeInTheDocument();
+      });
+
+      // Foco não troca o filtro ativo nem a URL e nunca chama scrollIntoView.
+      expect(allButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(replaceMock).not.toHaveBeenCalled();
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("foco por teclado não rola a faixa quando o botão já está visível fora do degradê, sem transbordo ou sem layout (#760)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+
+    // 1. Com transbordo, mas botão já totalmente visível fora dos 42px do degradê
+    // (ou dentro da tolerância subpixel de 1px na borda útil).
+    const restoreOverflow = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 168.25, width: 110.25 },
+      },
+    });
+    let firstRender: ReturnType<typeof render> | undefined;
+    try {
+      firstRender = render(<OrdersTab />);
+      const pendingButton = await screen.findByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const preparingButton = screen.getByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const filterRow = pendingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      fireEvent.focus(pendingButton);
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      firstRender?.unmount();
+      restoreOverflow();
+    }
+
+    // 2. Desktop sem transbordo (scrollWidth === clientWidth).
+    const restoreDesktop = mockFilterStripLayout({
+      clientWidth: 800,
+      scrollWidth: 800,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 840, width: 100 },
+      },
+    });
+    let secondRender: ReturnType<typeof render> | undefined;
+    try {
+      secondRender = render(<OrdersTab />);
+      const pendingButton = await screen.findByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const filterRow = pendingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      filterRow.scrollLeft = 24;
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(24);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      secondRender?.unmount();
+      restoreDesktop();
+    }
+
+    // 3. Sem layout / medidas zero.
+    try {
+      render(<OrdersTab />);
+      const deliveredButton = await screen.findByRole("button", {
+        name: /^Entregues \(0\)$/,
+      });
+      const filterRow = deliveredButton.parentElement;
+      expect(() => fireEvent.focus(deliveredButton)).not.toThrow();
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow?.scrollLeft).toBe(0);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("foco iniciado por ponteiro em botão sob o degradê não rola antes do clique e preserva rolagem por teclado depois (#760)", async () => {
+    mockSnapshotWith([makeOrder({ status: "pending" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        Pendentes: { left: 92, width: 100 },
+        Preparando: { left: 200, width: 108 },
+        "Pronto p/ Entrega": { left: 316, width: 136 },
+        "Saiu p/ Entrega": { left: 460, width: 120 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const allButton = await screen.findByRole("button", {
+        name: /^Todos \(1\)$/,
+      });
+      const pendingButton = screen.getByRole("button", {
+        name: /^Pendentes \(1\)$/,
+      });
+      const preparingButton = screen.getByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const filterRow = allButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      // 1. Clique iniciado por ponteiro em "Preparando" [200, 308] (sob o degradê
+      // [278, 320]): o focus durante mousedown NÃO pode deslocar a faixa antes
+      // do mouseup/click, mantendo o botão sob o ponteiro.
+      fireEvent.pointerDown(preparingButton);
+      fireEvent.mouseDown(preparingButton);
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+      expect(allButton.classList.contains("bg-slate-800")).toBe(true);
+
+      // Ao completar o clique, o filtro é selecionado e só então o auto-scroll
+      // do filtro ativo (#748/#758) reposiciona a faixa em 38px.
+      fireEvent.pointerUp(preparingButton);
+      fireEvent.mouseUp(preparingButton);
+      fireEvent.click(preparingButton);
+      expect(preparingButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(
+        replaceMock.mock.calls.some(([url]) =>
+          String(url).includes("status=preparing")
+        )
+      ).toBe(true);
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(filterRow.scrollLeft).toBe(38);
+
+      // 2. Volta manualmente para scrollLeft=0 e testa foco via pointerDown ou
+      // mouseDown isolados: nenhum dos dois pode deslocar a faixa.
+      filterRow.scrollLeft = 0;
+      scrollToSpy.mockClear();
+
+      fireEvent.pointerDown(preparingButton);
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+
+      fireEvent.mouseDown(preparingButton);
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+
+      // 3. Foco sem ponteiro (teclado) na mesma geometria continua rolando 38px.
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(filterRow.scrollLeft).toBe(38);
+
+      // 4. Gestos de ponteiro encerrados sem disparar focus (ex.: botão já focado,
+      // Safari ou arrasto horizontal cancelado) limpam o marcador para que um Tab
+      // posterior no mesmo botão volte a rolar 38px.
+      filterRow.scrollLeft = 0;
+      scrollToSpy.mockClear();
+      fireEvent.pointerDown(preparingButton);
+      fireEvent.mouseDown(preparingButton);
+      fireEvent.pointerUp(preparingButton);
+      fireEvent.mouseUp(preparingButton);
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(filterRow.scrollLeft).toBe(38);
+
+      filterRow.scrollLeft = 0;
+      scrollToSpy.mockClear();
+      fireEvent.pointerDown(preparingButton);
+      fireEvent.pointerCancel(preparingButton);
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(filterRow.scrollLeft).toBe(38);
+
+      filterRow.scrollLeft = 0;
+      scrollToSpy.mockClear();
+      fireEvent.pointerDown(preparingButton);
+      fireEvent.keyDown(window, { key: "Tab" });
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(filterRow.scrollLeft).toBe(38);
+
+      // 5. pointerDown em outro botão não suprime o foco em "Preparando".
+      filterRow.scrollLeft = 0;
+      scrollToSpy.mockClear();
+      fireEvent.pointerDown(pendingButton);
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 38 });
+      expect(filterRow.scrollLeft).toBe(38);
+
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
 });

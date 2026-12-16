@@ -131,6 +131,76 @@ function hasHorizontalOverflowRight(el: {
   );
 }
 
+// Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
+// para manter `button` inteiro fora dos 42px do degradê à direita quando ainda
+// há conteúdo escondido à direita (#748, #750, #758, #760). No desktop (sem
+// transbordo), com o botão já totalmente visível fora do degradê (com
+// tolerância subpixel de 1px), ou sem layout (medidas zero), não faz nada —
+// nunca chama scrollIntoView nem rola a página. Retorna `true` se rolou.
+function scrollFilterButtonIntoView(
+  container: HTMLDivElement,
+  button: HTMLButtonElement
+): boolean {
+  const { clientWidth, scrollWidth, scrollLeft, clientLeft } = container;
+  if (!(clientWidth > 0 && scrollWidth > clientWidth)) {
+    return false;
+  }
+
+  const buttonRect = button.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  const buttonWidth = buttonRect.width;
+  if (!(containerRect.width > 0 && buttonWidth > 0)) {
+    return false;
+  }
+
+  const buttonLeft =
+    buttonRect.left - containerRect.left - clientLeft + scrollLeft;
+  const buttonRight = buttonLeft + buttonWidth;
+  const hasOverflowRight = hasHorizontalOverflowRight(container);
+  const rightHintInset = hasOverflowRight ? FILTER_SCROLL_HINT_WIDTH_PX : 0;
+  const visibleLeft = scrollLeft;
+  const visibleRight = scrollLeft + clientWidth - rightHintInset;
+
+  const isOutOfViewLeft =
+    buttonLeft < visibleLeft - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
+  const isOutOfViewRight =
+    buttonRight > visibleRight + FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
+
+  if (!isOutOfViewLeft && !isOutOfViewRight) {
+    return false;
+  }
+
+  const maxScrollLeft = scrollWidth - clientWidth;
+  let targetScrollLeft: number;
+  if (isOutOfViewLeft || buttonWidth >= clientWidth) {
+    targetScrollLeft = Math.min(
+      maxScrollLeft,
+      Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
+    );
+  } else {
+    const rightMargin = hasOverflowRight
+      ? FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX
+      : FILTER_SCROLL_MARGIN_PX;
+    targetScrollLeft = Math.max(
+      0,
+      Math.min(
+        maxScrollLeft,
+        buttonLeft,
+        buttonRight - clientWidth + rightMargin
+      )
+    );
+  }
+
+  if (targetScrollLeft === scrollLeft) return false;
+
+  if (typeof container.scrollTo === "function") {
+    container.scrollTo({ left: targetScrollLeft });
+  } else {
+    container.scrollLeft = targetScrollLeft;
+  }
+  return true;
+}
+
 /**
  * Item de pedido clicável (issue #73). Com `product`, abre o
  * `ProductInfoModal` destacando a variante/imagem que o cliente escolheu;
@@ -210,6 +280,9 @@ function OrderFilterButton({
   count,
   active,
   onSelect,
+  onFocus,
+  onPointerDown,
+  onMouseDown,
   onRegisterRef,
 }: {
   value: string;
@@ -217,6 +290,9 @@ function OrderFilterButton({
   count?: number;
   active: boolean;
   onSelect: () => void;
+  onFocus?: React.FocusEventHandler<HTMLButtonElement>;
+  onPointerDown?: React.PointerEventHandler<HTMLButtonElement>;
+  onMouseDown?: React.MouseEventHandler<HTMLButtonElement>;
   onRegisterRef: (value: string, el: HTMLButtonElement | null) => void;
 }) {
   const buttonRef = useCallback(
@@ -231,6 +307,9 @@ function OrderFilterButton({
       ref={buttonRef}
       type="button"
       onClick={onSelect}
+      onFocus={onFocus}
+      onPointerDown={onPointerDown}
+      onMouseDown={onMouseDown}
       className={cn(
         "min-h-11 shrink-0 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
         active
@@ -307,77 +386,66 @@ export function OrdersTab() {
     setHasMoreFiltersRight((prev) => (prev === next ? prev : next));
   }, []);
 
-  // Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
-  // quando o carregamento termina (ex.: ?status= na URL) ou ao trocar de
-  // filtro, e apenas se houver transbordo horizontal real (scrollWidth >
-  // clientWidth) com o botão ativo fora da área útil visível (descontando os
-  // 42px do degradê à direita quando ainda há conteúdo à direita, #758). No
-  // desktop (sem transbordo), com o botão já totalmente visível fora do
-  // degradê (com tolerância subpixel), ou sem layout (medidas zero), não faz
-  // nada — nunca chama scrollIntoView nem rola a página (#748, #750, #758).
+  // Marca o botão que acabou de receber pointerdown/mousedown para evitar que o
+  // focus disparado antes do mouseup desloque o botão debaixo do ponteiro e
+  // impeça o clique (#760).
+  const pointerFocusTargetRef = useRef<HTMLButtonElement | null>(null);
+  const clearPointerFocusTarget = useCallback(() => {
+    pointerFocusTargetRef.current = null;
+  }, []);
+  const handleFilterButtonPointerDown = useCallback(
+    (event: React.SyntheticEvent<HTMLButtonElement>) => {
+      pointerFocusTargetRef.current = event.currentTarget;
+    },
+    []
+  );
+
+  // Limpa o marcador se o gesto de ponteiro terminar sem disparar focus no
+  // botão (ex.: botão já focado, Safari ou arrasto cancelado), para que uma
+  // navegação posterior por teclado volte a rolar normalmente (#760).
+  useEffect(() => {
+    if (loading) return;
+    window.addEventListener("mouseup", clearPointerFocusTarget, true);
+    window.addEventListener("pointercancel", clearPointerFocusTarget, true);
+    window.addEventListener("keydown", clearPointerFocusTarget, true);
+    window.addEventListener("blur", clearPointerFocusTarget);
+    return () => {
+      pointerFocusTargetRef.current = null;
+      window.removeEventListener("mouseup", clearPointerFocusTarget, true);
+      window.removeEventListener("pointercancel", clearPointerFocusTarget, true);
+      window.removeEventListener("keydown", clearPointerFocusTarget, true);
+      window.removeEventListener("blur", clearPointerFocusTarget);
+    };
+  }, [loading, clearPointerFocusTarget]);
+
+  // Ao navegar por teclado (Tab) na faixa rolável (#760), o navegador rola só
+  // o suficiente para revelar o botão focado sem descontar os 42px do degradê
+  // à direita (#758). Reusa a mesma lógica do filtro ativo para manter o botão
+  // focado e seu anel de foco inteiros fora do degradê, sem rolar a página;
+  // suprime apenas o focus originado por ponteiro antes do clique completar.
+  const handleFilterButtonFocus = useCallback(
+    (event: React.FocusEvent<HTMLButtonElement>) => {
+      const isPointerFocus =
+        pointerFocusTargetRef.current === event.currentTarget;
+      pointerFocusTargetRef.current = null;
+      if (isPointerFocus) return;
+      const container = filterListRef.current;
+      if (!container) return;
+      if (scrollFilterButtonIntoView(container, event.currentTarget)) {
+        updateFilterScrollHint();
+      }
+    },
+    [updateFilterScrollHint]
+  );
+
+  // Mantém o filtro ativo visível somente dentro da faixa horizontal ao
+  // carregar (ex.: ?status= na URL) ou ao trocar de filtro (#748, #750, #758).
   useEffect(() => {
     if (loading) return;
     const container = filterListRef.current;
     const activeButton = filterButtonRefs.current.get(statusFilter);
     if (!container || !activeButton) return;
-
-    const { clientWidth, scrollWidth, scrollLeft, clientLeft } = container;
-    if (!(clientWidth > 0 && scrollWidth > clientWidth)) {
-      return;
-    }
-
-    const buttonRect = activeButton.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    const buttonWidth = buttonRect.width;
-    if (!(containerRect.width > 0 && buttonWidth > 0)) {
-      return;
-    }
-
-    const buttonLeft =
-      buttonRect.left - containerRect.left - clientLeft + scrollLeft;
-    const buttonRight = buttonLeft + buttonWidth;
-    const hasOverflowRight = hasHorizontalOverflowRight(container);
-    const rightHintInset = hasOverflowRight ? FILTER_SCROLL_HINT_WIDTH_PX : 0;
-    const visibleLeft = scrollLeft;
-    const visibleRight = scrollLeft + clientWidth - rightHintInset;
-
-    const isOutOfViewLeft =
-      buttonLeft < visibleLeft - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
-    const isOutOfViewRight =
-      buttonRight > visibleRight + FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
-
-    if (!isOutOfViewLeft && !isOutOfViewRight) {
-      return;
-    }
-
-    const maxScrollLeft = scrollWidth - clientWidth;
-    let targetScrollLeft: number;
-    if (isOutOfViewLeft || buttonWidth >= clientWidth) {
-      targetScrollLeft = Math.min(
-        maxScrollLeft,
-        Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
-      );
-    } else {
-      const rightMargin = hasOverflowRight
-        ? FILTER_SCROLL_RIGHT_MARGIN_WITH_HINT_PX
-        : FILTER_SCROLL_MARGIN_PX;
-      targetScrollLeft = Math.max(
-        0,
-        Math.min(
-          maxScrollLeft,
-          buttonLeft,
-          buttonRight - clientWidth + rightMargin
-        )
-      );
-    }
-
-    if (targetScrollLeft === scrollLeft) return;
-
-    if (typeof container.scrollTo === "function") {
-      container.scrollTo({ left: targetScrollLeft });
-    } else {
-      container.scrollLeft = targetScrollLeft;
-    }
+    scrollFilterButtonIntoView(container, activeButton);
   }, [statusFilter, loading]);
 
   // Recalcula o indício da borda direita após a montagem, o auto-scroll do
@@ -511,6 +579,7 @@ export function OrdersTab() {
   };
 
   const handleStatusFilterChange = (value: string) => {
+    pointerFocusTargetRef.current = null;
     setStatusFilter(value);
     // `page` não reseta sozinho ao trocar o filtro (deixou de ser
     // `useState` local com um `useEffect` de reset — agora é URL pura),
@@ -788,6 +857,9 @@ ${paymentInstruction}`;
               count={orders.length}
               active={statusFilter === "all"}
               onSelect={() => handleStatusFilterChange("all")}
+              onFocus={handleFilterButtonFocus}
+              onPointerDown={handleFilterButtonPointerDown}
+              onMouseDown={handleFilterButtonPointerDown}
               onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
@@ -796,6 +868,9 @@ ${paymentInstruction}`;
               count={orders.filter((o) => o.status === "pending").length}
               active={statusFilter === "pending"}
               onSelect={() => handleStatusFilterChange("pending")}
+              onFocus={handleFilterButtonFocus}
+              onPointerDown={handleFilterButtonPointerDown}
+              onMouseDown={handleFilterButtonPointerDown}
               onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
@@ -804,6 +879,9 @@ ${paymentInstruction}`;
               count={orders.filter((o) => o.status === "preparing").length}
               active={statusFilter === "preparing"}
               onSelect={() => handleStatusFilterChange("preparing")}
+              onFocus={handleFilterButtonFocus}
+              onPointerDown={handleFilterButtonPointerDown}
+              onMouseDown={handleFilterButtonPointerDown}
               onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
@@ -812,6 +890,9 @@ ${paymentInstruction}`;
               count={orders.filter((o) => o.status === "ready").length}
               active={statusFilter === "ready"}
               onSelect={() => handleStatusFilterChange("ready")}
+              onFocus={handleFilterButtonFocus}
+              onPointerDown={handleFilterButtonPointerDown}
+              onMouseDown={handleFilterButtonPointerDown}
               onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
@@ -822,6 +903,9 @@ ${paymentInstruction}`;
               }
               active={statusFilter === "out_for_delivery"}
               onSelect={() => handleStatusFilterChange("out_for_delivery")}
+              onFocus={handleFilterButtonFocus}
+              onPointerDown={handleFilterButtonPointerDown}
+              onMouseDown={handleFilterButtonPointerDown}
               onRegisterRef={registerFilterButton}
             />
             <OrderFilterButton
@@ -830,6 +914,9 @@ ${paymentInstruction}`;
               count={orders.filter((o) => o.status === "delivered").length}
               active={statusFilter === "delivered"}
               onSelect={() => handleStatusFilterChange("delivered")}
+              onFocus={handleFilterButtonFocus}
+              onPointerDown={handleFilterButtonPointerDown}
+              onMouseDown={handleFilterButtonPointerDown}
               onRegisterRef={registerFilterButton}
             />
           </div>
