@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { SITE_URL } from "@/lib/siteUrl";
 import {
   STORE_ADDRESS_LINE,
   STORE_MAPS_URL,
@@ -10,7 +11,11 @@ import {
   DEFAULT_STORE_MAP_TITLE,
   STORE_MAP_SHORT_ADDRESS,
 } from "@/components/layout/StoreMapEmbed";
-import { DEFAULT_STORE_WHATSAPP } from "@/lib/whatsapp";
+import {
+  DEFAULT_STORE_WHATSAPP,
+  pageHelloText,
+  storeWhatsAppUrl,
+} from "@/lib/whatsapp";
 import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import * as NaturaPageModule from "./page";
 import NaturaPage, { revalidate } from "./page";
@@ -96,16 +101,51 @@ describe("NaturaPage", () => {
     mockGetStoreWhatsAppNumber.mockResolvedValueOnce("+55 (95) 99999-0000");
     const customJsx = await NaturaPage();
     const { unmount } = render(customJsx);
-    expect(
-      screen.getByRole("link", { name: /Falar no WhatsApp/i }).getAttribute("href")
-    ).toMatch(/^https:\/\/wa\.me\/5595999990000\?/);
+    const customLinks = screen.getAllByRole("link", {
+      name: /Falar no WhatsApp/i,
+    });
+    expect(customLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of customLinks) {
+      expect(link.getAttribute("href")).toMatch(
+        /^https:\/\/wa\.me\/5595999990000\?/
+      );
+    }
     unmount();
 
     const fallbackJsx = await NaturaPage();
     render(fallbackJsx);
-    expect(
-      screen.getByRole("link", { name: /Falar no WhatsApp/i }).getAttribute("href")
-    ).toMatch(new RegExp(`^https://wa\\.me/${DEFAULT_STORE_WHATSAPP}\\?`));
+    const fallbackLinks = screen.getAllByRole("link", {
+      name: /Falar no WhatsApp/i,
+    });
+    expect(fallbackLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of fallbackLinks) {
+      expect(link.getAttribute("href")).toMatch(
+        new RegExp(`^https://wa\\.me/${DEFAULT_STORE_WHATSAPP}\\?`)
+      );
+    }
+  });
+
+  it("estado vazio da vitrine renderiza link Falar no WhatsApp com URL da loja e alvo >= 44px (#734)", async () => {
+    mockGetStoreWhatsAppNumber.mockResolvedValueOnce("+55 (95) 99999-0000");
+    const jsx = await NaturaPage();
+    render(jsx);
+
+    const emptyHeading = screen.getByRole("heading", {
+      level: 3,
+      name: /Nenhum produto publicado nesta vitrine no momento/i,
+    });
+    const emptyBox = emptyHeading.closest("div");
+    expect(emptyBox).not.toBeNull();
+
+    const emptyLink = within(emptyBox!).getByRole("link", {
+      name: /Falar no WhatsApp/i,
+    });
+    expect(emptyLink.getAttribute("href")).toBe(
+      storeWhatsAppUrl("+55 (95) 99999-0000", pageHelloText(`${SITE_URL}/natura`))
+    );
+    expect(emptyLink.getAttribute("target")).toBe("_blank");
+    expect(emptyLink.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(emptyLink.className).toMatch(/\b(?:h-12|h-14|min-h-11|min-h-12)\b/);
   });
 
   it("renderiza mapa com faixa visível z-20 acima do iframe, fallback aria-hidden e link Como chegar abaixo (#731)", async () => {
