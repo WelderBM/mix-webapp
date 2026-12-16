@@ -9,18 +9,7 @@
 // extraído pelo workflow para autorizacao:{sha}; só libera restrito naquele SHA,
 // nunca dispensa CI verde nem veredito 0 bloqueantes.
 //
-// Revisor-chefe (#681, rubrica #675): modo compatível TRANSITÓRIO.
-// Se o extrator retornar undefined para ambos os campos, JSON.stringify
-// omite as duas chaves e o gate pula a revisão do chefe (fail-open).
-// #681 só encerra com a fiação em .github/workflows, autorizada pelo
-// Welder no head SHA exato, e a remoção obrigatória do fallback no mesmo PR.
-// A fiação DEVE extrair a identidade
-// declarada do implementador (família + sessão) e o comentário estruturado
-// do chefe e sempre enviar implementador e vereditoChefe. Sem comentário,
-// enviar vereditoChefe:null (pendente com implementador e head válidos).
-// vereditoChefe:{chefe,rubrica,bloqueantes,importantes,sha} exige chefe
-// independente, rubrica conhecida (string ou lista), ambos os contadores
-// zerados e head SHA exato.
+// #681: a entrada do workflow passa por extrairParecer antes da avaliação.
 //
 // Máquina de estado das labels (#673): o estado da frente é UMA label
 // estado:* por vez, e só anda pelas transições do mapa abaixo. O gate
@@ -101,7 +90,7 @@ export function validarTransicao(deBruto, paraBruto, excecao, shaHead) {
 }
 
 const RUBRICAS = new Set([
-  "visual", "dados", "workflow", "preco", "texto",
+  "#675", "visual", "dados", "workflow", "preco", "texto",
   "dados-firestore", "firestore", "texto-editorial", "editorial",
   "permissao", "workflow-permissao",
 ]);
@@ -145,7 +134,114 @@ export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
   return { ok: true, pendente: false, motivo: null };
 }
 
+const compacto = (s) => (typeof s === "string" ? s : "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+const tokens = (s) => (typeof s === "string" ? s : "")
+  .normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+  .split(/[^a-z0-9]+/).filter(Boolean);
+const FAMILIAS_AGENTE = [
+  new Set(["claude", "claudecode", "anthropic"]),
+  new Set(["gemini", "antigravity", "agy", "agygemini"]),
+  new Set(["codex", "openai", "chatgpt", "gpt"]),
+];
+function familiasDe(valor) {
+  const encontradas = new Set();
+  const chaves = [...tokens(valor), compacto(valor)].map((t) => t.replace(/\d+$/, "")).filter(Boolean);
+  for (let i = 0; i < FAMILIAS_AGENTE.length; i++) {
+    if (chaves.some((k) => FAMILIAS_AGENTE[i].has(k))) encontradas.add(i);
+  }
+  return encontradas;
+}
+function conflitaIdentidade(alvo, candidato) {
+  const alvoC = compacto(alvo);
+  const candC = compacto(candidato);
+  if (!alvoC || !candC) return false;
+  if (alvoC === candC) return true;
+  const alvoTokens = tokens(alvo);
+  const candTokens = new Set(tokens(candidato));
+  if (alvoTokens.length > 0 && alvoTokens.every((t) => candTokens.has(t))) return true;
+  const famAlvo = familiasDe(alvo);
+  if (famAlvo.size > 0) {
+    const famCand = familiasDe(candidato);
+    for (const f of famAlvo) if (famCand.has(f)) return true;
+  }
+  return false;
+}
+
+// Dados REST do próprio PR. A App dedicada atesta uma única identidade,
+// fixada fora do texto do comentário. Nunca recuar para um voto anterior.
+function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits = [], total, sha }) {
+  if (![comentarios, revisoes, commits].every(Array.isArray)) return null;
+  if (typeof bot !== "string" || !/^[a-z0-9-]+\[bot\]$/i.test(bot)
+    || /^(github-actions|welderbm)\[/i.test(bot) || /russell|orquestrador/.test(compacto(bot))
+    || typeof chefe !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/i.test(chefe)
+    || /russell|orquestrador|welderbm/.test(compacto(chefe))) return null;
+  const daApp = (item) => item?.user?.type === "Bot" && item.user.login === bot;
+  const prefixo = "mami-veredito-chefe:";
+  const comentario = comentarios.findLast((c) => daApp(c) && typeof c.body === "string" && c.body.trim().startsWith(prefixo));
+  if (!comentario) return null;
+  let voto;
+  try { voto = JSON.parse(comentario.body.trim().slice(prefixo.length)); }
+  catch { return null; }
+  if (voto?.chefe !== chefe || voto.rubrica !== "#675"
+    || typeof voto.request_id !== "string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(voto.request_id)
+    || !Number.isSafeInteger(voto.review_id) || voto.review_id <= 0
+    || !["bloqueantes", "importantes"].every((k) => Number.isSafeInteger(voto[k]) && voto[k] >= 0)
+    || (Object.hasOwn(voto, "menores") && (!Number.isSafeInteger(voto.menores) || voto.menores < 0))
+    || voto.sha !== sha) return null;
+
+  const revisao = revisoes.findLast(daApp);
+  const linhasRevisao = typeof revisao?.body === "string" ? revisao.body.split(/\r?\n/) : [];
+  if (revisao?.id !== voto.review_id || revisao.commit_id !== sha || revisao.state !== "COMMENTED"
+    || linhasRevisao[0] !== `mami-execucao: ${voto.request_id}`
+    || !linhasRevisao.slice(1).join("").trim()) return null;
+
+  const botSlug = bot.replace(/\[bot\]$/i, "");
+  const ehBot = (valor) => {
+    const c = compacto(valor);
+    return Boolean(c) && (valor === bot || c === compacto(bot) || c === compacto(botSlug));
+  };
+
+  // O endpoint de commits do PR pode truncar a lista. Sem autoria
+  // resolvida pelo GitHub ou com conjunto incompleto não há independência.
+  if (!total || commits.length !== total || commits.at(-1)?.sha !== sha) return null;
+  for (const c of commits) {
+    if (!c || typeof c !== "object") return null;
+    const autor = c.author?.login;
+    if (typeof autor !== "string" || !compacto(autor) || ehBot(autor) || conflitaIdentidade(chefe, autor)) return null;
+    if (c.committer != null) {
+      if (typeof c.committer !== "object" || Array.isArray(c.committer)) return null;
+      const committer = c.committer.login;
+      if (committer != null) {
+        if (typeof committer !== "string" || !compacto(committer)
+          || ehBot(committer) || conflitaIdentidade(chefe, committer)) return null;
+      }
+    }
+    if (!c.commit || typeof c.commit !== "object") return null;
+    const autorNome = c.commit.author?.name;
+    const mensagem = c.commit.message;
+    if (typeof autorNome !== "string" || typeof mensagem !== "string") return null;
+    if (c.commit.committer != null && (typeof c.commit.committer !== "object" || Array.isArray(c.commit.committer))) return null;
+    const committerNome = c.commit.committer?.name;
+    if (committerNome != null && typeof committerNome !== "string") return null;
+    const nomes = [
+      autorNome,
+      ...(committerNome != null ? [committerNome] : []),
+      ...Array.from(mensagem.matchAll(/^Co-authored-by:\s*([^\r\n]*)/gim), (m) => m[1].split("<")[0]),
+    ];
+    if (nomes.some((nome) => !compacto(nome) || ehBot(nome) || conflitaIdentidade(chefe, nome))) return null;
+  }
+  const implementador = commits[0].author.login;
+  // Achados reais ficam vermelhos. Evidência inválida fica pendente.
+  if (typeof sha !== "string" || !/^[a-f0-9]{40}$/i.test(sha)) return null;
+  return { implementador, vereditoChefe: voto };
+}
+
 export function avaliar(d) {
+  const parecer = extrairParecer(d ?? {});
+  return avaliarRegras({ ...d, implementador: parecer?.implementador, vereditoChefe: parecer?.vereditoChefe });
+}
+
+export function avaliarRegras(d) {
   const bloqueios = [], pendencias = [], excecoes = [];
   const shaOk = typeof d?.sha === "string" && /^[0-9a-f]{40}$/i.test(d.sha);
   if (!shaOk) bloqueios.push("sem SHA válido");
@@ -160,7 +256,9 @@ export function avaliar(d) {
     if (typeof v.sha !== "string" || !/^[0-9a-f]{40}$/i.test(v.sha)) bloqueios.push("veredito sem sha obrigatório");
     else if (shaOk && v.sha.toLowerCase() !== d.sha.toLowerCase()) bloqueios.push("veredito de outro SHA");
   }
-  if (d?.vereditoChefe !== undefined || d?.implementador !== undefined) {
+  if (d?.vereditoChefe == null) {
+    pendencias.push("aguardando veredito do revisor-chefe");
+  } else {
     const chefe = validarVereditoChefe(d.vereditoChefe, d.implementador, d.sha);
     if (chefe.pendente) pendencias.push(chefe.motivo);
     else if (!chefe.ok) bloqueios.push(chefe.motivo);
