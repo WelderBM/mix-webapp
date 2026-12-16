@@ -140,7 +140,5 @@ describe("Footer — linha final com CNPJ e cadeado (#752)", () => {
     expect(legalBlock?.textContent).toBe(
       `${STORE_LEGAL_NAME} — CNPJ: ${STORE_CNPJ}.`
     );
-    expect(legalBlock?.textContent?.startsWith(STORE_LEGAL_NAME)).toBe(true);
-    expect(legalBlock?.textContent).not.toMatch(/^\s/);
   });
 });
