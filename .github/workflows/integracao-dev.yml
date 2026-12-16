@@ -10,14 +10,18 @@ permissions:
   pull-requests: write
   issues: write
 
-concurrency:
-  group: integracao-dev
-  cancel-in-progress: false
-
+# Pendência operacional (#702): merges feitos por outros workflows com GITHUB_TOKEN
+# (ex.: auto-merge de claude-pr-review.yml) não disparam on: push em dev;
+# requer follow-up dedicado (ou disparo manual via workflow_dispatch em dev).
 jobs:
   marcar:
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
+    # No job (não no workflow) para que workflow_dispatch fora de dev não
+    # entre na fila nem desloque um push legítimo de dev.
+    concurrency:
+      group: integracao-dev
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
         with:
