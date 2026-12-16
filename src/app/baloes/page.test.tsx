@@ -49,3 +49,22 @@ describe("/baloes — contraste sobre fundo #FDECEC (#669, #687)", () => {
     }
   });
 });
+
+describe("/baloes — título sem emoji órfão (#734, #736)", () => {
+  it("mantém o h1 com texto completo e mantém 'Balões 🎈' juntos em span com whitespace-nowrap", () => {
+    render(<BaloesPage />);
+
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: "Orçamento de Balões 🎈",
+    });
+    expect(heading.textContent).toBe("Orçamento de Balões 🎈");
+
+    const nowrapSpan = heading.querySelector("span.whitespace-nowrap");
+    expect(nowrapSpan).not.toBeNull();
+    expect(nowrapSpan?.textContent).toBe("Balões 🎈");
+    const spanClasses = (nowrapSpan?.getAttribute("class") ?? "").split(/\s+/);
+    expect(spanClasses).toContain("whitespace-nowrap");
+    expect(spanClasses).not.toContain("hidden");
+  });
+});

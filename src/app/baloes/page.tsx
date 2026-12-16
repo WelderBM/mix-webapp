@@ -31,7 +31,8 @@ export default function BaloesPage() {
                   </Link>
                 </Button>
                 <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">
-                  Orçamento de Balões 🎈
+                  Orçamento de{" "}
+                  <span className="whitespace-nowrap">Balões 🎈</span>
                 </h1>
               </div>
               <p className="text-sm sm:text-base text-slate-600 max-w-2xl">

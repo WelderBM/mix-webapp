@@ -42,7 +42,7 @@ export function StoreMapEmbed({
         aria-hidden="true"
         data-map-layer="fallback"
         className={cn(
-          "absolute inset-0 z-0 flex flex-col items-center justify-center gap-2 bg-[#FFF5F5] px-6 py-6 pb-20 text-center text-[#6B0F1A]",
+          "absolute inset-0 z-0 flex flex-col items-center justify-center gap-2 bg-[#FFF5F5] px-6 py-6 pb-24 text-center text-[#6B0F1A]",
           overlay != null && "pt-12"
         )}
       >
@@ -82,7 +82,7 @@ export function StoreMapEmbed({
             aria-hidden="true"
           />
           <span
-            className="min-w-0 truncate text-xs font-medium text-[#6B0F1A]"
+            className="min-w-0 break-words text-xs font-medium leading-snug text-[#6B0F1A]"
             title={STORE_ADDRESS_LINE}
           >
             {STORE_MAP_SHORT_ADDRESS}
