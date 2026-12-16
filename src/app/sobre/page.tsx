@@ -4,13 +4,12 @@ import { Clock, MapPin, MessageCircle, Phone } from "lucide-react";
 import { SITE_URL } from "@/lib/siteUrl";
 import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
 import { STORE_HOURS_DISPLAY } from "@/lib/storeHours";
-import {
-  DEFAULT_STORE_WHATSAPP,
-  pageHelloText,
-  storeWhatsAppUrl,
-} from "@/lib/whatsapp";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
+import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import { ThirdPartyBrandNotice } from "@/components/layout/ThirdPartyBrandNotice";
 import { STORE_CNPJ, STORE_LEGAL_NAME } from "@/lib/storeIdentity";
+
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: "Sobre a Mix Novidades | Loja física em Boa Vista - RR",
@@ -23,9 +22,10 @@ export const metadata: Metadata = {
 // máxima da correção: quem é a loja, onde fica e quem responde por ela.
 // Só fatos conhecidos; CNPJ e razão social confirmados pelo Welder em
 // 11/12/2026 (src/lib/storeIdentity.ts).
-export default function SobrePage() {
+export default async function SobrePage() {
+  const whatsappNumber = await getStoreWhatsAppNumber();
   const whatsappUrl = storeWhatsAppUrl(
-    DEFAULT_STORE_WHATSAPP,
+    whatsappNumber,
     pageHelloText(`${SITE_URL}/sobre`)
   );
 

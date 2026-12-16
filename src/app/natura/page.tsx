@@ -1,10 +1,7 @@
 import { SITE_URL } from "@/lib/siteUrl";
 import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
-import {
-  DEFAULT_STORE_WHATSAPP,
-  pageHelloText,
-  storeWhatsAppUrl,
-} from "@/lib/whatsapp";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
+import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -123,11 +120,14 @@ async function getNaturaData(): Promise<{
 }
 
 export default async function NaturaPage() {
-  const { settings, shelves } = await getNaturaData();
+  const [{ settings, shelves }, whatsappNumber] = await Promise.all([
+    getNaturaData(),
+    getStoreWhatsAppNumber(),
+  ]);
 
   const activeSections = settings.sections?.filter((s) => s.isActive) || [];
   const whatsappUrl = storeWhatsAppUrl(
-    DEFAULT_STORE_WHATSAPP,
+    whatsappNumber,
     pageHelloText(`${SITE_URL}/natura`)
   );
 
