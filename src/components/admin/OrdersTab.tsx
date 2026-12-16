@@ -147,18 +147,80 @@ function hasHorizontalOverflowRight(el: {
   );
 }
 
+type FilterScrollDirection = "left" | "right";
+type FilterScrollAlignMode = "auto" | "left";
+type PendingFilterScrollHintCorrection = {
+  buttonValue: string;
+  alignMode: FilterScrollAlignMode;
+};
+
+// Calcula o scrollLeft alinhado pela esquerda (#766): quando o destino ainda
+// deixa conteúdo à direita (inclusive ao voltar do fim da faixa, onde o indício
+// estava oculto e vai reaparecer) e o botão cabe inteiro na largura útil fora
+// do degradê, reduz a margem esquerda o mínimo necessário (nunca abaixo de 0).
+// Se não couber na útil (incl. >= clientWidth) ou sem transbordo à direita,
+// mantém a margem padrão de 8px no início.
+function computeLeftAlignedFilterScrollTarget({
+  buttonLeft,
+  buttonWidth,
+  clientWidth,
+  scrollWidth,
+  maxScrollLeft,
+  hasOverflowRight,
+  rightHintInset,
+  hintEl,
+}: {
+  buttonLeft: number;
+  buttonWidth: number;
+  clientWidth: number;
+  scrollWidth: number;
+  maxScrollLeft: number;
+  hasOverflowRight: boolean;
+  rightHintInset: number;
+  hintEl?: HTMLElement | null;
+}): number {
+  const defaultLeftTarget = Math.min(
+    maxScrollLeft,
+    Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
+  );
+  const leftBranchHintInset = hasOverflowRight
+    ? rightHintInset
+    : hasHorizontalOverflowRight({
+          clientWidth,
+          scrollWidth,
+          scrollLeft: defaultLeftTarget,
+        })
+      ? measureFilterScrollHintWidth(hintEl)
+      : 0;
+  const usableWidth = clientWidth - leftBranchHintInset;
+  const leftMargin =
+    leftBranchHintInset > 0 && buttonWidth <= usableWidth
+      ? Math.min(
+          FILTER_SCROLL_MARGIN_PX,
+          Math.max(0, usableWidth - buttonWidth)
+        )
+      : FILTER_SCROLL_MARGIN_PX;
+  return leftMargin === FILTER_SCROLL_MARGIN_PX
+    ? defaultLeftTarget
+    : Math.min(maxScrollLeft, Math.max(0, buttonLeft - leftMargin));
+}
+
 // Rola somente a faixa horizontal de filtros (container com overflow-x-auto)
 // para manter `button` inteiro fora do degradê à direita quando ainda há
-// conteúdo escondido à direita (#748, #750, #758, #760, #762), medindo a
+// conteúdo escondido à direita (#748, #750, #758, #760, #762, #766), medindo a
 // largura real do indício (fallback 42px). No desktop (sem transbordo), com o
 // botão já totalmente visível fora do degradê (com tolerância subpixel de 1px),
 // ou sem layout (medidas zero), não faz nada — nunca chama scrollIntoView nem
-// rola a página. Retorna `true` se rolou.
+// rola a página. Com `alignMode = "left"`, recalcula diretamente o alvo pelo
+// ramo esquerdo para preservar a intenção inicial na correção pós-montagem do
+// indício (#764, #766). Retorna a direção rolada (`"left"` | `"right"`) ou
+// `false` se não rolou.
 function scrollFilterButtonIntoView(
   container: HTMLDivElement,
   button: HTMLButtonElement,
-  hintEl?: HTMLElement | null
-): boolean {
+  hintEl?: HTMLElement | null,
+  alignMode: FilterScrollAlignMode = "auto"
+): FilterScrollDirection | false {
   const { clientWidth, scrollWidth, scrollLeft, clientLeft } = container;
   if (!(clientWidth > 0 && scrollWidth > clientWidth)) {
     return false;
@@ -178,35 +240,82 @@ function scrollFilterButtonIntoView(
   const rightHintInset = hasOverflowRight
     ? measureFilterScrollHintWidth(hintEl)
     : 0;
-  const visibleLeft = scrollLeft;
-  const visibleRight = scrollLeft + clientWidth - rightHintInset;
-
-  const isOutOfViewLeft =
-    buttonLeft < visibleLeft - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
-  const isOutOfViewRight =
-    buttonRight > visibleRight + FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
-
-  if (!isOutOfViewLeft && !isOutOfViewRight) {
-    return false;
-  }
-
   const maxScrollLeft = scrollWidth - clientWidth;
+
   let targetScrollLeft: number;
-  if (isOutOfViewLeft || buttonWidth >= clientWidth) {
-    targetScrollLeft = Math.min(
+  let direction: FilterScrollDirection;
+  if (alignMode === "left") {
+    direction = "left";
+    targetScrollLeft = computeLeftAlignedFilterScrollTarget({
+      buttonLeft,
+      buttonWidth,
+      clientWidth,
+      scrollWidth,
       maxScrollLeft,
-      Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
-    );
+      hasOverflowRight,
+      rightHintInset,
+      hintEl,
+    });
   } else {
-    const rightMargin = rightHintInset + FILTER_SCROLL_MARGIN_PX;
-    targetScrollLeft = Math.max(
-      0,
-      Math.min(
-        maxScrollLeft,
+    const visibleLeft = scrollLeft;
+    const visibleRight = scrollLeft + clientWidth - rightHintInset;
+
+    const isOutOfViewLeft =
+      buttonLeft < visibleLeft - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
+    const isOutOfViewRight =
+      buttonRight > visibleRight + FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX;
+
+    if (!isOutOfViewLeft && !isOutOfViewRight) {
+      return false;
+    }
+
+    if (isOutOfViewLeft || buttonWidth >= clientWidth) {
+      direction = "left";
+      targetScrollLeft = computeLeftAlignedFilterScrollTarget({
         buttonLeft,
-        buttonRight - clientWidth + rightMargin
-      )
-    );
+        buttonWidth,
+        clientWidth,
+        scrollWidth,
+        maxScrollLeft,
+        hasOverflowRight,
+        rightHintInset,
+        hintEl,
+      });
+    } else {
+      direction = "right";
+      const rightMargin = rightHintInset + FILTER_SCROLL_MARGIN_PX;
+      targetScrollLeft = Math.max(
+        0,
+        Math.min(
+          maxScrollLeft,
+          buttonLeft,
+          buttonRight - clientWidth + rightMargin
+        )
+      );
+      // Botão mais largo que a largura útil real já posicionado na margem
+      // esquerda padrão (ex.: ao refocar após alinhamento pela esquerda, #766):
+      // só suprime quando ainda restaria transbordo à direita no destino
+      // (indício permaneceria e a direita continuaria sob o degradê). Se o
+      // destino alcança o fim da faixa (sem transbordo à direita), o indício
+      // desmonta e avançar revela o botão inteiro.
+      const usableWidth = clientWidth - rightHintInset;
+      const defaultLeftTarget = Math.min(
+        maxScrollLeft,
+        Math.max(0, buttonLeft - FILTER_SCROLL_MARGIN_PX)
+      );
+      if (
+        rightHintInset > 0 &&
+        buttonWidth > usableWidth &&
+        scrollLeft >= defaultLeftTarget - FILTER_SCROLL_SUBPIXEL_TOLERANCE_PX &&
+        hasHorizontalOverflowRight({
+          clientWidth,
+          scrollWidth,
+          scrollLeft: targetScrollLeft,
+        })
+      ) {
+        return false;
+      }
+    }
   }
 
   if (targetScrollLeft === scrollLeft) return false;
@@ -216,7 +325,7 @@ function scrollFilterButtonIntoView(
   } else {
     container.scrollLeft = targetScrollLeft;
   }
-  return true;
+  return direction;
 }
 
 /**
@@ -308,7 +417,10 @@ function OrderFilterButton({
   count?: number;
   active: boolean;
   onSelect: () => void;
-  onFocus?: React.FocusEventHandler<HTMLButtonElement>;
+  onFocus?: (
+    value: string,
+    event: React.FocusEvent<HTMLButtonElement>
+  ) => void;
   onPointerDown?: React.PointerEventHandler<HTMLButtonElement>;
   onMouseDown?: React.MouseEventHandler<HTMLButtonElement>;
   onRegisterRef: (value: string, el: HTMLButtonElement | null) => void;
@@ -320,12 +432,19 @@ function OrderFilterButton({
     [onRegisterRef, value]
   );
 
+  const handleFocus = useCallback(
+    (event: React.FocusEvent<HTMLButtonElement>) => {
+      onFocus?.(value, event);
+    },
+    [onFocus, value]
+  );
+
   return (
     <button
       ref={buttonRef}
       type="button"
       onClick={onSelect}
-      onFocus={onFocus}
+      onFocus={onFocus ? handleFocus : undefined}
       onPointerDown={onPointerDown}
       onMouseDown={onMouseDown}
       className={cn(
@@ -383,11 +502,13 @@ export function OrdersTab() {
   // horizontal quando há transbordo (celular), sem nunca rolar a página.
   const filterListRef = useRef<HTMLDivElement | null>(null);
   const filterScrollHintRef = useRef<HTMLDivElement | null>(null);
-  // Armada só quando o auto-scroll do filtro ativo rodou sem o indício montado
-  // (fallback de 42px) e ainda restou transbordo à direita: permite corrigir
-  // uma única vez assim que o indício montar com sua largura real, sem repetir
-  // em remontagens posteriores por rolagem manual ou resize (#764).
-  const pendingFilterScrollHintCorrectionRef = useRef(false);
+  // Armada só quando o auto-scroll do filtro ativo ou foco por teclado rodou
+  // sem o indício montado (fallback de 42px) e ainda restou transbordo à
+  // direita: guarda o botão alvo e o modo de alinhamento para corrigir uma
+  // única vez com a largura real assim que o indício montar, preservando a
+  // intenção do ramo esquerdo (#764, #766) sem repetir em remontagens manuais.
+  const pendingFilterScrollHintCorrectionRef =
+    useRef<PendingFilterScrollHintCorrection | null>(null);
   const filterButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const registerFilterButton = useCallback(
     (value: string, el: HTMLButtonElement | null) => {
@@ -408,7 +529,7 @@ export function OrdersTab() {
     const container = filterListRef.current;
     const next = container ? hasHorizontalOverflowRight(container) : false;
     if (!next) {
-      pendingFilterScrollHintCorrectionRef.current = false;
+      pendingFilterScrollHintCorrectionRef.current = null;
     }
     setHasMoreFiltersRight((prev) => (prev === next ? prev : next));
   }, []);
@@ -450,22 +571,35 @@ export function OrdersTab() {
   // (#758, #762). Reusa a mesma lógica do filtro ativo para manter o botão
   // focado e seu anel de foco inteiros fora do degradê, sem rolar a página;
   // suprime apenas o focus originado por ponteiro antes do clique completar.
+  // Quando rolou dependendo do fallback (indício desmontado) com transbordo no
+  // destino, arma a correção única pós-montagem para o botão focado (#766).
   const handleFilterButtonFocus = useCallback(
-    (event: React.FocusEvent<HTMLButtonElement>) => {
+    (value: string, event: React.FocusEvent<HTMLButtonElement>) => {
       const isPointerFocus =
         pointerFocusTargetRef.current === event.currentTarget;
       pointerFocusTargetRef.current = null;
       if (isPointerFocus) return;
       const container = filterListRef.current;
       if (!container) return;
-      if (
-        scrollFilterButtonIntoView(
-          container,
-          event.currentTarget,
-          filterScrollHintRef.current
-        )
-      ) {
+      const hadHintMounted = filterScrollHintRef.current != null;
+      const scrolledDirection = scrollFilterButtonIntoView(
+        container,
+        event.currentTarget,
+        filterScrollHintRef.current
+      );
+      if (scrolledDirection) {
+        pendingFilterScrollHintCorrectionRef.current =
+          !hadHintMounted && hasHorizontalOverflowRight(container)
+            ? {
+                buttonValue: value,
+                alignMode: scrolledDirection === "left" ? "left" : "auto",
+              }
+            : null;
         updateFilterScrollHint();
+      } else if (
+        pendingFilterScrollHintCorrectionRef.current?.buttonValue !== value
+      ) {
+        pendingFilterScrollHintCorrectionRef.current = null;
       }
     },
     [updateFilterScrollHint]
@@ -473,26 +607,36 @@ export function OrdersTab() {
 
   // Mantém o filtro ativo visível somente dentro da faixa horizontal ao
   // carregar (ex.: ?status= na URL) ou ao trocar de filtro (#748, #750, #758,
-  // #764).
+  // #764, #766).
   useEffect(() => {
     if (loading) {
-      pendingFilterScrollHintCorrectionRef.current = false;
+      pendingFilterScrollHintCorrectionRef.current = null;
       return;
     }
     const container = filterListRef.current;
     const activeButton = filterButtonRefs.current.get(statusFilter);
     if (!container || !activeButton) {
-      pendingFilterScrollHintCorrectionRef.current = false;
+      pendingFilterScrollHintCorrectionRef.current = null;
       return;
     }
     const hadHintMounted = filterScrollHintRef.current != null;
-    scrollFilterButtonIntoView(
+    const scrolledDirection = scrollFilterButtonIntoView(
       container,
       activeButton,
       filterScrollHintRef.current
     );
+    const prevPending = pendingFilterScrollHintCorrectionRef.current;
+    const alignMode: FilterScrollAlignMode =
+      scrolledDirection === "left" ||
+      (!scrolledDirection &&
+        prevPending?.buttonValue === statusFilter &&
+        prevPending.alignMode === "left")
+        ? "left"
+        : "auto";
     pendingFilterScrollHintCorrectionRef.current =
-      !hadHintMounted && hasHorizontalOverflowRight(container);
+      !hadHintMounted && hasHorizontalOverflowRight(container)
+        ? { buttonValue: statusFilter, alignMode }
+        : null;
   }, [statusFilter, loading]);
 
   // Recalcula o indício da borda direita após a montagem, o auto-scroll do
@@ -502,20 +646,33 @@ export function OrdersTab() {
     updateFilterScrollHint();
   }, [loading, statusFilter, orders, updateFilterScrollHint]);
 
-  // Se o auto-scroll do filtro ativo rodou antes de o indício montar (usando o
-  // fallback de 42px de #762), corrige uma única vez assim que o indício monta
-  // com sua largura real. Remontagens posteriores (rolagem manual até o fim e
-  // volta, ou resize) encontram a flag desarmada e nunca desfazem a posição
-  // escolhida pelo usuário (#764).
+  // Se o auto-scroll do filtro ativo ou foco por teclado rodou antes de o
+  // indício montar (usando o fallback de 42px de #762), corrige uma única vez
+  // assim que o indício monta com sua largura real, preservando o ramo
+  // esquerdo quando foi a intenção inicial (#764, #766). Remontagens
+  // posteriores (rolagem manual até o fim e volta, ou resize) encontram a flag
+  // desarmada e nunca desfazem a posição escolhida pelo usuário.
   useEffect(() => {
-    if (loading || !hasMoreFiltersRight) return;
-    if (!pendingFilterScrollHintCorrectionRef.current) return;
-    pendingFilterScrollHintCorrectionRef.current = false;
+    if (loading) {
+      pendingFilterScrollHintCorrectionRef.current = null;
+      return;
+    }
+    if (!hasMoreFiltersRight) return;
+    const pending = pendingFilterScrollHintCorrectionRef.current;
+    if (!pending) return;
+    pendingFilterScrollHintCorrectionRef.current = null;
     const container = filterListRef.current;
-    const activeButton = filterButtonRefs.current.get(statusFilter);
+    const targetButton = filterButtonRefs.current.get(pending.buttonValue);
     const hintEl = filterScrollHintRef.current;
-    if (!container || !activeButton || !hintEl) return;
-    if (scrollFilterButtonIntoView(container, activeButton, hintEl)) {
+    if (!container || !targetButton || !hintEl) return;
+    if (
+      scrollFilterButtonIntoView(
+        container,
+        targetButton,
+        hintEl,
+        pending.alignMode
+      )
+    ) {
       updateFilterScrollHint();
     }
   }, [loading, hasMoreFiltersRight, statusFilter, updateFilterScrollHint]);
