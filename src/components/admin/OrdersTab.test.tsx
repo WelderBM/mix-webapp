@@ -2869,4 +2869,176 @@ describe("OrdersTab — filtros em linha rolável no mobile preservando md+ (#74
       scrollToSpy.mockRestore();
     }
   });
+
+  it("preserva a margem esquerda com largura real de 60px após remontagem do indício ao voltar do fim da faixa por clique e por foco (#766, #764, #760)", async () => {
+    mockSnapshotWith([makeOrder({ status: "delivered" })]);
+
+    const scrollIntoViewMock = vi.mocked(
+      window.HTMLElement.prototype.scrollIntoView
+    );
+    const scrollToSpy = vi.spyOn(window.Element.prototype, "scrollTo");
+    // Faixa 320px, scrollWidth 700 (fim da faixa em 380, indício desmontado),
+    // largura real do indício = 60px (útil real 260px != fallback 278px).
+    const restoreLayout = mockFilterStripLayout({
+      clientWidth: 320,
+      scrollWidth: 700,
+      containerLeft: 16,
+      hintWidth: 60,
+      buttons: {
+        Todos: { left: 4, width: 80 },
+        // 258px <= 260px real => margem esquerda 2px (alvo 348).
+        Pendentes: { left: 350, width: 258 },
+        // 276px <= 278px fallback, mas > 260px real => preserva margem 8px (alvo 342).
+        Preparando: { left: 350, width: 276 },
+        Entregues: { left: 588, width: 108 },
+      },
+    });
+
+    try {
+      render(<OrdersTab />);
+
+      const pendingButton = await screen.findByRole("button", {
+        name: /^Pendentes \(0\)$/,
+      });
+      const preparingButton = screen.getByRole("button", {
+        name: /^Preparando \(0\)$/,
+      });
+      const deliveredButton = screen.getByRole("button", {
+        name: /^Entregues \(1\)$/,
+      });
+      const filterRow = pendingButton.parentElement;
+      expect(filterRow).not.toBeNull();
+      if (!filterRow) throw new Error("Faixa de filtros não encontrada");
+
+      const goToStripEnd = async () => {
+        if (!deliveredButton.classList.contains("bg-slate-800")) {
+          fireEvent.click(deliveredButton);
+        }
+        if (filterRow.scrollLeft !== 380) {
+          filterRow.scrollLeft = 380;
+          fireEvent.scroll(filterRow);
+        }
+        await waitFor(() => {
+          expect(filterRow.scrollLeft).toBe(380);
+        });
+        await waitFor(() => {
+          expect(
+            screen.queryByTestId("orders-filter-scroll-hint")
+          ).not.toBeInTheDocument();
+        });
+        scrollToSpy.mockClear();
+        replaceMock.mockClear();
+      };
+
+      // 1. Clique em botão 258px [350, 608] partindo do fim da faixa (indício desmontado):
+      // fallback 42px rola para 342; ao remontar com 60px, corrige pelo ramo esquerdo
+      // para 348 (margem 2px, direita 608 fora do degradê [608, 668]).
+      await goToStripEnd();
+      fireEvent.click(pendingButton);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(348);
+      });
+      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+      expect(scrollToSpy).toHaveBeenNthCalledWith(1, { left: 342 });
+      expect(scrollToSpy).toHaveBeenNthCalledWith(2, { left: 348 });
+      expect(608).toBeLessThanOrEqual(filterRow.scrollLeft + 320 - 60);
+
+      // Refocar 258px na posição final (348) não cria rolagem espúria.
+      scrollToSpy.mockClear();
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(348);
+
+      // 2. Clique em botão 276px [350, 626] partindo do fim da faixa (indício desmontado):
+      // fallback 42px reduz indevidamente para 348; ao remontar com 60px, corrige pelo
+      // ramo esquerdo voltando para 342 (margem padrão de 8px).
+      await goToStripEnd();
+      fireEvent.click(preparingButton);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(342);
+      });
+      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+      expect(scrollToSpy).toHaveBeenNthCalledWith(1, { left: 348 });
+      expect(scrollToSpy).toHaveBeenNthCalledWith(2, { left: 342 });
+
+      // Refocar 276px na posição final (342) não cria rolagem espúria.
+      scrollToSpy.mockClear();
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(342);
+
+      // 3. Foco por teclado (#760) em 258px partindo do fim da faixa (filtro ativo
+      // permanece "Entregues"): arma correção única para o botão focado e termina em 348.
+      await goToStripEnd();
+      fireEvent.focus(pendingButton);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(348);
+      });
+      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+      expect(scrollToSpy).toHaveBeenNthCalledWith(1, { left: 342 });
+      expect(scrollToSpy).toHaveBeenNthCalledWith(2, { left: 348 });
+      expect(deliveredButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(replaceMock).not.toHaveBeenCalled();
+
+      // Refocar 258px em 348 não cria rolagem espúria.
+      scrollToSpy.mockClear();
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(348);
+
+      // Remontagem posterior por rolagem manual não repete a correção nem desfaz posição.
+      filterRow.scrollLeft = 380;
+      fireEvent.scroll(filterRow);
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("orders-filter-scroll-hint")
+        ).not.toBeInTheDocument();
+      });
+      filterRow.scrollLeft = 0;
+      fireEvent.scroll(filterRow);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(0);
+
+      // 4. Foco por teclado (#760) em 276px partindo do fim da faixa (filtro ativo
+      // permanece "Entregues"): fallback rola para 348 e correção volta para 342.
+      await goToStripEnd();
+      fireEvent.focus(preparingButton);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      await waitFor(() => {
+        expect(filterRow.scrollLeft).toBe(342);
+      });
+      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+      expect(scrollToSpy).toHaveBeenNthCalledWith(1, { left: 348 });
+      expect(scrollToSpy).toHaveBeenNthCalledWith(2, { left: 342 });
+      expect(deliveredButton.classList.contains("bg-slate-800")).toBe(true);
+      expect(replaceMock).not.toHaveBeenCalled();
+
+      // Refocar 276px em 342 não cria rolagem espúria.
+      scrollToSpy.mockClear();
+      fireEvent.focus(preparingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(342);
+
+      // 5. Foco iniciado por ponteiro (suprimido) partindo do fim da faixa não rola
+      // nem arma correção para remontagem manual posterior do indício.
+      await goToStripEnd();
+      fireEvent.pointerDown(pendingButton);
+      fireEvent.focus(pendingButton);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(380);
+      filterRow.scrollLeft = 342;
+      fireEvent.scroll(filterRow);
+      await screen.findByTestId("orders-filter-scroll-hint");
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(filterRow.scrollLeft).toBe(342);
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    } finally {
+      restoreLayout();
+      scrollToSpy.mockRestore();
+    }
+  });
 });
