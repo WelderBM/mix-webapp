@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import NaturaPage from "./page";
+import { DEFAULT_STORE_WHATSAPP } from "@/lib/whatsapp";
+import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
+import * as NaturaPageModule from "./page";
+import NaturaPage, { revalidate } from "./page";
+
+vi.mock("@/lib/storeWhatsAppServer", () => ({
+  getStoreWhatsAppNumber: vi.fn().mockResolvedValue(undefined),
+}));
+
+const mockGetStoreWhatsAppNumber = vi.mocked(getStoreWhatsAppNumber);
 
 // Página é um Server Component async que busca produtos/settings no Firestore.
 // Mockamos firebase/firestore pra resolver com dados vazios e testar só a
@@ -25,6 +34,11 @@ vi.mock("firebase/firestore", async () => {
 });
 
 describe("NaturaPage", () => {
+  beforeEach(() => {
+    mockGetStoreWhatsAppNumber.mockReset();
+    mockGetStoreWhatsAppNumber.mockResolvedValue(undefined);
+  });
+
   it("renders the hero heading without throwing", async () => {
     const jsx = await NaturaPage();
     render(jsx);
@@ -60,5 +74,26 @@ describe("NaturaPage", () => {
       imgs.every((img) => new URL(img.src).hostname !== "images.unsplash.com")
     ).toBe(true);
     expect(imgs[0]?.src).toContain("loja-fachada.webp");
+  });
+
+  it("usa ISR com revalidate = 600 e sem force-dynamic (#597)", () => {
+    expect(revalidate).toBe(600);
+    expect("dynamic" in NaturaPageModule).toBe(false);
+  });
+
+  it("usa o WhatsApp configurado em settings/general e cai no padrão quando ausente (#597)", async () => {
+    mockGetStoreWhatsAppNumber.mockResolvedValueOnce("+55 (95) 99999-0000");
+    const customJsx = await NaturaPage();
+    const { unmount } = render(customJsx);
+    expect(
+      screen.getByRole("link", { name: /Falar no WhatsApp/i }).getAttribute("href")
+    ).toMatch(/^https:\/\/wa\.me\/5595999990000\?/);
+    unmount();
+
+    const fallbackJsx = await NaturaPage();
+    render(fallbackJsx);
+    expect(
+      screen.getByRole("link", { name: /Falar no WhatsApp/i }).getAttribute("href")
+    ).toMatch(new RegExp(`^https://wa\\.me/${DEFAULT_STORE_WHATSAPP}\\?`));
   });
 });

@@ -1,15 +1,14 @@
 import { SITE_URL } from "@/lib/siteUrl";
 import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
-import {
-  DEFAULT_STORE_WHATSAPP,
-  pageHelloText,
-  storeWhatsAppUrl,
-} from "@/lib/whatsapp";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
+import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MapPin, Phone, CheckCircle, Star, ArrowRight } from "lucide-react";
 import { SafeImage } from "@/components/ui/SafeImage";
+
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: "Balões em Boa Vista RR | Decoração de Festas",
@@ -28,9 +27,10 @@ export const metadata: Metadata = {
   },
 };
 
-export default function BaloesBoaVistaPage() {
+export default async function BaloesBoaVistaPage() {
+  const whatsappNumber = await getStoreWhatsAppNumber();
   const whatsappUrl = storeWhatsAppUrl(
-    DEFAULT_STORE_WHATSAPP,
+    whatsappNumber,
     pageHelloText(`${SITE_URL}/baloes-boa-vista`)
   );
 

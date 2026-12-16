@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
 import BaloesBoaVistaPage, { metadata } from "./page";
+
+vi.mock("@/lib/storeWhatsAppServer", () => ({
+  getStoreWhatsAppNumber: vi.fn().mockResolvedValue(undefined),
+}));
 
 // PR #605 — regressões de copy e de imagem da landing de balões.
 // Complementa page.test.tsx (hero sem imagem/bg-cover e foto da fachada):
@@ -50,23 +54,28 @@ function visibleCopy(root: HTMLElement): string {
   return `${root.textContent ?? ""} ${alts}`;
 }
 
+async function renderPage() {
+  const jsx = await BaloesBoaVistaPage();
+  return render(jsx);
+}
+
 describe("BaloesBoaVistaPage — copy", () => {
-  it("não associa balões a crianças (texto visível, alt e metadata)", () => {
-    const { container } = render(<BaloesBoaVistaPage />);
+  it("não associa balões a crianças (texto visível, alt e metadata)", async () => {
+    const { container } = await renderPage();
     expect(visibleCopy(container)).not.toMatch(CHILDREN);
     expect(String(metadata.title)).not.toMatch(CHILDREN);
     expect(String(metadata.description)).not.toMatch(CHILDREN);
     expect((metadata.keywords as string[]).join(" ")).not.toMatch(CHILDREN);
   });
 
-  it("não vende a loja como promoção geral", () => {
-    const { container } = render(<BaloesBoaVistaPage />);
+  it("não vende a loja como promoção geral", async () => {
+    const { container } = await renderPage();
     expect(visibleCopy(container)).not.toMatch(BLANKET_PROMO);
     expect(String(metadata.description)).not.toMatch(BLANKET_PROMO);
   });
 
-  it("não promete estoque e condiciona disponibilidade ao atendimento", () => {
-    const { container } = render(<BaloesBoaVistaPage />);
+  it("não promete estoque e condiciona disponibilidade ao atendimento", async () => {
+    const { container } = await renderPage();
     const text = visibleCopy(container);
     expect(text).not.toMatch(STOCK_PROMISE);
     expect(String(metadata.description)).not.toMatch(STOCK_PROMISE);
@@ -77,8 +86,8 @@ describe("BaloesBoaVistaPage — copy", () => {
 });
 
 describe("BaloesBoaVistaPage — imagens", () => {
-  it("nenhum src/srcset (decodificado) de imagem aponta para Unsplash", () => {
-    const { container } = render(<BaloesBoaVistaPage />);
+  it("nenhum src/srcset (decodificado) de imagem aponta para Unsplash", async () => {
+    const { container } = await renderPage();
     const sources = allImageSources(container);
     expect(sources.length).toBeGreaterThan(0);
     for (const source of sources) {
@@ -86,8 +95,8 @@ describe("BaloesBoaVistaPage — imagens", () => {
     }
   });
 
-  it("o otimizador do Next não esconde banco de imagem: a URL dentro de /_next/image é a foto local", () => {
-    const { container } = render(<BaloesBoaVistaPage />);
+  it("o otimizador do Next não esconde banco de imagem: a URL dentro de /_next/image é a foto local", async () => {
+    const { container } = await renderPage();
     // Cada candidato cru (src e cada item do srcset), sem decodificar antes:
     // URLSearchParams já decodifica o url= interno sem quebrar no & dele.
     const candidates = Array.from(container.querySelectorAll("img, source")).flatMap((node) => [
@@ -108,8 +117,8 @@ describe("BaloesBoaVistaPage — imagens", () => {
     }
   });
 
-  it("innerHTML decodificado também não menciona Unsplash (inline style, data-*, etc.)", () => {
-    const { container } = render(<BaloesBoaVistaPage />);
+  it("innerHTML decodificado também não menciona Unsplash (inline style, data-*, etc.)", async () => {
+    const { container } = await renderPage();
     expect(deepDecode(container.innerHTML)).not.toMatch(/unsplash/i);
   });
 });
