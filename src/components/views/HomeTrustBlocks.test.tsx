@@ -62,7 +62,7 @@ describe("HomeTrustBlocks", () => {
     expect(fullText).not.toMatch(/só hoje/i);
     expect(fullText).not.toMatch(/últimas unidades/i);
     expect(fullText).not.toMatch(/tudo em promoção/i);
-    expect(fullText).not.toMatch(/desconto/i);
+    expect(fullText).not.toMatch(/desconto|à vista|mais barato|preço menor/i);
     expect(fullText).not.toMatch(/criança|infantil/i);
     expect(container.innerHTML).not.toMatch(/purple|violet|pink|fuchsia|rose/i);
   });

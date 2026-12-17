@@ -37,7 +37,7 @@ const PURCHASE_STEPS = [
 const STORE_HIGHLIGHTS = [
   {
     title: "Loja física desde 2003",
-    description: `Mais de 23 anos em ${STORE_ADDRESS.city}, na ${STORE_ADDRESS.street}, ${STORE_ADDRESS.neighborhood}.`,
+    description: `Mais de 23 anos em ${STORE_ADDRESS.city}. Hoje na ${STORE_ADDRESS.street}, ${STORE_ADDRESS.neighborhood}.`,
     icon: Store,
     iconClassName: "text-brand",
   },
