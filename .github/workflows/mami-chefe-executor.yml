@@ -6,7 +6,9 @@ name: mami/chefe-executor
 # - Usa o environment protegido mami-chefe (deployment branch policy restrita a dev)
 #   para resolver MAMI_CHEFE_PRIVATE_KEY como environment secret — nunca como
 #   repository secret. O script também valida GITHUB_REF == refs/heads/<branch padrão>.
-# - O secret, o JWT e o token efêmero de instalação nunca são impressos em logs/erros.
+# - O secret (mascarado pelo runner), o JWT e o token efêmero de instalação nunca
+#   são impressos em logs/erros; o texto de parecer aparece no bloco env: do log do
+#   run (é texto público do despacho, não segredo).
 # - Resíduo nomeado: o ator do dispatch fica registrado no run, mas a App atesta
 #   apenas a publicação via executor, não a autoria real do parecer (a prova do
 #   despacho pela catraca permanece fora do GitHub).
@@ -24,6 +26,14 @@ on:
         required: true
       chefe:
         description: "Revisor-chefe que produziu o parecer"
+        type: choice
+        required: true
+        options:
+          - claude-code
+          - agy-gemini
+          - codex
+      primeiro_votante:
+        description: "Primeiro votante (não pode conflitar com o chefe)"
         type: choice
         required: true
         options:
@@ -54,8 +64,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
 
 concurrency:
   group: mami-chefe-executor-pr-${{ inputs.pr }}
@@ -77,6 +85,7 @@ jobs:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
           CHEFE: ${{ inputs.chefe }}
+          PRIMEIRO_VOTANTE: ${{ inputs.primeiro_votante }}
           REQUEST_ID: ${{ inputs.request_id }}
           BLOQUEANTES: ${{ inputs.bloqueantes }}
           IMPORTANTES: ${{ inputs.importantes }}

@@ -24,6 +24,7 @@ function envValido(extras = {}) {
     PR: "783",
     SHA,
     CHEFE: "agy-gemini",
+    PRIMEIRO_VOTANTE: "claude-code",
     REQUEST_ID: "req-783-teste-01",
     BLOQUEANTES: "0",
     IMPORTANTES: "0",
@@ -34,6 +35,29 @@ function envValido(extras = {}) {
     MAMI_CHEFE_PRIVATE_KEY: CHAVE_PRIVADA,
     ...extras,
   };
+}
+
+function corpoReviewEsperado({
+  requestId = "req-783-teste-01",
+  chefe = "agy-gemini",
+  primeiroVotante = "claude-code",
+  bloqueantes = 0,
+  importantes = 0,
+  menores = 1,
+  sha = SHA,
+  parecer = PARECER_PADRAO,
+  eol = "\n",
+} = {}) {
+  const dados = {
+    chefe,
+    primeiro_votante: primeiroVotante,
+    bloqueantes,
+    importantes,
+    menores,
+    sha,
+    request_id: requestId,
+  };
+  return `mami-execucao: ${requestId}${eol}mami-execucao-dados: ${JSON.stringify(dados)}${eol}${parecer}`;
 }
 
 function jsonResponse(body, status = 200) {
@@ -135,6 +159,7 @@ describe("validarEntradas (#783)", () => {
       pr: 783,
       sha: SHA,
       chefe: "agy-gemini",
+      primeiroVotante: "claude-code",
       requestId: "req-783-teste-01",
       bloqueantes: 0,
       importantes: 0,
@@ -162,6 +187,11 @@ describe("validarEntradas (#783)", () => {
     ["CHEFE fora da lista", { CHEFE: "russell" }],
     ["CHEFE caixa errada", { CHEFE: "Agy-Gemini" }],
     ["CHEFE vazio", { CHEFE: "" }],
+    ["PRIMEIRO_VOTANTE ausente", { PRIMEIRO_VOTANTE: undefined }],
+    ["PRIMEIRO_VOTANTE fora da lista", { PRIMEIRO_VOTANTE: "russell" }],
+    ["PRIMEIRO_VOTANTE caixa errada", { PRIMEIRO_VOTANTE: "Claude-Code" }],
+    ["PRIMEIRO_VOTANTE igual ao CHEFE", { CHEFE: "agy-gemini", PRIMEIRO_VOTANTE: "agy-gemini" }],
+    ["PRIMEIRO_VOTANTE igual ao CHEFE (codex)", { CHEFE: "codex", PRIMEIRO_VOTANTE: "codex" }],
     ["REQUEST_ID curto", { REQUEST_ID: "abc1234" }],
     ["REQUEST_ID longo demais", { REQUEST_ID: "a".repeat(81) }],
     ["REQUEST_ID com caracteres inválidos", { REQUEST_ID: "../req-783" }],
@@ -246,6 +276,7 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
       pr: 783,
       sha: SHA,
       chefe: "agy-gemini",
+      primeiro_votante: "claude-code",
       request_id: "req-783-teste-01",
       review_id: 4321,
       bloqueantes: 0,
@@ -271,20 +302,21 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
       permissions: { contents: "read", pull_requests: "write", issues: "write" },
     });
 
-    // Review COMMENT exata
+    // Review COMMENT exata com linha estruturada mami-execucao-dados (I1)
     const postReview = chamadas[7];
     expect(postReview.body).toEqual({
       commit_id: SHA,
       event: "COMMENT",
-      body: `mami-execucao: req-783-teste-01\n${PARECER_PADRAO}`,
+      body: corpoReviewEsperado(),
     });
 
-    // Comentário de veredito exato
+    // Comentário de veredito exato com primeiro_votante (I2)
     const postComment = chamadas[8];
     expect(postComment.body.body.startsWith("mami-veredito-chefe: ")).toBe(true);
     const voto = JSON.parse(postComment.body.body.slice("mami-veredito-chefe: ".length));
     expect(voto).toEqual({
       chefe: "agy-gemini",
+      primeiro_votante: "claude-code",
       rubrica: "#675",
       bloqueantes: 0,
       importantes: 0,
@@ -351,19 +383,53 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
     expect(m2.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
   });
 
-  it("recusa sem publicar quando chefe conflita com autor/trailer ou autor é o próprio bot", async () => {
+  it("recusa chefe == primeiro_votante sem fazer nenhuma chamada de API (I2)", async () => {
+    const { fetchImpl, chamadas } = criarMockGitHub();
+    await expect(executar({
+      env: envValido({ CHEFE: "agy-gemini", PRIMEIRO_VOTANTE: "agy-gemini" }),
+      fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/PRIMEIRO_VOTANTE/i);
+    expect(chamadas).toHaveLength(0);
+  });
+
+  it("recusa sem publicar quando chefe conflita com autor/trailer (incluindo espaço inicial e e-mail) ou bot (M6)", async () => {
     const cenarios = [
       {
-        env: envValido({ CHEFE: "claude-code" }),
+        env: envValido({ CHEFE: "claude-code", PRIMEIRO_VOTANTE: "agy-gemini" }),
         mock: { commits: [criarCommit({ message: "fix: algo\n\nCo-Authored-By: Claude <noreply@anthropic.com>" })] },
       },
       {
-        env: envValido({ CHEFE: "agy-gemini" }),
+        env: envValido({ CHEFE: "agy-gemini", PRIMEIRO_VOTANTE: "claude-code" }),
         mock: { commits: [criarCommit({ message: "fix: algo\n\nCo-Authored-By: Antigravity (Gemini) <noreply@google.com>" })] },
       },
       {
-        env: envValido({ CHEFE: "codex" }),
+        env: envValido({ CHEFE: "codex", PRIMEIRO_VOTANTE: "claude-code" }),
         mock: { commits: [criarCommit({ authorLogin: "codex", authorName: "Codex" })] },
+      },
+      {
+        // M6: espaço inicial no trailer Co-authored-by
+        env: envValido({ CHEFE: "codex", PRIMEIRO_VOTANTE: "claude-code" }),
+        mock: { commits: [criarCommit({ message: "fix: algo\n\n  Co-authored-by: Codex <noreply@example.com>" })] },
+      },
+      {
+        // M6: nome neutro mas e-mail conflita com chefe (família openai/anthropic/gemini)
+        env: envValido({ CHEFE: "codex", PRIMEIRO_VOTANTE: "claude-code" }),
+        mock: { commits: [criarCommit({ message: "fix: algo\n\nCo-authored-by: Assistente <dev@openai.com>" })] },
+      },
+      {
+        env: envValido({ CHEFE: "claude-code", PRIMEIRO_VOTANTE: "agy-gemini" }),
+        mock: { commits: [criarCommit({ message: "fix: algo\n\n\tCo-authored-by: Assistente <noreply@anthropic.com>" })] },
+      },
+      {
+        // M6: nome neutro mas e-mail do próprio bot da App
+        env: envValido({ CHEFE: "agy-gemini", PRIMEIRO_VOTANTE: "claude-code" }),
+        mock: { commits: [criarCommit({ message: `fix: algo\n\n  Co-authored-by: Assistente <12345+${BOT}@users.noreply.github.com>` })] },
+      },
+      {
+        // M6: e-mail vazio em <>
+        env: envValido({ CHEFE: "agy-gemini", PRIMEIRO_VOTANTE: "claude-code" }),
+        mock: { commits: [criarCommit({ message: "fix: algo\n\nCo-authored-by: Fulano <>" })] },
       },
       {
         env: envValido({ CHEFE: "agy-gemini" }),
@@ -391,12 +457,13 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
       user: { type: "Bot", login: BOT },
       commit_id: SHA,
       state: "COMMENTED",
-      body: `mami-execucao: req-783-teste-01\r\n${PARECER_PADRAO}`,
+      body: corpoReviewEsperado({ eol: "\r\n" }),
     };
     const comentarioExistente = {
       user: { type: "Bot", login: BOT },
       body: "mami-veredito-chefe: " + JSON.stringify({
         chefe: "agy-gemini",
+        primeiro_votante: "claude-code",
         rubrica: "#675",
         bloqueantes: 0,
         importantes: 0,
@@ -425,12 +492,13 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
       user: { type: "Bot", login: BOT },
       commit_id: SHA,
       state: "COMMENTED",
-      body: `mami-execucao: req-783-teste-01\n${PARECER_PADRAO}`,
+      body: corpoReviewEsperado(),
     };
     const comContagemDivergente = {
       user: { type: "Bot", login: BOT },
       body: "mami-veredito-chefe: " + JSON.stringify({
         chefe: "agy-gemini",
+        primeiro_votante: "claude-code",
         rubrica: "#675",
         bloqueantes: 2,
         importantes: 0,
@@ -448,6 +516,7 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
       user: { type: "Bot", login: BOT },
       body: "mami-veredito-chefe: " + JSON.stringify({
         chefe: "agy-gemini",
+        primeiro_votante: "claude-code",
         rubrica: "#675",
         bloqueantes: 0,
         importantes: 0,
@@ -462,13 +531,13 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
     expect(m2.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
   });
 
-  it("idempotência: review órfã íntegra publica somente o comentário reusando review_id", async () => {
+  it("idempotência (I1): review órfã íntegra como última review da App publica somente o comentário reusando review_id", async () => {
     const reviewOrfa = {
       id: 888,
       user: { type: "Bot", login: BOT },
       commit_id: SHA,
       state: "COMMENTED",
-      body: `mami-execucao: req-783-teste-01\n${PARECER_PADRAO}`,
+      body: corpoReviewEsperado(),
     };
     const { fetchImpl, chamadas } = criarMockGitHub({ revisoes: [reviewOrfa], comentarios: [] });
     const res = await executar({ env: envValido(), fetchImpl, log: () => {} });
@@ -480,6 +549,75 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
     expect(posts[0].caminho).toBe("/repos/WelderBM/mix-webapp/issues/783/comments");
     const voto = JSON.parse(posts[0].body.body.slice("mami-veredito-chefe: ".length));
     expect(voto.review_id).toBe(888);
+    expect(voto.primeiro_votante).toBe("claude-code");
+  });
+
+  it("idempotência (I1): review órfã + retry com contagem ou chefe alterados falha fechado sem POST", async () => {
+    const reviewOrfaBloqueante = {
+      id: 888,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: corpoReviewEsperado({ bloqueantes: 1, importantes: 0, menores: 1 }),
+    };
+
+    // Tentativa de alterar contagem (bloqueantes 1 -> 0) no retry do mesmo request_id + SHA
+    const mContagem = criarMockGitHub({ revisoes: [reviewOrfaBloqueante], comentarios: [] });
+    await expect(executar({
+      env: envValido({ BLOQUEANTES: "0", IMPORTANTES: "0", MENORES: "1" }),
+      fetchImpl: mContagem.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/dados estruturados/i);
+    expect(mContagem.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    // Tentativa de alterar chefe (agy-gemini -> claude-code) no retry do mesmo request_id + SHA
+    const reviewOrfaGemini = {
+      id: 889,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: corpoReviewEsperado({ chefe: "agy-gemini", primeiroVotante: "claude-code" }),
+    };
+    const mChefe = criarMockGitHub({ revisoes: [reviewOrfaGemini], comentarios: [] });
+    await expect(executar({
+      env: envValido({ CHEFE: "claude-code", PRIMEIRO_VOTANTE: "agy-gemini" }),
+      fetchImpl: mChefe.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/dados estruturados/i);
+    expect(mChefe.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    // Review órfã antiga sem linha mami-execucao-dados falha fechado
+    const reviewSemDados = {
+      id: 890,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: `mami-execucao: req-783-teste-01\n${PARECER_PADRAO}`,
+    };
+    const mSemDados = criarMockGitHub({ revisoes: [reviewSemDados], comentarios: [] });
+    await expect(executar({ env: envValido(), fetchImpl: mSemDados.fetchImpl, log: () => {} })).rejects.toThrow(/dados estruturados/i);
+    expect(mSemDados.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+  });
+
+  it("idempotência (M4): review órfã que não é a última review da App no PR falha fechado sem POST", async () => {
+    const reviewOrfaAntiga = {
+      id: 888,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: corpoReviewEsperado(),
+    };
+    const reviewPosteriorApp = {
+      id: 999,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: corpoReviewEsperado({ requestId: "req-783-teste-99" }),
+    };
+    const m = criarMockGitHub({ revisoes: [reviewOrfaAntiga, reviewPosteriorApp], comentarios: [] });
+    await expect(executar({ env: envValido(), fetchImpl: m.fetchImpl, log: () => {} }))
+      .rejects.toThrow(/não é a última review da App/i);
+    expect(m.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
   });
 
   it("idempotência: review órfã em outro SHA, com corpo divergente ou duplicada falha sem POST", async () => {
@@ -488,17 +626,86 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
       user: { type: "Bot", login: BOT },
       commit_id: SHA,
       state: "COMMENTED",
-      body: `mami-execucao: req-783-teste-01\n${PARECER_PADRAO}`,
+      body: corpoReviewEsperado(),
     };
     for (const revisoes of [
       [{ ...baseRev, commit_id: SHA_OUTRO }],
-      [{ ...baseRev, body: "mami-execucao: req-783-teste-01\nOutro parecer" }],
+      [{ ...baseRev, body: corpoReviewEsperado({ parecer: "Outro parecer" }) }],
       [baseRev, { ...baseRev, id: 889 }],
     ]) {
       const m = criarMockGitHub({ revisoes, comentarios: [] });
       await expect(executar({ env: envValido(), fetchImpl: m.fetchImpl, log: () => {} })).rejects.toThrow();
       expect(m.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
     }
+  });
+
+  it("um veredito por SHA (I3): recusa novo request_id sobre SHA com veredito bloqueante ou aprovador existente; permite novo SHA", async () => {
+    const votoBloqueanteExistente = {
+      user: { type: "Bot", login: BOT },
+      body: "mami-veredito-chefe: " + JSON.stringify({
+        chefe: "agy-gemini",
+        primeiro_votante: "claude-code",
+        rubrica: "#675",
+        bloqueantes: 1,
+        importantes: 0,
+        menores: 0,
+        sha: SHA,
+        request_id: "req-783-anterior-01",
+        review_id: 700,
+      }),
+    };
+    const mBloq = criarMockGitHub({ comentarios: [votoBloqueanteExistente] });
+    await expect(executar({
+      env: envValido({ REQUEST_ID: "req-783-novo-02" }),
+      fetchImpl: mBloq.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/outro request_id/i);
+    expect(mBloq.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    const votoAprovadorExistente = {
+      user: { type: "Bot", login: BOT },
+      body: "mami-veredito-chefe: " + JSON.stringify({
+        chefe: "agy-gemini",
+        primeiro_votante: "claude-code",
+        rubrica: "#675",
+        bloqueantes: 0,
+        importantes: 0,
+        menores: 0,
+        sha: SHA,
+        request_id: "req-783-anterior-01",
+        review_id: 700,
+      }),
+    };
+    const mAprov = criarMockGitHub({ comentarios: [votoAprovadorExistente] });
+    await expect(executar({
+      env: envValido({ REQUEST_ID: "req-783-novo-02" }),
+      fetchImpl: mAprov.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/outro request_id/i);
+    expect(mAprov.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    // Re-voto legítimo em novo SHA (veredito anterior é de SHA_OUTRO) é permitido
+    const votoOutroSha = {
+      user: { type: "Bot", login: BOT },
+      body: "mami-veredito-chefe: " + JSON.stringify({
+        chefe: "agy-gemini",
+        primeiro_votante: "claude-code",
+        rubrica: "#675",
+        bloqueantes: 1,
+        importantes: 0,
+        menores: 0,
+        sha: SHA_OUTRO,
+        request_id: "req-783-r1-01",
+        review_id: 700,
+      }),
+    };
+    const mNovoSha = criarMockGitHub({ comentarios: [votoOutroSha] });
+    const resNovoSha = await executar({
+      env: envValido({ REQUEST_ID: "req-783-r2-02" }),
+      fetchImpl: mNovoSha.fetchImpl,
+      log: () => {},
+    });
+    expect(resNovoSha.status).toBe("publicado");
   });
 
   it("pagina commits corretamente e falha fechado ao estourar o teto de 50 páginas", async () => {
@@ -610,10 +817,10 @@ describe("workflow .github/workflows/mami-chefe-executor.yml (#783)", () => {
     const gatilhos = [...blocoOn.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
     expect(gatilhos).toEqual(["workflow_dispatch"]);
 
-    // Permissões exatas no topo
+    // Permissões exatas no topo: GITHUB_TOKEN só contents:read (M1)
     const blocoPerms = yaml.match(/^permissions:\n([\s\S]*?)\nconcurrency:/m)?.[1] ?? "";
     const perms = [...blocoPerms.matchAll(/^ {2}([a-z-]+):\s*(\S+)/gm)].map((m) => `${m[1]}:${m[2]}`);
-    expect(perms).toEqual(["contents:read", "pull-requests:write", "issues:write"]);
+    expect(perms).toEqual(["contents:read"]);
 
     // Concurrency por PR sem cancelamento no meio
     expect(yaml).toContain("group: mami-chefe-executor-pr-${{ inputs.pr }}");
@@ -627,13 +834,20 @@ describe("workflow .github/workflows/mami-chefe-executor.yml (#783)", () => {
     expect(yaml).toContain("ref: ${{ github.event.repository.default_branch }}");
     expect(yaml).toContain("persist-credentials: false");
 
-    // Choice do chefe com exatamente as 3 opções
-    const blocoChefe = yaml.match(/ {6}chefe:\n([\s\S]*?)\n {6}request_id:/)?.[1] ?? "";
+    // Choice do chefe e primeiro_votante com exatamente as 3 opções (I2)
+    const blocoChefe = yaml.match(/ {6}chefe:\n([\s\S]*?)\n {6}primeiro_votante:/)?.[1] ?? "";
     expect(blocoChefe).toContain("type: choice");
-    const opcoes = [...blocoChefe.matchAll(/^ {10}-\s*(\S+)/gm)].map((m) => m[1]);
-    expect(opcoes).toEqual(["claude-code", "agy-gemini", "codex"]);
+    const opcoesChefe = [...blocoChefe.matchAll(/^ {10}-\s*(\S+)/gm)].map((m) => m[1]);
+    expect(opcoesChefe).toEqual(["claude-code", "agy-gemini", "codex"]);
+
+    const blocoPrimeiroVotante = yaml.match(/ {6}primeiro_votante:\n([\s\S]*?)\n {6}request_id:/)?.[1] ?? "";
+    expect(blocoPrimeiroVotante).toContain("type: choice");
+    expect(blocoPrimeiroVotante).toContain("required: true");
+    const opcoesVotante = [...blocoPrimeiroVotante.matchAll(/^ {10}-\s*(\S+)/gm)].map((m) => m[1]);
+    expect(opcoesVotante).toEqual(["claude-code", "agy-gemini", "codex"]);
 
     // Secret e inputs só via env:, nunca interpolados no run:
+    expect(yaml).toContain("PRIMEIRO_VOTANTE: ${{ inputs.primeiro_votante }}");
     expect(yaml).toContain("MAMI_CHEFE_PRIVATE_KEY: ${{ secrets.MAMI_CHEFE_PRIVATE_KEY }}");
     expect(yaml).toContain("BRANCH_PADRAO: ${{ github.event.repository.default_branch }}");
     const linhasRun = [...yaml.matchAll(/^ {8}run:\s*(.*)$/gm)].map((m) => m[1]);

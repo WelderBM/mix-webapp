@@ -249,11 +249,39 @@ describe("entrada REST do mami/gate (#681)", () => {
   const bot = "mix-parecer[bot]";
   const user = { type: "Bot", login: bot };
   const chefe = "agy-gemini";
-  const voto = { ...parecer.vereditoChefe, request_id: "req-681-01", review_id: 32 };
+  const voto = {
+    ...parecer.vereditoChefe,
+    primeiro_votante: "claude-code",
+    menores: 0,
+    request_id: "req-681-01",
+    review_id: 32,
+  };
   const comentario = (dados, autor = user) => ({
     user: autor, body: "mami-veredito-chefe: " + JSON.stringify({ ...voto, ...dados }),
   });
-  const review = { id: 32, user, commit_id: sha, state: "COMMENTED", body: "mami-execucao: req-681-01\nParecer #675" };
+  const linhaDados = (dados = {}) => {
+    const v = { ...voto, ...dados };
+    return "mami-execucao-dados: " + JSON.stringify({
+      chefe: v.chefe,
+      primeiro_votante: v.primeiro_votante,
+      bloqueantes: v.bloqueantes,
+      importantes: v.importantes,
+      menores: v.menores ?? 0,
+      sha: v.sha,
+      request_id: v.request_id,
+    });
+  };
+  const revisaoDe = (dados = {}, { id, commit_id, state = "COMMENTED", autor = user, texto = "Parecer #675", eol = "\n" } = {}) => {
+    const v = { ...voto, ...dados };
+    return {
+      id: id ?? v.review_id,
+      user: autor,
+      commit_id: commit_id ?? v.sha,
+      state,
+      body: `mami-execucao: ${v.request_id}${eol}${linhaDados(dados)}${eol}${texto}`,
+    };
+  };
+  const review = revisaoDe();
   const commit = (login) => ({ sha, author: { login }, commit: { author: { name: login }, message: "" } });
   const entrada = { ...semChefe, bot, chefe, total: 2, commits: [commit("alice"), commit("bob")],
     comentarios: [comentario()], revisoes: [review] };
@@ -261,17 +289,24 @@ describe("entrada REST do mami/gate (#681)", () => {
   it("só libera 0B/0I com prova completa e mantém achados vermelhos", () => {
     expect(estado({})).toBe("liberado");
     for (const campo of ["importantes", "bloqueantes"])
-      expect(estado({ comentarios: [comentario({ [campo]: 1 })] })).toBe("bloqueado");
+      expect(estado({
+        comentarios: [comentario({ [campo]: 1 })],
+        revisoes: [revisaoDe({ [campo]: 1 })],
+      })).toBe("bloqueado");
     expect(avaliarEntrada(base).estado).toBe("pendente");
   });
-  it.each(Object.keys(voto))("aguarda quando falta %s, sem ressuscitar aprovação", (campo) => {
+  it.each(Object.keys(voto).filter((k) => k !== "menores"))("aguarda quando falta %s, sem ressuscitar aprovação", (campo) => {
     expect(estado({ comentarios: [comentario(), comentario({ [campo]: undefined })] })).toBe("pendente");
   });
   it("recusa dono, implementador, outro bot, identidade divergente e orquestrador", () => {
     for (const login of ["WelderBM", "alice", "outro[bot]"])
       expect(estado({ comentarios: [comentario({}, { ...user, login })] })).toBe("pendente");
     for (const nome of ["Russell", "russell-bot", "orquestrador", "alice", "bob"])
-      expect(estado({ chefe: nome, comentarios: [comentario({ chefe: nome })] })).toBe("pendente");
+      expect(estado({
+        chefe: nome,
+        comentarios: [comentario({ chefe: nome })],
+        revisoes: [revisaoDe({ chefe: nome })],
+      })).toBe("pendente");
     for (const login of [bot, "AGYgemini", null])
       expect(estado({ commits: [commit("alice"), commit(login)] })).toBe("pendente");
     for (const dados of [{ bot: "" }, { chefe: "outro" }, { total: 3 }, { comentarios: [] }, { revisoes: [] }])
@@ -285,20 +320,92 @@ describe("entrada REST do mami/gate (#681)", () => {
     for (const dados of [{ commit_id: "b".repeat(40) }, { user: { login: "alice" } }, { state: "DISMISSED" }])
       expect(estado({ revisoes: [{ ...review, ...dados }] })).toBe("pendente");
   });
-  it("aceita CRLF no corpo da revisão REST sem afrouxar vínculo de request_id (I2)", () => {
+  it("aceita CRLF no corpo da revisão REST sem afrouxar vínculo de request_id e dados (I1/I2)", () => {
+    const ld = linhaDados();
     for (const body of [
-      "mami-execucao: req-681-01\r\nParecer #675",
-      "mami-execucao: req-681-01\r\n\r\nParecer #675\r\n",
+      `mami-execucao: req-681-01\r\n${ld}\r\nParecer #675`,
+      `mami-execucao: req-681-01\r\n${ld}\r\n\r\nParecer #675\r\n`,
     ]) expect(estado({ revisoes: [{ ...review, body }] })).toBe("liberado");
     for (const body of [
-      "mami-execucao: req-681-01-extra\r\nParecer #675",
-      "mami-execucao: req-681-01 \r\nParecer #675",
-      "mami-execucao: req-681-01",
-      "mami-execucao: req-681-01\r\n   \r\n",
+      `mami-execucao: req-681-01-extra\r\n${ld}\r\nParecer #675`,
+      `mami-execucao: req-681-01 \r\n${ld}\r\nParecer #675`,
+      "mami-execucao: req-681-01\r\nParecer #675",
+      `mami-execucao: req-681-01\r\n${ld}`,
+      `mami-execucao: req-681-01\r\n${ld}\r\n   \r\n`,
       null,
     ]) expect(estado({ revisoes: [{ ...review, body }] })).toBe("pendente");
   });
-  it("barra trailers Co-Authored-By reais, autores equivalentes e committer bot (I4)", () => {
+  it("rejeita vínculo estruturado divergente entre review e voto (I1)", () => {
+    for (const divergencia of [
+      { chefe: "codex" },
+      { primeiro_votante: "codex" },
+      { bloqueantes: 1 },
+      { importantes: 1 },
+      { menores: 2 },
+      { sha: "b".repeat(40) },
+      { request_id: "req-681-99" },
+    ]) {
+      expect(estado({
+        revisoes: [{ ...review, body: `mami-execucao: req-681-01\n${linhaDados(divergencia)}\nParecer #675` }],
+      })).toBe("pendente");
+    }
+    // Linha mami-execucao-dados malformada
+    expect(estado({
+      revisoes: [{ ...review, body: "mami-execucao: req-681-01\nmami-execucao-dados: {quebrado\nParecer #675" }],
+    })).toBe("pendente");
+  });
+  it("recusa voto sem primeiro_votante ou com conflito primeiro_votante/chefe (I2)", () => {
+    expect(estado({
+      comentarios: [comentario({ primeiro_votante: undefined })],
+    })).toBe("pendente");
+    for (const ruim of ["agy-gemini", "gemini", "antigravity", "russell", "orquestrador", "welderbm", bot, "Claude-Code", ""]) {
+      expect(estado({
+        comentarios: [comentario({ primeiro_votante: ruim })],
+        revisoes: [revisaoDe({ primeiro_votante: ruim })],
+      })).toBe("pendente");
+    }
+  });
+  it("um veredito por SHA (I3): bloqueante seguido de aprovador no mesmo SHA continua bloqueado; dois aprovadores ficam pendentes", () => {
+    // Bloqueante seguido de aprovador no mesmo SHA -> bloqueado
+    const votoBloq = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 1, importantes: 0, menores: 0, request_id: "req-681-r1", review_id: 41 };
+    const votoAprov = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 0, importantes: 0, menores: 0, request_id: "req-681-r2", review_id: 42 };
+    expect(estado({
+      comentarios: [comentario(votoBloq), comentario(votoAprov)],
+      revisoes: [revisaoDe(votoBloq), revisaoDe(votoAprov)],
+    })).toBe("bloqueado");
+
+    // Importantes > 0 seguido de aprovador no mesmo SHA -> bloqueado
+    const votoImp = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 0, importantes: 1, menores: 0, request_id: "req-681-r1", review_id: 41 };
+    expect(estado({
+      comentarios: [comentario(votoImp), comentario(votoAprov)],
+      revisoes: [revisaoDe(votoImp), revisaoDe(votoAprov)],
+    })).toBe("bloqueado");
+
+    // Dois aprovadores distintos no mesmo SHA -> pendente (nunca liberado)
+    const votoAprov1 = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 0, importantes: 0, menores: 0, request_id: "req-681-a1", review_id: 51 };
+    const votoAprov2 = { chefe: "codex", primeiro_votante: "claude-code", bloqueantes: 0, importantes: 0, menores: 0, request_id: "req-681-a2", review_id: 52 };
+    expect(estado({
+      chefe: "claude-code,agy-gemini,codex",
+      comentarios: [comentario(votoAprov1), comentario(votoAprov2)],
+      revisoes: [revisaoDe(votoAprov1), revisaoDe(votoAprov2)],
+    })).toBe("pendente");
+
+    // Bloqueante em SHA antigo seguido de aprovador no head SHA atual -> liberado
+    const shaAntigo = "b".repeat(40);
+    const votoAntigo = { sha: shaAntigo, bloqueantes: 1, importantes: 0, menores: 0, request_id: "req-681-old", review_id: 31 };
+    expect(estado({
+      comentarios: [comentario(votoAntigo), comentario()],
+      revisoes: [revisaoDe(votoAntigo), review],
+    })).toBe("liberado");
+
+    // Aprovador cuja review não é a última da App no PR -> pendente (M4)
+    const reviewExtra = revisaoDe({ request_id: "req-681-extra", review_id: 99 });
+    expect(estado({
+      comentarios: [comentario()],
+      revisoes: [review, reviewExtra],
+    })).toBe("pendente");
+  });
+  it("barra trailers Co-Authored-By reais (incluindo espaço inicial e e-mail), autores equivalentes e committer bot (I4/M6)", () => {
     const commitMsg = (message, extras = {}) => ({
       sha,
       author: { login: "WelderBM" },
@@ -306,48 +413,57 @@ describe("entrada REST do mami/gate (#681)", () => {
       commit: { author: { name: "Welder Barroso de Melo" }, committer: { name: "Welder Barroso de Melo" }, message },
       ...extras,
     });
-    const comChefe = (chefeNome, commits) => estado({
-      chefe: chefeNome,
-      total: commits.length,
-      commits,
-      comentarios: [comentario({ chefe: chefeNome })],
-    });
-    // claude-code bloqueado por trailers/autores reais de Claude
+    const comChefe = (chefeNome, commits) => {
+      const pv = chefeNome === "claude-code" ? "codex" : "claude-code";
+      return estado({
+        chefe: chefeNome,
+        total: commits.length,
+        commits,
+        comentarios: [comentario({ chefe: chefeNome, primeiro_votante: pv })],
+        revisoes: [revisaoDe({ chefe: chefeNome, primeiro_votante: pv })],
+      });
+    };
+    // claude-code bloqueado por trailers/autores reais de Claude (incluindo espaço inicial e e-mail)
     for (const msg of [
       "fix: ajuste\n\nCo-Authored-By: Claude Code (implementador, modo texto via Russell)",
       "fix: ajuste\r\n\r\nCo-Authored-By: Claude <noreply@anthropic.com>",
+      "fix: ajuste\n\n  Co-authored-by: Assistente <noreply@anthropic.com>",
     ]) expect(comChefe("claude-code", [commitMsg(msg)])).toBe("pendente");
     expect(comChefe("claude-code", [commitMsg("fix: ajuste", {
       commit: { author: { name: "Claude Code (implementador)" }, message: "fix: ajuste" },
     })])).toBe("pendente");
 
-    // agy-gemini bloqueado por trailers/autores reais de Antigravity/Gemini
+    // agy-gemini bloqueado por trailers/autores reais de Antigravity/Gemini (incluindo espaço inicial e e-mail)
     for (const msg of [
       "fix: ajuste\n\nCo-Authored-By: Antigravity (Gemini) <noreply@google.com>",
       "fix: ajuste\n\nCo-Authored-By: Gemini (Antigravity) <noreply@google.com>",
       "fix: ajuste\n\nCo-Authored-By: Antigravity <noreply@google.com>",
+      "fix: ajuste\n\n\tCo-authored-by: Assistente <gemini@google.com>",
     ]) expect(comChefe("agy-gemini", [commitMsg(msg)])).toBe("pendente");
     expect(comChefe("agy-gemini", [commitMsg("fix: ajuste", {
       commit: { author: { name: "Antigravity (Gemini)" }, message: "fix: ajuste" },
     })])).toBe("pendente");
 
-    // codex bloqueado por trailers/autores reais de Codex
+    // codex bloqueado por trailers/autores reais de Codex (incluindo espaço inicial e e-mail)
     for (const msg of [
       "fix: ajuste\n\nCo-Authored-By: Codex <noreply@openai.com>",
       "fix: ajuste\n\nCo-Authored-By: OpenAI Codex <noreply@openai.com>",
+      "fix: ajuste\n\n   Co-authored-by: Assistente <dev@openai.com>",
     ]) expect(comChefe("codex", [commitMsg(msg)])).toBe("pendente");
 
-    // committer da App/bot ou do próprio chefe é barrado; committer legítimo passa
+    // committer da App/bot ou do próprio chefe é barrado; e-mail do bot no trailer também é barrado (M6)
     for (const committer of [{ login: bot }, { login: "mix-parecer" }, { login: "agy-gemini" }])
       expect(comChefe("agy-gemini", [commitMsg("fix: ajuste", { committer })])).toBe("pendente");
     expect(comChefe("agy-gemini", [commitMsg("fix: ajuste", {
       commit: { author: { name: "Welder Barroso de Melo" }, committer: { name: bot }, message: "fix: ajuste" },
     })])).toBe("pendente");
     expect(comChefe("agy-gemini", [commitMsg("fix: ajuste\n\nCo-Authored-By: <noreply@example.com>")])).toBe("pendente");
+    expect(comChefe("agy-gemini", [commitMsg("fix: ajuste\n\nCo-Authored-By: Fulano <>")])).toBe("pendente");
+    expect(comChefe("agy-gemini", [commitMsg(`fix: ajuste\n\n  Co-Authored-By: Assistente <99+${bot}@users.noreply.github.com>`)])).toBe("pendente");
 
-    // revisão cruzada entre agentes distintos continua liberada
+    // revisão cruzada entre agentes distintos continua liberada (mesmo com espaço inicial no trailer de outro agente)
     expect(comChefe("agy-gemini", [commitMsg(
-      "fix: ajuste\n\nCo-Authored-By: Codex <noreply@openai.com>",
+      "fix: ajuste\n\n  Co-Authored-By: Codex <noreply@openai.com>",
       { committer: { login: "web-flow" } },
     )])).toBe("liberado");
     expect(comChefe("agy-gemini", [commitMsg(
@@ -371,17 +487,31 @@ describe("entrada REST do mami/gate (#681)", () => {
   it("aceita MAMI_CHEFE como allowlist e aplica conflito ao chefe real do voto (#783)", () => {
     const lista = "claude-code,agy-gemini,codex";
     for (const nome of ["claude-code", "agy-gemini", "codex"]) {
-      expect(estado({ chefe: lista, comentarios: [comentario({ chefe: nome })] })).toBe("liberado");
+      const pv = nome === "claude-code" ? "codex" : "claude-code";
+      expect(estado({
+        chefe: lista,
+        comentarios: [comentario({ chefe: nome, primeiro_votante: pv })],
+        revisoes: [revisaoDe({ chefe: nome, primeiro_votante: pv })],
+      })).toBe("liberado");
     }
     // espaços ao redor das vírgulas e normalização de caixa na allowlist
     expect(estado({
       chefe: " Claude-Code , agy-gemini , CODEX ",
-      comentarios: [comentario({ chefe: "claude-code" })],
+      comentarios: [comentario({ chefe: "claude-code", primeiro_votante: "codex" })],
+      revisoes: [revisaoDe({ chefe: "claude-code", primeiro_votante: "codex" })],
     })).toBe("liberado");
     // valor único continua funcionando
-    expect(estado({ chefe: "codex", comentarios: [comentario({ chefe: "codex" })] })).toBe("liberado");
+    expect(estado({
+      chefe: "codex",
+      comentarios: [comentario({ chefe: "codex", primeiro_votante: "claude-code" })],
+      revisoes: [revisaoDe({ chefe: "codex", primeiro_votante: "claude-code" })],
+    })).toBe("liberado");
     // voto fora da lista -> pendente
-    expect(estado({ chefe: lista, comentarios: [comentario({ chefe: "outro-agente" })] })).toBe("pendente");
+    expect(estado({
+      chefe: lista,
+      comentarios: [comentario({ chefe: "outro-agente", primeiro_votante: "claude-code" })],
+      revisoes: [revisaoDe({ chefe: "outro-agente", primeiro_votante: "claude-code" })],
+    })).toBe("pendente");
     // item vazio, malformado ou proibido na lista -> pendente (fail-closed)
     for (const ruim of [
       "",
@@ -394,7 +524,11 @@ describe("entrada REST do mami/gate (#681)", () => {
       "claude-code,orquestrador",
       "claude-code,WelderBM",
     ]) {
-      expect(estado({ chefe: ruim, comentarios: [comentario({ chefe: "claude-code" })] })).toBe("pendente");
+      expect(estado({
+        chefe: ruim,
+        comentarios: [comentario({ chefe: "claude-code", primeiro_votante: "codex" })],
+        revisoes: [revisaoDe({ chefe: "claude-code", primeiro_votante: "codex" })],
+      })).toBe("pendente");
     }
     // conflito aplicado ao chefe real do voto, não à allowlist inteira
     const commitCodex = {
@@ -406,13 +540,15 @@ describe("entrada REST do mami/gate (#681)", () => {
       chefe: lista,
       total: 1,
       commits: [commitCodex],
-      comentarios: [comentario({ chefe: "codex" })],
+      comentarios: [comentario({ chefe: "codex", primeiro_votante: "claude-code" })],
+      revisoes: [revisaoDe({ chefe: "codex", primeiro_votante: "claude-code" })],
     })).toBe("pendente");
     expect(estado({
       chefe: lista,
       total: 1,
       commits: [commitCodex],
-      comentarios: [comentario({ chefe: "agy-gemini" })],
+      comentarios: [comentario({ chefe: "agy-gemini", primeiro_votante: "claude-code" })],
+      revisoes: [revisaoDe({ chefe: "agy-gemini", primeiro_votante: "claude-code" })],
     })).toBe("liberado");
   });
 });

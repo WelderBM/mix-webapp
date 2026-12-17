@@ -2,10 +2,20 @@
 // Autentica como a GitHub App dedicada (mami-chefe-mix), valida PR aberto em dev,
 // head SHA exato, commits completos, independência de autoria e idempotência por
 // request_id antes de publicar a review COMMENT e o comentário mami-veredito-chefe.
-// Fail-closed em todas as etapas; nunca loga chave privada, JWT, token ou parecer.
+// Fail-closed em todas as etapas; o script nunca loga chave privada, JWT, token
+// nem o parecer (nota: no GitHub Actions, PARECER aparece no bloco env: do log
+// do run por ser texto do despacho, não segredo; MAMI_CHEFE_PRIVATE_KEY é
+// mascarada pelo runner e sanitizada em erros).
 import { createSign } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { conflitaIdentidade } from "./gate.mjs";
+import {
+  PREFIXO_DADOS_EXECUCAO,
+  conflitaIdentidade,
+  criarEhBot,
+  dadosExecucaoBatem,
+  extrairTrailersCoAutor,
+  parseDadosExecucao,
+} from "./gate.mjs";
 
 export const CHEFES_VALIDOS = Object.freeze(["claude-code", "agy-gemini", "codex"]);
 const CHEFES_SET = new Set(CHEFES_VALIDOS);
@@ -113,6 +123,14 @@ export function validarEntradas(env) {
   }
   const chefe = env.CHEFE;
 
+  if (typeof env.PRIMEIRO_VOTANTE !== "string" || !CHEFES_SET.has(env.PRIMEIRO_VOTANTE)) {
+    throw new Error(`PRIMEIRO_VOTANTE inválido (esperado: ${CHEFES_VALIDOS.join(", ")})`);
+  }
+  const primeiroVotante = env.PRIMEIRO_VOTANTE;
+  if (primeiroVotante === chefe || conflitaIdentidade(chefe, primeiroVotante)) {
+    throw new Error("CHEFE conflita com PRIMEIRO_VOTANTE; publicação recusada");
+  }
+
   if (typeof env.REQUEST_ID !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(env.REQUEST_ID)) {
     throw new Error("REQUEST_ID inválido (esperado 8 a 80 caracteres: letras, dígitos, _ ou -)");
   }
@@ -126,7 +144,16 @@ export function validarEntradas(env) {
     throw new Error("PARECER ausente ou vazio");
   }
   const parecer = env.PARECER.trim();
-  const corpoReview = `mami-execucao: ${requestId}\n${parecer}`;
+  const dadosExecucao = {
+    chefe,
+    primeiro_votante: primeiroVotante,
+    bloqueantes,
+    importantes,
+    menores,
+    sha,
+    request_id: requestId,
+  };
+  const corpoReview = `mami-execucao: ${requestId}\n${PREFIXO_DADOS_EXECUCAO} ${JSON.stringify(dadosExecucao)}\n${parecer}`;
   if (corpoReview.length > LIMITE_CORPO_REVIEW) {
     throw new Error(`Corpo total da review excede o limite de ${LIMITE_CORPO_REVIEW} caracteres`);
   }
@@ -153,6 +180,7 @@ export function validarEntradas(env) {
     pr,
     sha,
     chefe,
+    primeiroVotante,
     requestId,
     bloqueantes,
     importantes,
@@ -187,14 +215,6 @@ export function criarJwt({ appId, privateKey, agora = Math.floor(Date.now() / 10
   } catch {
     throw new Error("Chave privada da App inválida para assinatura RS256");
   }
-}
-
-function criarEhBot(bot) {
-  const botSlug = bot.replace(/\[bot\]$/i, "");
-  return (valor) => {
-    const c = compacto(valor);
-    return Boolean(c) && (valor === bot || c === compacto(bot) || c === compacto(botSlug));
-  };
 }
 
 function validarEstadoPr(dadosPr, sha) {
@@ -267,6 +287,18 @@ export function verificarIndependencia({ chefe, bot, pr, commits, sha }) {
     if (typeof autorNome !== "string" || typeof mensagem !== "string") {
       throw new Error("Nome do autor ou mensagem de commit ausente");
     }
+    const autorEmail = c.commit.author?.email;
+    if (autorEmail != null) {
+      if (typeof autorEmail !== "string" || !compacto(autorEmail)) {
+        throw new Error("E-mail do autor inválido em commit do PR");
+      }
+      if (ehBot(autorEmail)) {
+        throw new Error("Commit atribui e-mail de autoria ao próprio bot da App");
+      }
+      if (conflitaIdentidade(chefe, autorEmail)) {
+        throw new Error("Chefe conflita com e-mail de autor de commit do PR");
+      }
+    }
     if (c.commit.committer != null && (typeof c.commit.committer !== "object" || Array.isArray(c.commit.committer))) {
       throw new Error("Metadados de committer malformados em commit do PR");
     }
@@ -274,34 +306,70 @@ export function verificarIndependencia({ chefe, bot, pr, commits, sha }) {
     if (committerNome != null && typeof committerNome !== "string") {
       throw new Error("Nome de committer inválido em commit do PR");
     }
-    const nomes = [
+    const committerEmail = c.commit.committer?.email;
+    if (committerEmail != null) {
+      if (typeof committerEmail !== "string" || !compacto(committerEmail)) {
+        throw new Error("E-mail de committer inválido em commit do PR");
+      }
+      if (ehBot(committerEmail)) {
+        throw new Error("Commit atribui e-mail de committer ao próprio bot da App");
+      }
+      if (conflitaIdentidade(chefe, committerEmail)) {
+        throw new Error("Chefe conflita com e-mail de committer de commit do PR");
+      }
+    }
+    const identidades = [
       autorNome,
       ...(committerNome != null ? [committerNome] : []),
-      ...Array.from(mensagem.matchAll(/^Co-authored-by:\s*([^\r\n]*)/gim), (m) => m[1].split("<")[0]),
     ];
-    for (const nome of nomes) {
-      if (!compacto(nome)) {
+    for (const trailer of extrairTrailersCoAutor(mensagem)) {
+      identidades.push(trailer.nome, ...trailer.emails);
+    }
+    for (const id of identidades) {
+      if (!compacto(id)) {
         throw new Error("Identidade de autoria vazia em commit ou trailer Co-authored-by");
       }
-      if (ehBot(nome)) {
+      if (ehBot(id)) {
         throw new Error("Commit ou trailer atribui autoria ao próprio bot da App");
       }
-      if (conflitaIdentidade(chefe, nome)) {
+      if (conflitaIdentidade(chefe, id)) {
         throw new Error("Chefe conflita com autoria ou trailer Co-authored-by do PR");
       }
     }
   }
 }
 
-function inspecionarIdempotencia({ bot, sha, chefe, requestId, bloqueantes, importantes, menores, corpoReview, comentarios, revisoes }) {
+function inspecionarIdempotencia({
+  bot,
+  sha,
+  chefe,
+  primeiroVotante,
+  requestId,
+  bloqueantes,
+  importantes,
+  menores,
+  corpoReview,
+  comentarios,
+  revisoes,
+}) {
   const daApp = (item) => item?.user?.type === "Bot" && item.user.login === bot;
   const revisoesApp = revisoes.filter(daApp);
   const comentariosApp = comentarios.filter(daApp);
   const linhaExecucao = `mami-execucao: ${requestId}`;
   const corpoEsperadoNorm = normalizarQuebras(corpoReview);
+  const dadosEsperados = {
+    chefe,
+    primeiro_votante: primeiroVotante,
+    bloqueantes,
+    importantes,
+    menores,
+    sha,
+    request_id: requestId,
+  };
 
   const revisoesDoRequest = revisoesApp.filter((r) => primeiraLinha(r?.body) === linhaExecucao);
   const votosDoRequest = [];
+  const votosOutroRequestNoSha = [];
 
   for (const c of comentariosApp) {
     if (typeof c?.body !== "string") continue;
@@ -316,11 +384,23 @@ function inspecionarIdempotencia({ bot, sha, chefe, requestId, bloqueantes, impo
       if (m && m[1] === requestId) {
         throw new Error(`Comentário de veredito malformado já existe para request_id ${requestId}`);
       }
+      const mSha = bruto.match(/"sha"\s*:\s*"([0-9a-f]{40})"/i);
+      if (mSha && mSha[1].toLowerCase() === sha) {
+        throw new Error("Comentário de veredito malformado já existe para este SHA");
+      }
       continue;
     }
-    if (voto && typeof voto === "object" && !Array.isArray(voto) && voto.request_id === requestId) {
-      votosDoRequest.push(voto);
+    if (voto && typeof voto === "object" && !Array.isArray(voto)) {
+      if (voto.request_id === requestId) {
+        votosDoRequest.push(voto);
+      } else if (typeof voto.sha === "string" && voto.sha.toLowerCase() === sha) {
+        votosOutroRequestNoSha.push(voto);
+      }
     }
+  }
+
+  if (votosOutroRequestNoSha.length > 0) {
+    throw new Error("Já existe veredito publicado pela App para este SHA com outro request_id; publicação recusada");
   }
 
   if (votosDoRequest.length > 0) {
@@ -334,6 +414,7 @@ function inspecionarIdempotencia({ bot, sha, chefe, requestId, bloqueantes, impo
     const menoresExistente = Object.hasOwn(voto, "menores") ? voto.menores : 0;
     const camposOk = voto.sha === sha
       && voto.chefe === chefe
+      && voto.primeiro_votante === primeiroVotante
       && voto.rubrica === "#675"
       && voto.bloqueantes === bloqueantes
       && voto.importantes === importantes
@@ -345,10 +426,13 @@ function inspecionarIdempotencia({ bot, sha, chefe, requestId, bloqueantes, impo
       throw new Error(`Veredito já publicado para request_id ${requestId} diverge dos dados informados`);
     }
     const rev = revisoesApp.find((r) => r?.id === voto.review_id);
+    const linhasRev = typeof rev?.body === "string" ? rev.body.split(/\r?\n/) : [];
+    const dadosRev = parseDadosExecucao(linhasRev[1]);
     const reviewOk = rev != null
       && rev.commit_id === sha
       && rev.state === "COMMENTED"
-      && primeiraLinha(rev.body) === linhaExecucao
+      && linhasRev[0] === linhaExecucao
+      && dadosExecucaoBatem(dadosRev, dadosEsperados)
       && normalizarQuebras(rev.body) === corpoEsperadoNorm
       && revisoesDoRequest.length === 1
       && revisoesDoRequest[0].id === voto.review_id;
@@ -368,10 +452,21 @@ function inspecionarIdempotencia({ bot, sha, chefe, requestId, bloqueantes, impo
     }
     if (rev.commit_id !== sha
       || rev.state !== "COMMENTED"
-      || normalizarQuebras(rev.body) !== corpoEsperadoNorm
       || !Number.isSafeInteger(rev.id)
       || rev.id <= 0) {
+      throw new Error(`Review existente para request_id ${requestId} diverge do estado esperado`);
+    }
+    const linhasRev = typeof rev.body === "string" ? rev.body.split(/\r?\n/) : [];
+    const dadosRev = parseDadosExecucao(linhasRev[1]);
+    if (!dadosRev || !dadosExecucaoBatem(dadosRev, dadosEsperados)) {
+      throw new Error(`Review órfã para request_id ${requestId} tem dados estruturados ausentes ou divergentes das entradas`);
+    }
+    if (normalizarQuebras(rev.body) !== corpoEsperadoNorm) {
       throw new Error(`Review existente para request_id ${requestId} diverge do parecer esperado`);
+    }
+    const ultimaRevisaoApp = revisoesApp.at(-1);
+    if (!ultimaRevisaoApp || ultimaRevisaoApp.id !== rev.id) {
+      throw new Error(`Review órfã para request_id ${requestId} não é a última review da App no PR`);
     }
     return { acao: "completar_comentario", reviewId: rev.id };
   }
@@ -498,6 +593,7 @@ export async function executar({
     bot: cfg.bot,
     sha: cfg.sha,
     chefe: cfg.chefe,
+    primeiroVotante: cfg.primeiroVotante,
     requestId: cfg.requestId,
     bloqueantes: cfg.bloqueantes,
     importantes: cfg.importantes,
@@ -509,7 +605,7 @@ export async function executar({
 
   const registrarLog = (status, reviewId) => {
     log(
-      `mami/chefe-executor: ${status} pr=#${cfg.pr} chefe=${cfg.chefe} request_id=${cfg.requestId} review_id=${reviewId} bloqueantes=${cfg.bloqueantes} importantes=${cfg.importantes} menores=${cfg.menores} sha=${cfg.sha}`,
+      `mami/chefe-executor: ${status} pr=#${cfg.pr} chefe=${cfg.chefe} primeiro_votante=${cfg.primeiroVotante} request_id=${cfg.requestId} review_id=${reviewId} bloqueantes=${cfg.bloqueantes} importantes=${cfg.importantes} menores=${cfg.menores} sha=${cfg.sha}`,
     );
   };
 
@@ -520,6 +616,7 @@ export async function executar({
       pr: cfg.pr,
       sha: cfg.sha,
       chefe: cfg.chefe,
+      primeiro_votante: cfg.primeiroVotante,
       request_id: cfg.requestId,
       review_id: plano.reviewId,
       bloqueantes: cfg.bloqueantes,
@@ -547,6 +644,7 @@ export async function executar({
 
   const veredito = {
     chefe: cfg.chefe,
+    primeiro_votante: cfg.primeiroVotante,
     rubrica: "#675",
     bloqueantes: cfg.bloqueantes,
     importantes: cfg.importantes,
@@ -566,6 +664,7 @@ export async function executar({
     pr: cfg.pr,
     sha: cfg.sha,
     chefe: cfg.chefe,
+    primeiro_votante: cfg.primeiroVotante,
     request_id: cfg.requestId,
     review_id: reviewId,
     bloqueantes: cfg.bloqueantes,

@@ -120,6 +120,12 @@ export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
   if (chefeCompacto.includes("russell") && !/^russell\p{L}+$/u.test(chefe)) {
     return bloquear("Russell não pode ser revisor-chefe");
   }
+  if (v.primeiro_votante !== undefined) {
+    if (typeof v.primeiro_votante !== "string" || !identidade(v.primeiro_votante)
+      || conflitaIdentidade(v.chefe, v.primeiro_votante)) {
+      return bloquear("chefe conflita com primeiro votante");
+    }
+  }
   const rubricas = Array.isArray(v.rubrica) ? v.rubrica : [v.rubrica];
   if (!rubricas.length || !rubricas.every(rubricaConhecida)) {
     return bloquear("rubrica do chefe ausente ou desconhecida");
@@ -167,8 +173,135 @@ export function conflitaIdentidade(alvo, candidato) {
   return false;
 }
 
+export const PREFIXO_DADOS_EXECUCAO = "mami-execucao-dados:";
+
+export function parseDadosExecucao(linha) {
+  if (typeof linha !== "string" || !linha.startsWith(`${PREFIXO_DADOS_EXECUCAO} `)) return null;
+  let dados;
+  try {
+    dados = JSON.parse(linha.slice(PREFIXO_DADOS_EXECUCAO.length));
+  } catch {
+    return null;
+  }
+  if (!dados || typeof dados !== "object" || Array.isArray(dados)) return null;
+  if (typeof dados.chefe !== "string" || !dados.chefe
+    || typeof dados.primeiro_votante !== "string" || !dados.primeiro_votante
+    || !Number.isSafeInteger(dados.bloqueantes) || dados.bloqueantes < 0
+    || !Number.isSafeInteger(dados.importantes) || dados.importantes < 0
+    || !Number.isSafeInteger(dados.menores) || dados.menores < 0
+    || typeof dados.sha !== "string" || !/^[0-9a-f]{40}$/i.test(dados.sha)
+    || typeof dados.request_id !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(dados.request_id)) {
+    return null;
+  }
+  return dados;
+}
+
+export function dadosExecucaoBatem(dados, esperado) {
+  if (!dados || typeof dados !== "object" || !esperado || typeof esperado !== "object") return false;
+  const menoresEsperado = Object.hasOwn(esperado, "menores") ? esperado.menores : 0;
+  return dados.chefe === esperado.chefe
+    && dados.primeiro_votante === esperado.primeiro_votante
+    && dados.bloqueantes === esperado.bloqueantes
+    && dados.importantes === esperado.importantes
+    && Number.isSafeInteger(menoresEsperado)
+    && dados.menores === menoresEsperado
+    && dados.sha === esperado.sha
+    && dados.request_id === esperado.request_id;
+}
+
+export function criarEhBot(bot) {
+  const botSlug = bot.replace(/\[bot\]$/i, "");
+  const botCompacto = compacto(bot);
+  const botSlugCompacto = compacto(botSlug);
+  return (valor) => {
+    const c = compacto(valor);
+    if (!c) return false;
+    if (valor === bot || c === botCompacto || c === botSlugCompacto) return true;
+    if (typeof valor === "string" && valor.includes("@")) {
+      const local = valor.split("@")[0];
+      const partes = [local, ...local.split("+")];
+      if (partes.some((p) => {
+        const pc = compacto(p);
+        return Boolean(pc) && (pc === botCompacto || pc === botSlugCompacto);
+      })) return true;
+      if (conflitaIdentidade(botSlug, valor)) return true;
+    }
+    return false;
+  };
+}
+
+export function extrairTrailersCoAutor(mensagem) {
+  if (typeof mensagem !== "string") return [];
+  const trailers = [];
+  for (const m of mensagem.matchAll(/^[ \t]*Co-authored-by:[ \t]*([^\r\n]*)/gim)) {
+    const bruto = m[1];
+    const idxAbre = bruto.indexOf("<");
+    const nome = (idxAbre === -1 ? bruto : bruto.slice(0, idxAbre)).trim();
+    const emails = [];
+    if (idxAbre !== -1) {
+      const resto = bruto.slice(idxAbre);
+      const encontrados = [...resto.matchAll(/<([^>]*)>/g)];
+      if (encontrados.length === 0) {
+        emails.push(resto.slice(1).trim());
+      } else {
+        for (const e of encontrados) emails.push(e[1].trim());
+      }
+    }
+    trailers.push({ nome, emails });
+  }
+  return trailers;
+}
+
+function votanteValido(valor) {
+  return typeof valor === "string"
+    && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(valor)
+    && !/russell|orquestrador|welderbm/.test(compacto(valor));
+}
+
+function commitsIndependentes(commits, total, sha, chefeVoto, ehBot) {
+  // O endpoint de commits do PR pode truncar a lista. Sem autoria
+  // resolvida pelo GitHub ou com conjunto incompleto não há independência.
+  if (!total || commits.length !== total || commits.at(-1)?.sha !== sha) return false;
+  for (const c of commits) {
+    if (!c || typeof c !== "object") return false;
+    const autor = c.author?.login;
+    if (typeof autor !== "string" || !compacto(autor) || ehBot(autor) || conflitaIdentidade(chefeVoto, autor)) return false;
+    if (c.committer != null) {
+      if (typeof c.committer !== "object" || Array.isArray(c.committer)) return false;
+      const committer = c.committer.login;
+      if (committer != null) {
+        if (typeof committer !== "string" || !compacto(committer)
+          || ehBot(committer) || conflitaIdentidade(chefeVoto, committer)) return false;
+      }
+    }
+    if (!c.commit || typeof c.commit !== "object") return false;
+    const autorNome = c.commit.author?.name;
+    const mensagem = c.commit.message;
+    if (typeof autorNome !== "string" || typeof mensagem !== "string") return false;
+    const autorEmail = c.commit.author?.email;
+    if (autorEmail != null && (typeof autorEmail !== "string" || !compacto(autorEmail)
+      || ehBot(autorEmail) || conflitaIdentidade(chefeVoto, autorEmail))) return false;
+    if (c.commit.committer != null && (typeof c.commit.committer !== "object" || Array.isArray(c.commit.committer))) return false;
+    const committerNome = c.commit.committer?.name;
+    if (committerNome != null && typeof committerNome !== "string") return false;
+    const committerEmail = c.commit.committer?.email;
+    if (committerEmail != null && (typeof committerEmail !== "string" || !compacto(committerEmail)
+      || ehBot(committerEmail) || conflitaIdentidade(chefeVoto, committerEmail))) return false;
+    const identidades = [
+      autorNome,
+      ...(committerNome != null ? [committerNome] : []),
+    ];
+    for (const trailer of extrairTrailersCoAutor(mensagem)) {
+      identidades.push(trailer.nome, ...trailer.emails);
+    }
+    if (identidades.some((id) => !compacto(id) || ehBot(id) || conflitaIdentidade(chefeVoto, id))) return false;
+  }
+  return true;
+}
+
 // Dados REST do próprio PR. A App dedicada atesta a publicação; chefe aceita
-// valor único ou allowlist separada por vírgula. Nunca recuar para voto anterior.
+// valor único ou allowlist separada por vírgula. Bloqueante no mesmo SHA nunca
+// é sobrescrito; múltiplos aprovadores distintos no mesmo SHA ficam pendentes.
 function parseChefesPermitidos(chefe) {
   if (typeof chefe !== "string") return null;
   const itens = chefe.split(",").map((item) => item.trim());
@@ -184,70 +317,87 @@ function parseChefesPermitidos(chefe) {
 
 function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits = [], total, sha }) {
   if (![comentarios, revisoes, commits].every(Array.isArray)) return null;
+  if (typeof sha !== "string" || !/^[a-f0-9]{40}$/i.test(sha)) return null;
   const chefesPermitidos = parseChefesPermitidos(chefe);
   if (typeof bot !== "string" || !/^[a-z0-9-]+\[bot\]$/i.test(bot)
     || /^(github-actions|welderbm)\[/i.test(bot) || /russell|orquestrador/.test(compacto(bot))
     || !chefesPermitidos) return null;
   const daApp = (item) => item?.user?.type === "Bot" && item.user.login === bot;
+  const ehBot = criarEhBot(bot);
   const prefixo = "mami-veredito-chefe:";
-  const comentario = comentarios.findLast((c) => daApp(c) && typeof c.body === "string" && c.body.trim().startsWith(prefixo));
-  if (!comentario) return null;
-  let voto;
-  try { voto = JSON.parse(comentario.body.trim().slice(prefixo.length)); }
-  catch { return null; }
-  if (typeof voto?.chefe !== "string" || !chefesPermitidos.has(voto.chefe) || voto.rubrica !== "#675"
-    || typeof voto.request_id !== "string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(voto.request_id)
-    || !Number.isSafeInteger(voto.review_id) || voto.review_id <= 0
-    || !["bloqueantes", "importantes"].every((k) => Number.isSafeInteger(voto[k]) && voto[k] >= 0)
-    || (Object.hasOwn(voto, "menores") && (!Number.isSafeInteger(voto.menores) || voto.menores < 0))
-    || voto.sha !== sha) return null;
-  const chefeVoto = voto.chefe;
+  const revisoesApp = revisoes.filter(daApp);
+  const ultimaRevisaoApp = revisoesApp.at(-1) ?? null;
+  const comentariosVeredito = comentarios.filter(
+    (c) => daApp(c) && typeof c.body === "string" && c.body.trim().startsWith(prefixo),
+  );
+  if (!comentariosVeredito.length) return null;
 
-  const revisao = revisoes.findLast(daApp);
-  const linhasRevisao = typeof revisao?.body === "string" ? revisao.body.split(/\r?\n/) : [];
-  if (revisao?.id !== voto.review_id || revisao.commit_id !== sha || revisao.state !== "COMMENTED"
-    || linhasRevisao[0] !== `mami-execucao: ${voto.request_id}`
-    || !linhasRevisao.slice(1).join("").trim()) return null;
-
-  const botSlug = bot.replace(/\[bot\]$/i, "");
-  const ehBot = (valor) => {
-    const c = compacto(valor);
-    return Boolean(c) && (valor === bot || c === compacto(bot) || c === compacto(botSlug));
-  };
-
-  // O endpoint de commits do PR pode truncar a lista. Sem autoria
-  // resolvida pelo GitHub ou com conjunto incompleto não há independência.
-  if (!total || commits.length !== total || commits.at(-1)?.sha !== sha) return null;
-  for (const c of commits) {
-    if (!c || typeof c !== "object") return null;
-    const autor = c.author?.login;
-    if (typeof autor !== "string" || !compacto(autor) || ehBot(autor) || conflitaIdentidade(chefeVoto, autor)) return null;
-    if (c.committer != null) {
-      if (typeof c.committer !== "object" || Array.isArray(c.committer)) return null;
-      const committer = c.committer.login;
-      if (committer != null) {
-        if (typeof committer !== "string" || !compacto(committer)
-          || ehBot(committer) || conflitaIdentidade(chefeVoto, committer)) return null;
-      }
+  const registros = [];
+  for (const comentario of comentariosVeredito) {
+    let voto;
+    try { voto = JSON.parse(comentario.body.trim().slice(prefixo.length)); }
+    catch { registros.push({ status: "invalido" }); continue; }
+    if (!voto || typeof voto !== "object" || Array.isArray(voto)) {
+      registros.push({ status: "invalido" });
+      continue;
     }
-    if (!c.commit || typeof c.commit !== "object") return null;
-    const autorNome = c.commit.author?.name;
-    const mensagem = c.commit.message;
-    if (typeof autorNome !== "string" || typeof mensagem !== "string") return null;
-    if (c.commit.committer != null && (typeof c.commit.committer !== "object" || Array.isArray(c.commit.committer))) return null;
-    const committerNome = c.commit.committer?.name;
-    if (committerNome != null && typeof committerNome !== "string") return null;
-    const nomes = [
-      autorNome,
-      ...(committerNome != null ? [committerNome] : []),
-      ...Array.from(mensagem.matchAll(/^Co-authored-by:\s*([^\r\n]*)/gim), (m) => m[1].split("<")[0]),
-    ];
-    if (nomes.some((nome) => !compacto(nome) || ehBot(nome) || conflitaIdentidade(chefeVoto, nome))) return null;
+    if (typeof voto.sha !== "string" || !/^[0-9a-f]{40}$/i.test(voto.sha)) {
+      registros.push({ status: "invalido" });
+      continue;
+    }
+    if (voto.sha !== sha) {
+      registros.push({ status: "outro_sha" });
+      continue;
+    }
+    const chefeVoto = voto.chefe;
+    const votoValido = typeof chefeVoto === "string" && chefesPermitidos.has(chefeVoto)
+      && voto.rubrica === "#675"
+      && votanteValido(voto.primeiro_votante)
+      && !ehBot(voto.primeiro_votante)
+      && !conflitaIdentidade(chefeVoto, voto.primeiro_votante)
+      && typeof voto.request_id === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(voto.request_id)
+      && Number.isSafeInteger(voto.review_id) && voto.review_id > 0
+      && ["bloqueantes", "importantes"].every((k) => Number.isSafeInteger(voto[k]) && voto[k] >= 0)
+      && (!Object.hasOwn(voto, "menores") || (Number.isSafeInteger(voto.menores) && voto.menores >= 0));
+    if (!votoValido) {
+      registros.push({ status: "invalido_no_sha" });
+      continue;
+    }
+    const revisoesVinculadas = revisoesApp.filter((r) => r?.id === voto.review_id);
+    const revisao = revisoesVinculadas.length === 1 ? revisoesVinculadas[0] : null;
+    const linhasRevisao = typeof revisao?.body === "string" ? revisao.body.split(/\r?\n/) : [];
+    const dadosRevisao = parseDadosExecucao(linhasRevisao[1]);
+    const revisaoValida = revisao != null
+      && revisao.commit_id === sha
+      && revisao.state === "COMMENTED"
+      && linhasRevisao[0] === `mami-execucao: ${voto.request_id}`
+      && dadosExecucaoBatem(dadosRevisao, voto)
+      && Boolean(linhasRevisao.slice(2).join("").trim());
+    if (!revisaoValida || !commitsIndependentes(commits, total, sha, chefeVoto, ehBot)) {
+      registros.push({ status: "invalido_no_sha" });
+      continue;
+    }
+    const ehBloqueante = voto.bloqueantes > 0 || voto.importantes > 0;
+    const ehUltimaRevisao = ultimaRevisaoApp != null && ultimaRevisaoApp.id === revisao.id;
+    registros.push({
+      status: ehBloqueante ? "bloqueante" : "aprovador",
+      voto,
+      ehUltimaRevisao,
+    });
   }
-  const implementador = commits[0].author.login;
-  // Achados reais ficam vermelhos. Evidência inválida fica pendente.
-  if (typeof sha !== "string" || !/^[a-f0-9]{40}$/i.test(sha)) return null;
-  return { implementador, vereditoChefe: voto };
+
+  // Achados reais ficam vermelhos. Evidência inválida ou ambígua fica pendente.
+  const bloqueante = registros.find((r) => r.status === "bloqueante");
+  if (bloqueante) {
+    return { implementador: commits[0].author.login, vereditoChefe: bloqueante.voto };
+  }
+  if (registros.some((r) => r.status === "invalido_no_sha")) return null;
+  const ultimo = registros.at(-1);
+  if (!ultimo || ultimo.status !== "aprovador") return null;
+  const aprovadores = registros.filter((r) => r.status === "aprovador");
+  if (aprovadores.length !== 1) return null;
+  if (!aprovadores[0].ehUltimaRevisao) return null;
+  return { implementador: commits[0].author.login, vereditoChefe: aprovadores[0].voto };
 }
 
 export function avaliar(d) {
