@@ -120,11 +120,11 @@ export function validarVereditoChefe(vereditoChefe, implementador, shaHead) {
   if (chefeCompacto.includes("russell") && !/^russell\p{L}+$/u.test(chefe)) {
     return bloquear("Russell não pode ser revisor-chefe");
   }
-  if (v.primeiro_votante !== undefined) {
-    if (typeof v.primeiro_votante !== "string" || !identidade(v.primeiro_votante)
-      || conflitaIdentidade(v.chefe, v.primeiro_votante)) {
-      return bloquear("chefe conflita com primeiro votante");
-    }
+  if (!votanteValido(v.primeiro_votante)) {
+    return bloquear("primeiro votante ausente ou inválido");
+  }
+  if (conflitaIdentidade(v.chefe, v.primeiro_votante)) {
+    return bloquear("chefe conflita com primeiro votante");
   }
   const rubricas = Array.isArray(v.rubrica) ? v.rubrica : [v.rubrica];
   if (!rubricas.length || !rubricas.every(rubricaConhecida)) {
@@ -330,9 +330,17 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
   const comentariosVeredito = comentarios.filter(
     (c) => daApp(c) && typeof c.body === "string" && c.body.trim().startsWith(prefixo),
   );
-  if (!comentariosVeredito.length) return null;
+  const revisoesAppNoSha = revisoesApp.filter((r) => {
+    const mesmoCommit = typeof r?.commit_id === "string" && r.commit_id.toLowerCase() === sha.toLowerCase();
+    if (mesmoCommit) return true;
+    const linhasRev = typeof r?.body === "string" ? r.body.split(/\r?\n/) : [];
+    const dadosRev = parseDadosExecucao(linhasRev[1]);
+    return dadosRev != null && dadosRev.sha.toLowerCase() === sha.toLowerCase();
+  });
+  if (!comentariosVeredito.length && !revisoesAppNoSha.length) return null;
 
   const registros = [];
+  const revisoesVinculadasSet = new Set();
   for (const comentario of comentariosVeredito) {
     let voto;
     try { voto = JSON.parse(comentario.body.trim().slice(prefixo.length)); }
@@ -345,8 +353,12 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
       registros.push({ status: "invalido" });
       continue;
     }
-    if (voto.sha !== sha) {
+    if (voto.sha.toLowerCase() !== sha.toLowerCase()) {
       registros.push({ status: "outro_sha" });
+      continue;
+    }
+    if (voto.sha !== sha) {
+      registros.push({ status: "invalido_no_sha" });
       continue;
     }
     const chefeVoto = voto.chefe;
@@ -377,6 +389,7 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
       registros.push({ status: "invalido_no_sha" });
       continue;
     }
+    revisoesVinculadasSet.add(revisao);
     const ehBloqueante = voto.bloqueantes > 0 || voto.importantes > 0;
     const ehUltimaRevisao = ultimaRevisaoApp != null && ultimaRevisaoApp.id === revisao.id;
     registros.push({
@@ -386,12 +399,50 @@ function extrairParecer({ bot, chefe, comentarios = [], revisoes = [], commits =
     });
   }
 
-  // Achados reais ficam vermelhos. Evidência inválida ou ambígua fica pendente.
+  let temRevisaoOrfaNoSha = false;
+  for (const rev of revisoesAppNoSha) {
+    if (revisoesVinculadasSet.has(rev)) continue;
+    const linhasRev = typeof rev?.body === "string" ? rev.body.split(/\r?\n/) : [];
+    const dadosRev = parseDadosExecucao(linhasRev[1]);
+    const revisaoOrfaBloqueanteValida = dadosRev != null
+      && (dadosRev.bloqueantes > 0 || dadosRev.importantes > 0)
+      && typeof rev?.commit_id === "string" && rev.commit_id.toLowerCase() === sha.toLowerCase()
+      && dadosRev.sha.toLowerCase() === sha.toLowerCase()
+      && linhasRev[0] === `mami-execucao: ${dadosRev.request_id}`
+      && typeof dadosRev.chefe === "string" && chefesPermitidos.has(dadosRev.chefe)
+      && votanteValido(dadosRev.primeiro_votante)
+      && !ehBot(dadosRev.primeiro_votante)
+      && !conflitaIdentidade(dadosRev.chefe, dadosRev.primeiro_votante)
+      && commitsIndependentes(commits, total, sha, dadosRev.chefe, ehBot);
+    if (revisaoOrfaBloqueanteValida) {
+      registros.push({
+        status: "bloqueante",
+        voto: {
+          chefe: dadosRev.chefe,
+          primeiro_votante: dadosRev.primeiro_votante,
+          rubrica: "#675",
+          bloqueantes: dadosRev.bloqueantes,
+          importantes: dadosRev.importantes,
+          menores: dadosRev.menores,
+          sha: dadosRev.sha,
+          request_id: dadosRev.request_id,
+          review_id: rev.id,
+        },
+        ehUltimaRevisao: ultimaRevisaoApp === rev,
+      });
+    } else {
+      temRevisaoOrfaNoSha = true;
+    }
+  }
+
+  // Achados reais ficam vermelhos (mesmo em review órfã sem comentário).
+  // Evidência inválida, ambígua ou review órfã no SHA fica pendente.
   const bloqueante = registros.find((r) => r.status === "bloqueante");
   if (bloqueante) {
     return { implementador: commits[0].author.login, vereditoChefe: bloqueante.voto };
   }
-  if (registros.some((r) => r.status === "invalido_no_sha")) return null;
+  if (temRevisaoOrfaNoSha) return null;
+  if (registros.some((r) => r.status === "invalido_no_sha" || r.status === "invalido")) return null;
   const ultimo = registros.at(-1);
   if (!ultimo || ultimo.status !== "aprovador") return null;
   const aprovadores = registros.filter((r) => r.status === "aprovador");

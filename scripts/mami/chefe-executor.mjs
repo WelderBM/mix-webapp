@@ -400,7 +400,41 @@ function inspecionarIdempotencia({
   }
 
   if (votosOutroRequestNoSha.length > 0) {
-    throw new Error("Já existe veredito publicado pela App para este SHA com outro request_id; publicação recusada");
+    const reqOutro = typeof votosOutroRequestNoSha[0]?.request_id === "string" && votosOutroRequestNoSha[0].request_id
+      ? ` (${votosOutroRequestNoSha[0].request_id})`
+      : "";
+    throw new Error(`Já existe veredito publicado pela App para este SHA com outro request_id${reqOutro}; publicação recusada`);
+  }
+
+  for (const rev of revisoesApp) {
+    const linhasRev = typeof rev?.body === "string" ? rev.body.split(/\r?\n/) : [];
+    const linha0 = linhasRev[0] ?? "";
+    const dadosRev = parseDadosExecucao(linhasRev[1]);
+    const mesmoCommit = typeof rev?.commit_id === "string" && rev.commit_id.toLowerCase() === sha;
+    const mesmoShaNosDados = dadosRev != null && dadosRev.sha.toLowerCase() === sha;
+    if (!mesmoCommit && !mesmoShaNosDados) continue;
+
+    if (dadosRev != null) {
+      if (dadosRev.request_id !== requestId) {
+        throw new Error(`Já existe review da App para este SHA com outro request_id (${dadosRev.request_id}); publicação recusada`);
+      }
+      if (linha0 !== linhaExecucao) {
+        throw new Error(`Review da App para este SHA com request_id ${requestId} tem cabeçalho malformado ou divergente; publicação recusada`);
+      }
+      continue;
+    }
+
+    if (linha0 === linhaExecucao) continue;
+    const prefixoExec = "mami-execucao: ";
+    const reqCabecalho = linha0.startsWith(prefixoExec) ? linha0.slice(prefixoExec.length).trim() : "";
+    const reqBruto = typeof linhasRev[1] === "string"
+      ? linhasRev[1].match(/"request_id"\s*:\s*"([^"\\]*)"/)?.[1] ?? ""
+      : "";
+    const reqEncontrado = reqCabecalho || reqBruto;
+    if (reqEncontrado && reqEncontrado !== requestId) {
+      throw new Error(`Já existe review da App para este SHA com dados malformados de outro request_id (${reqEncontrado}); publicação recusada`);
+    }
+    throw new Error("Já existe review da App para este SHA com dados estruturados ausentes ou malformados; publicação recusada");
   }
 
   if (votosDoRequest.length > 0) {

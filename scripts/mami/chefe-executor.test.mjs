@@ -610,14 +610,112 @@ describe("executar — caminho feliz, recusas, idempotência e sigilo (#783)", (
     const reviewPosteriorApp = {
       id: 999,
       user: { type: "Bot", login: BOT },
-      commit_id: SHA,
+      commit_id: SHA_OUTRO,
       state: "COMMENTED",
-      body: corpoReviewEsperado({ requestId: "req-783-teste-99" }),
+      body: corpoReviewEsperado({ requestId: "req-783-teste-99", sha: SHA_OUTRO }),
     };
     const m = criarMockGitHub({ revisoes: [reviewOrfaAntiga, reviewPosteriorApp], comentarios: [] });
     await expect(executar({ env: envValido(), fetchImpl: m.fetchImpl, log: () => {} }))
       .rejects.toThrow(/não é a última review da App/i);
     expect(m.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+  });
+
+  it("I1-R2 / M4: recusa novo request_id sobre review órfã bloqueante, aprovadora ou malformada no mesmo SHA (sem POST)", async () => {
+    // Cenário X bloqueante órfã (sem comentário) + novo despacho Y 0/0/0 no mesmo SHA
+    const reviewOrfaBloqueanteX = {
+      id: 910,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: corpoReviewEsperado({
+        requestId: "req-783-orfa-bloq-X",
+        bloqueantes: 1,
+        importantes: 0,
+        menores: 0,
+      }),
+    };
+    const mBloq = criarMockGitHub({ revisoes: [reviewOrfaBloqueanteX], comentarios: [] });
+    await expect(executar({
+      env: envValido({ REQUEST_ID: "req-783-novo-aprov-Y", BLOQUEANTES: "0", IMPORTANTES: "0", MENORES: "0" }),
+      fetchImpl: mBloq.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/req-783-orfa-bloq-X/);
+    expect(mBloq.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    // Cenário X aprovadora órfã (sem comentário) + novo despacho Y no mesmo SHA
+    const reviewOrfaAprovadoraX = {
+      id: 911,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: corpoReviewEsperado({
+        requestId: "req-783-orfa-aprov-X",
+        bloqueantes: 0,
+        importantes: 0,
+        menores: 0,
+      }),
+    };
+    const mAprov = criarMockGitHub({ revisoes: [reviewOrfaAprovadoraX], comentarios: [] });
+    await expect(executar({
+      env: envValido({ REQUEST_ID: "req-783-novo-aprov-Y" }),
+      fetchImpl: mAprov.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/req-783-orfa-aprov-X/);
+    expect(mAprov.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    // Review da App no mesmo SHA com dados malformados de outro request_id
+    const reviewMalformadaOutroReq = {
+      id: 912,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: `mami-execucao: req-783-orfa-ruim-Z\nmami-execucao-dados: {quebrado\n${PARECER_PADRAO}`,
+    };
+    const mMalfOutro = criarMockGitHub({ revisoes: [reviewMalformadaOutroReq], comentarios: [] });
+    await expect(executar({
+      env: envValido({ REQUEST_ID: "req-783-novo-aprov-Y" }),
+      fetchImpl: mMalfOutro.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/req-783-orfa-ruim-Z/);
+    expect(mMalfOutro.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    // Review da App no mesmo SHA com corpo totalmente ilegível/sem dados estruturados
+    const reviewIlegivel = {
+      id: 913,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA,
+      state: "COMMENTED",
+      body: "Parecer legado sem cabeçalho nem JSON",
+    };
+    const mIlegivel = criarMockGitHub({ revisoes: [reviewIlegivel], comentarios: [] });
+    await expect(executar({
+      env: envValido({ REQUEST_ID: "req-783-novo-aprov-Y" }),
+      fetchImpl: mIlegivel.fetchImpl,
+      log: () => {},
+    })).rejects.toThrow(/dados estruturados ausentes ou malformados/i);
+    expect(mIlegivel.chamadas.filter((c) => c.metodo === "POST" && c.caminho.includes("/783/"))).toHaveLength(0);
+
+    // Regressão: review órfã bloqueante em SHA anterior (SHA_OUTRO) não bloqueia novo SHA
+    const reviewOrfaOutroSha = {
+      id: 914,
+      user: { type: "Bot", login: BOT },
+      commit_id: SHA_OUTRO,
+      state: "COMMENTED",
+      body: corpoReviewEsperado({
+        requestId: "req-783-orfa-r1",
+        sha: SHA_OUTRO,
+        bloqueantes: 1,
+        importantes: 0,
+        menores: 0,
+      }),
+    };
+    const mNovoSha = criarMockGitHub({ revisoes: [reviewOrfaOutroSha], comentarios: [] });
+    const okNovoSha = await executar({
+      env: envValido({ REQUEST_ID: "req-783-novo-sha-r2" }),
+      fetchImpl: mNovoSha.fetchImpl,
+      log: () => {},
+    });
+    expect(okNovoSha.status).toBe("publicado");
   });
 
   it("idempotência: review órfã em outro SHA, com corpo divergente ou duplicada falha sem POST", async () => {

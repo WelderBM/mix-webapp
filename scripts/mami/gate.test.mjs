@@ -4,7 +4,7 @@ import { avaliarRegras as avaliar, avaliar as avaliarEntrada, formatarSaida, val
 const sha = "a".repeat(40);
 const parecer = {
   implementador: "codex 1",
-  vereditoChefe: { chefe: "agy-gemini", rubrica: "#675", bloqueantes: 0, importantes: 0, sha },
+  vereditoChefe: { chefe: "agy-gemini", primeiro_votante: "claude-code", rubrica: "#675", bloqueantes: 0, importantes: 0, sha },
 };
 describe("mami/gate estados", () => {
   it("liberado: CI verde + veredito 0 no SHA", () =>
@@ -63,7 +63,7 @@ const semChefe = { sha, checks: { ci: "success" }, veredito: { bloqueantes: 0, s
 const base = { ...semChefe, ...parecer };
 describe("mami/gate revisor-chefe (#681)", () => {
   const implementador = "codex 1";
-  const vereditoChefe = { chefe: "agy-gemini", rubrica: "workflow", bloqueantes: 0, importantes: 0, sha };
+  const vereditoChefe = { chefe: "agy-gemini", primeiro_votante: "claude-code", rubrica: "workflow", bloqueantes: 0, importantes: 0, sha };
   const entrada = { ...base, implementador, vereditoChefe };
   const revisar = (campos) => avaliar({ ...entrada, vereditoChefe: { ...vereditoChefe, ...campos } });
 
@@ -109,6 +109,24 @@ describe("mami/gate revisor-chefe (#681)", () => {
       expect(revisar({ rubrica }).estado).toBe("liberado");
     for (const rubrica of [undefined, " ", [], "outra", "visual+", "dados/fora", ["texto", 1]])
       expect(revisar({ rubrica }).estado).toBe("bloqueado");
+  });
+  it("exige primeiro_votante válido e sem conflito com o chefe em validarVereditoChefe (M1)", () => {
+    for (const invalido of [undefined, null, "", "   ", 42, "Claude-Code", "codex 1", "russell", "russell-bot", "orquestrador", "welderbm"]) {
+      const r = validarVereditoChefe({ ...vereditoChefe, primeiro_votante: invalido }, implementador, sha);
+      expect(r.ok).toBe(false);
+      expect(r.pendente).toBe(false);
+      expect(r.motivo).toBe("primeiro votante ausente ou inválido");
+      expect(revisar({ primeiro_votante: invalido }).estado).toBe("bloqueado");
+    }
+    for (const conflitante of ["agy-gemini", "gemini", "antigravity"]) {
+      const r = validarVereditoChefe({ ...vereditoChefe, primeiro_votante: conflitante }, implementador, sha);
+      expect(r.ok).toBe(false);
+      expect(r.pendente).toBe(false);
+      expect(r.motivo).toBe("chefe conflita com primeiro votante");
+      expect(revisar({ primeiro_votante: conflitante }).estado).toBe("bloqueado");
+    }
+    expect(revisar({ primeiro_votante: "claude-code" }).estado).toBe("liberado");
+    expect(revisar({ primeiro_votante: "codex" }).estado).toBe("liberado");
   });
   it("exige zero bloqueantes e zero importantes", () => {
     for (const campo of ["bloqueantes", "importantes"])
@@ -339,8 +357,6 @@ describe("entrada REST do mami/gate (#681)", () => {
     for (const divergencia of [
       { chefe: "codex" },
       { primeiro_votante: "codex" },
-      { bloqueantes: 1 },
-      { importantes: 1 },
       { menores: 2 },
       { sha: "b".repeat(40) },
       { request_id: "req-681-99" },
@@ -348,6 +364,12 @@ describe("entrada REST do mami/gate (#681)", () => {
       expect(estado({
         revisoes: [{ ...review, body: `mami-execucao: req-681-01\n${linhaDados(divergencia)}\nParecer #675` }],
       })).toBe("pendente");
+    }
+    // Se a review da App no SHA traz dados bloqueantes, comentário divergente 0/0 nunca rebaixa o bloqueio (I1-R2)
+    for (const divergenciaBloq of [{ bloqueantes: 1 }, { importantes: 1 }]) {
+      expect(estado({
+        revisoes: [{ ...review, body: `mami-execucao: req-681-01\n${linhaDados(divergenciaBloq)}\nParecer #675` }],
+      })).toBe("bloqueado");
     }
     // Linha mami-execucao-dados malformada
     expect(estado({
@@ -404,6 +426,90 @@ describe("entrada REST do mami/gate (#681)", () => {
       comentarios: [comentario()],
       revisoes: [review, reviewExtra],
     })).toBe("pendente");
+  });
+  it("I1-R2 / M4: review órfã bloqueante bloqueia mesmo sem comentário ou com aprovador posterior; órfã sem comentário nunca libera", () => {
+    const orfaBloqX = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 1, importantes: 0, menores: 0, request_id: "req-681-orfa-X", review_id: 61 };
+    const orfaImpX = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 0, importantes: 1, menores: 0, request_id: "req-681-orfa-imp-X", review_id: 62 };
+    const orfaAprovX = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 0, importantes: 0, menores: 0, request_id: "req-681-orfa-aprov-X", review_id: 63 };
+    const aprovY = { chefe: "agy-gemini", primeiro_votante: "claude-code", bloqueantes: 0, importantes: 0, menores: 0, request_id: "req-681-aprov-Y", review_id: 64 };
+
+    // 1) Órfã bloqueante sozinha (sem nenhum comentário) -> bloqueado
+    expect(estado({ comentarios: [], revisoes: [revisaoDe(orfaBloqX)] })).toBe("bloqueado");
+    expect(estado({ comentarios: [], revisoes: [revisaoDe(orfaImpX)] })).toBe("bloqueado");
+
+    // 2) Órfã bloqueante X (sem comentário) + aprovador completo Y (0/0/0) no mesmo SHA -> bloqueado (em qualquer ordem)
+    expect(estado({
+      comentarios: [comentario(aprovY)],
+      revisoes: [revisaoDe(orfaBloqX), revisaoDe(aprovY)],
+    })).toBe("bloqueado");
+    expect(estado({
+      comentarios: [comentario(aprovY)],
+      revisoes: [revisaoDe(aprovY), revisaoDe(orfaBloqX)],
+    })).toBe("bloqueado");
+    expect(estado({
+      comentarios: [comentario(aprovY)],
+      revisoes: [revisaoDe(orfaImpX), revisaoDe(aprovY)],
+    })).toBe("bloqueado");
+
+    // 3) Órfã aprovadora sem comentário + aprovador completo no mesmo SHA -> pendente (nunca liberado)
+    expect(estado({
+      comentarios: [comentario(aprovY)],
+      revisoes: [revisaoDe(orfaAprovX), revisaoDe(aprovY)],
+    })).toBe("pendente");
+    expect(estado({
+      comentarios: [],
+      revisoes: [revisaoDe(orfaAprovX)],
+    })).toBe("pendente");
+
+    // 4) Órfã malformada da App no mesmo SHA + aprovador completo -> pendente (nunca liberado)
+    const reviewOrfaMalformada = {
+      id: 65,
+      user,
+      commit_id: sha,
+      state: "COMMENTED",
+      body: "mami-execucao: req-681-orfa-malf\nmami-execucao-dados: {quebrado\nParecer #675",
+    };
+    expect(estado({
+      comentarios: [comentario(aprovY)],
+      revisoes: [reviewOrfaMalformada, revisaoDe(aprovY)],
+    })).toBe("pendente");
+
+    // 5) Regressão: caminho normal sem órfã (e com órfã bloqueante em SHA antigo) -> liberado
+    expect(estado({
+      comentarios: [comentario(aprovY)],
+      revisoes: [revisaoDe(aprovY)],
+    })).toBe("liberado");
+    const orfaBloqShaAntigo = { ...orfaBloqX, sha: "b".repeat(40) };
+    expect(estado({
+      comentarios: [comentario(aprovY)],
+      revisoes: [revisaoDe(orfaBloqShaAntigo), revisaoDe(aprovY)],
+    })).toBe("liberado");
+  });
+  it("M2: comentário da App malformado que se apresenta como veredito deixa pendente sem quebrar comentários não-veredito", () => {
+    // JSON quebrado ou SHA malformado antes de um aprovador válido -> pendente (não ignorado)
+    for (const corpoRuim of [
+      "mami-veredito-chefe: {json quebrado",
+      "mami-veredito-chefe: []",
+      "mami-veredito-chefe: null",
+      'mami-veredito-chefe: {"sha":"curto","chefe":"agy-gemini"}',
+      'mami-veredito-chefe: {"chefe":"agy-gemini"}',
+    ]) {
+      expect(estado({
+        comentarios: [{ user, body: corpoRuim }, comentario()],
+        revisoes: [review],
+      })).toBe("pendente");
+    }
+    // Comentário da App malformado não mascara um veredito bloqueante válido no SHA
+    const votoBloq = { bloqueantes: 1, importantes: 0, request_id: "req-681-bloq-m2", review_id: 71 };
+    expect(estado({
+      comentarios: [{ user, body: "mami-veredito-chefe: {json quebrado" }, comentario(votoBloq)],
+      revisoes: [revisaoDe(votoBloq)],
+    })).toBe("bloqueado");
+    // Comentário da App que NÃO se apresenta como veredito não quebra a liberação
+    expect(estado({
+      comentarios: [{ user, body: "Aviso informativo da App sem prefixo de veredito." }, comentario()],
+      revisoes: [review],
+    })).toBe("liberado");
   });
   it("barra trailers Co-Authored-By reais (incluindo espaço inicial e e-mail), autores equivalentes e committer bot (I4/M6)", () => {
     const commitMsg = (message, extras = {}) => ({
