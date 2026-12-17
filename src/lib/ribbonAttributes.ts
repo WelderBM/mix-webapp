@@ -3,10 +3,22 @@ import type { RibbonSubcategory } from "./ribbonSubcategory";
 // Parser puro de atributos explícitos de fitas a partir da DESCRICAO do Noturno
 // (#791, fatia base da #455).
 //
-// Regra central: extrair apenas o que está EXPLÍCITO no texto. Campo ausente
-// vira `null` e nunca é inferido — em particular, `finish` só é preenchido
-// quando a palavra do acabamento aparece na descrição (nunca deduzido da linha
-// Maxi/Master/Plástica nem do modelo, diferente de `ribbonSubcategory.ts`).
+// Regra central: extrair apenas o que está EXPLÍCITO no texto. Campo ausente ou
+// ambíguo vira `null` e nunca é inferido — em particular:
+// - `finish` só é preenchido quando há exatamente UM acabamento explícito no texto
+//   (nunca deduzido da linha/modelo, diferente de `ribbonSubcategory.ts`; se houver
+//   dois acabamentos distintos, retorna `null`).
+// - Duas cores seguidas (ex.: "Amarelo Ouro", "Vermelho e Branco", "Rosa Pink")
+//   tornam ambígua a fronteira entre modelo e cor: ambos ficam `null`.
+// - Medida sem "mm" (ex.: "32X100") é aceita como largura×comprimento apenas com
+//   linha explícita (Maxi/Master/Plástica); tokens residuais de medida ou números
+//   soltos nunca entram em `model`.
+//
+// Notas de escopo e limites conhecidos:
+// - As tabelas de grafia/acentuação são mantidas localmente porque `ribbonName.ts`
+//   não exporta seus mapas internos.
+// - Comprimento isolado no formato `<N>m` assume descrição de fita: um token de
+//   marca como `"3M"` em texto fora de contexto seria lido como 3 metros.
 
 export type RibbonLineName = "Maxi" | "Master" | "Plástica";
 
@@ -99,6 +111,13 @@ const RE_PER_METER = /\b(?:p(?:\.\s*\/?\s*|\s*\/\s*|\s+)|por\s+)metros?\b/gi;
 
 // Embalagem e referência técnica do Noturno que não são cor nem modelo.
 const RE_PACK_OR_REF = /\bc\/\s*\d*\s*(?:un(?:d|id)?\.?)?(?=\s|$)|\b\d+\s*un(?:d|id)?\.?\b|\bref\.?\s*[a-z0-9-]+\b/gi;
+
+// Resquícios de medida não capturados por `extractDimensions` (ex.: "32x100" sem
+// linha explícita, "20x30cm", "15cm", "300ml") que nunca podem vazar para `model`.
+const RE_RESIDUAL_MEASURE =
+  /\b\d+(?:[.,]\d+)?(?:\s*(?:mm|cm|m|mts?|ml)?\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*(?:mm|cm|m|mts?|metros?|ml))?|\s*(?:mm|cm|ml))\b/gi;
+
+const RE_PURE_NUMBER = /^\d+(?:[.,]\d+)?$/;
 
 // Cores base (masculino/feminino preservados na saída; comparação normalizada).
 const BASE_COLORS = new Set([
@@ -307,6 +326,23 @@ function isKnownModel(words: string[]): boolean {
   return RE_FM_MODEL.test(key) || KNOWN_MODELS.has(key);
 }
 
+// Verifica se algum token restante carrega cor explícita (base, bicolor com "/"
+// ou "off white"), indicando fronteira ambígua entre modelo e cor.
+function containsColorToken(words: string[]): boolean {
+  for (let i = 0; i < words.length; i++) {
+    const parts = words[i].split("/");
+    if (parts.some((part) => BASE_COLORS.has(normKey(part)))) return true;
+    if (i > 0 && normKey(words[i - 1]) === "off" && normKey(words[i]) === "white") return true;
+  }
+  return false;
+}
+
+// Remove números soltos que não pertencem a um código FM (ex.: "32" sem unidade),
+// impedindo que medidas/quantidades vazem para `model`.
+function stripNonModelNumbers(words: string[]): string[] {
+  return words.filter((w, i) => !RE_PURE_NUMBER.test(w) || (i > 0 && normKey(words[i - 1]) === "fm"));
+}
+
 interface DimensionExtract {
   widthMm: number | null;
   lengthM: number | null;
@@ -316,9 +352,9 @@ interface DimensionExtract {
 
 // Extrai largura (mm) e comprimento (m) mantendo a posição do corte para saber
 // quais tokens vieram antes da medida (padrão Maxi: "MAXI <MODELO> 32MMX100M").
-function extractDimensions(text: string): DimensionExtract {
-  // 1) Duas medidas em mm (ex.: "30MMX100MM", "48MMX40MM"): segunda NÃO é metros.
-  const mmByMm = /\b(\d+(?:[.,]\d+)?)\s*mm\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*mm\b/i.exec(text);
+function extractDimensions(text: string, hasExplicitLine: boolean): DimensionExtract {
+  // 1) Duas medidas em mm (ex.: "30MMX100MM", "48MMX40MM", "30X100MM"): segunda NÃO é metros.
+  const mmByMm = /\b(\d+(?:[.,]\d+)?)(?:\s*mm)?\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*mm\b/i.exec(text);
   if (mmByMm != null) {
     return {
       widthMm: parsePositiveNumber(mmByMm[1]),
@@ -353,6 +389,24 @@ function extractDimensions(text: string): DimensionExtract {
     afterDim = text.slice(widthOnly.index + widthOnly[0].length);
   }
 
+  // 3b) Largura × comprimento sem "mm" (ex.: "32X100", "32X100M"): aceito apenas
+  // quando há linha explícita de fita (Maxi/Master/Plástica), alinhado à
+  // convenção de `ribbonPhotos/match.ts`.
+  if (hasExplicitLine && widthMm == null) {
+    const unitlessWByL =
+      /\b(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\s*m(?:ts?|etros?)?)?(?![a-z0-9]|[.,]\d)/i.exec(
+        text,
+      );
+    if (unitlessWByL != null) {
+      return {
+        widthMm: parsePositiveNumber(unitlessWByL[1]),
+        lengthM: parsePositiveNumber(unitlessWByL[2]),
+        beforeDim: text.slice(0, unitlessWByL.index),
+        afterDim: text.slice(unitlessWByL.index + unitlessWByL[0].length),
+      };
+    }
+  }
+
   // 4) Comprimento isolado com unidade explícita de metro (nunca mm nem ml).
   const reLength = /\b(\d+(?:[.,]\d+)?)\s*m(?:ts?|etros?)?(?![a-z0-9]|[.,]\d)/i;
   let lengthM: number | null = null;
@@ -379,6 +433,7 @@ function cleanSegment(segment: string, stripLeadingFita: boolean): string[] {
   s = s
     .replace(RE_LINE_OR_BRAND, " ")
     .replace(RE_FINISH_REMOVE, " ")
+    .replace(RE_RESIDUAL_MEASURE, " ")
     // Mantém barras coladas às palavras para reconhecer bicolores ("Azul/Ouro").
     .replace(/\s*\/\s*/g, "/")
     .replace(/[^0-9A-Za-zÀ-ÖØ-öø-ÿ/]+/g, " ")
@@ -475,28 +530,39 @@ export function parseRibbonAttributes(descricao: string): RibbonAttributes {
   const lineMatch = LINE_PATTERNS.find(([re]) => re.test(work));
   const line: RibbonLineName | null = lineMatch != null ? lineMatch[1] : null;
 
-  const finishMatch = FINISH_PATTERNS.find(([re]) => re.test(work));
-  const finish: RibbonFinish | null = finishMatch != null ? finishMatch[1] : null;
+  const finishMatches = FINISH_PATTERNS.filter(([re]) => re.test(work)).map(([, value]) => value);
+  const finish: RibbonFinish | null = finishMatches.length === 1 ? finishMatches[0] : null;
 
-  const { widthMm, lengthM, beforeDim, afterDim } = extractDimensions(work);
+  const { widthMm, lengthM, beforeDim, afterDim } = extractDimensions(work, line != null);
 
   const beforeTokens = cleanSegment(beforeDim, true);
   const afterTokens = cleanSegment(afterDim, beforeDim.trim().length === 0);
   const tokens = [...beforeTokens, ...afterTokens];
 
   const colorResult = extractTrailingColor(tokens);
-  const color = colorResult != null ? colorResult.color : null;
-  const rawModelTokens = colorResult != null ? colorResult.restTokens : tokens;
+  const rawRestTokens = colorResult != null ? colorResult.restTokens : tokens;
+  const filteredRestTokens = stripNonModelNumbers(rawRestTokens);
+
+  // Se o restante que viraria modelo contém palavra de cor (e não é um modelo
+  // conhecido como "Kraft Love"), a fronteira entre modelo e cor é ambígua
+  // (ex.: "Select Amarelo Ouro", "Vermelho e Branco", "Rosa Pink"): na dúvida,
+  // não inventa modelo nem trunca a cor — ambos ficam `null`.
+  const ambiguousColorBoundary =
+    filteredRestTokens.length > 0 &&
+    !isKnownModel(filteredRestTokens) &&
+    containsColorToken(filteredRestTokens);
+
+  const color = ambiguousColorBoundary ? null : colorResult != null ? colorResult.color : null;
 
   // Descarta sobras que só têm conectores soltos ("de", "e", "p").
-  const meaningfulModelTokens = rawModelTokens.every((w) => STOP_ONLY.has(normKey(w)))
-    ? []
-    : rawModelTokens;
+  const meaningfulModelTokens =
+    ambiguousColorBoundary || filteredRestTokens.every((w) => STOP_ONLY.has(normKey(w)))
+      ? []
+      : filteredRestTokens;
 
   let model: string | null = null;
   if (meaningfulModelTokens.length > 0) {
-    const allFromBeforeDim =
-      beforeTokens.length > 0 && afterTokens.length === 0 && meaningfulModelTokens.length === beforeTokens.length;
+    const allFromBeforeDim = beforeTokens.length > 0 && afterTokens.length === 0 && color == null;
 
     if (line != null) {
       // Com linha explícita (Maxi/Master/Plástica):

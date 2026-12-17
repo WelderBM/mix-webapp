@@ -445,5 +445,164 @@ describe("parseRibbonAttributes (#791 / #455)", () => {
         color: "Vermelho",
       });
     });
+
+    it("I1: não transforma duas cores seguidas em modelo + cor (na dúvida, model e color null)", () => {
+      // Linha real de scripts/fix-ribbon-rollprice-faixas.ts:46
+      expect(parseRibbonAttributes("Fita Maxi 32mm Select Amarelo Ouro")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("FITA MAXI 32MMX100M VERMELHO E BRANCO")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Rosa Pink")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Coral Vermelho")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Lavanda Lilas")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Off White Ouro")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Azul/Ouro Vermelho")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+    });
+
+    it("I2: extrai medida sem mm quando há linha explícita e nunca vaza medida/número para model", () => {
+      // Linha real de src/lib/ribbonPhotos/match.test.ts:68
+      expect(parseRibbonAttributes("FITA PLASTICA 32X100 RIZZO LILI VERDE")).toEqual({
+        line: "Plástica",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("FITA PLASTICA 32X100M RIZZO LILI VERDE")).toEqual({
+        line: "Plástica",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("FITA PLASTICA 30X100MM LILI VERDE")).toEqual({
+        line: "Plástica",
+        widthMm: 30,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      // Sem linha explícita, não interpreta 32X100 como mm×m e não vaza medida em model.
+      expect(parseRibbonAttributes("Fita Cetim 32X100 Lili Verde")).toEqual({
+        line: null,
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Verde",
+      });
+      // Medida em cm ou número solto nunca viram model.
+      expect(parseRibbonAttributes("Fita Maxi 32X100CM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm 100 Rosa")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Rosa",
+      });
+      // Código numérico legítimo após FM permanece preservado.
+      expect(parseRibbonAttributes("Fita Maxi 32mm FM 03 Azul")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "FM 03",
+        color: "Azul",
+      });
+    });
+
+    it("M3: dois acabamentos explícitos distintos retornam finish null (sem desempate silencioso)", () => {
+      expect(parseRibbonAttributes("Fita Maxi 32mm Glitter Rosa Lisa")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Rosa",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Lisa Decorada")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      // Mesmo acabamento repetido não é conflito.
+      expect(parseRibbonAttributes("Fita Plástica 32mm Lisa Lisa Rosa")).toEqual({
+        line: "Plástica",
+        widthMm: 32,
+        lengthM: null,
+        finish: "Lisa",
+        model: null,
+        color: "Rosa",
+      });
+    });
   });
 });
