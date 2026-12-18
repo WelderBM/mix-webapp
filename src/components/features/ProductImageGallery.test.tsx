@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent } from "@testing-library/react";
+import { render, fireEvent, screen, within } from "@testing-library/react";
 import { ProductImageGallery } from "./ProductImageGallery";
 import type { ProductImage } from "@/types/product";
 
@@ -88,4 +88,31 @@ describe("ProductImageGallery — miniatura selecionada", () => {
     const { container } = renderGallery(IMAGES[1].url);
     expect(container.innerHTML).not.toMatch(PURPLE_PINK);
   });
+});
+
+it("nomeia os controles da galeria e da tela cheia e seleciona a próxima imagem", () => {
+  const images = [
+    { id: "1", url: "/frente.jpg", isCover: true },
+    { id: "2", url: "/lado.jpg", isCover: false, label: "Vista lateral" },
+  ];
+  const { onSelectImage } = renderGallery(images[0].url, { images });
+
+  function controle(name: string, scope: Pick<typeof screen, "getByRole"> = screen) {
+    const button = scope.getByRole("button", { name });
+    expect(button.getAttribute("aria-label")).toBe(name);
+    expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    return button;
+  }
+
+  const expandir = controle("Ver em tela cheia");
+  controle("Imagem anterior");
+  fireEvent.click(controle("Próxima imagem"));
+  expect(onSelectImage).toHaveBeenCalledWith(images[1].url);
+
+  fireEvent.click(expandir);
+  const dialog = within(screen.getByRole("dialog"));
+  controle("Imagem anterior", dialog);
+  controle("Próxima imagem", dialog);
+  dialog.getByRole("button", { name: "Ver imagem 1 de 2" });
+  dialog.getByRole("button", { name: "Ver imagem 2 de 2 — Vista lateral" });
 });
