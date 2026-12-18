@@ -22,11 +22,18 @@ const SALE_MODE_TAG_RE = new RegExp(
 );
 
 // Separadores que podem ficar pendurados no ponto exato de onde a tag foi removida.
+// No início do lado direito, `-` e `–` colados a valor numérico (`-20`, `-0,5`, `-.5`, `–20`)
+// representam sinal negativo de medida, não separador estrutural — por isso não são consumidos.
+// O sinal matemático Unicode `−` (U+2212) já não integra o conjunto de separadores.
+const LEADING_SEP_CHAR = String.raw`(?:[|·,—]|[\-–](?!\d|[.,]\d))`;
+
 const ONLY_SPACE_OR_SEP = /^[\s\-–—|·,]*$/;
 const TRAILING_SPACE_OR_SEP = /[\s\-–—|·,]+$/;
-const LEADING_SPACE_OR_SEP = /^[\s\-–—|·,]+/;
+const LEADING_SPACE_OR_SEP = new RegExp(String.raw`^(?:\s|${LEADING_SEP_CHAR})+`);
 const TRAILING_SEP = /(\s*)([\-–—|·,])[\s\-–—|·,]*$/;
-const LEADING_SEP = /^[\s\-–—|·,]*([\-–—|·,])(\s*)/;
+const LEADING_SEP = new RegExp(
+  String.raw`^\s*(${LEADING_SEP_CHAR})((?:\s|${LEADING_SEP_CHAR})*)`
+);
 
 const OPEN_GROUP_END = /^([\s\S]*?)([(\[])[\s\-–—|·,]*$/;
 const CLOSE_GROUP_START = /^[\s\-–—|·,]*([)\]])([\s\S]*)$/;
@@ -90,7 +97,7 @@ function spliceAroundRemovedTag(left: string, right: string): string {
   if (leftSep && rightSep) {
     const leftBase = left.slice(0, leftSep.index);
     const rightBase = right.slice(rightSep[0].length);
-    const hadSpace = leftSep[1].length > 0 || rightSep[2].length > 0;
+    const hadSpace = leftSep[1].length > 0 || /\s/.test(rightSep[2]);
     return formatKeptSeparator(leftBase, leftSep[2], rightBase, hadSpace);
   }
 
@@ -104,7 +111,7 @@ function spliceAroundRemovedTag(left: string, right: string): string {
   if (rightSep) {
     const leftBase = left.trimEnd();
     const rightBase = right.slice(rightSep[0].length);
-    const hadSpace = /\s$/.test(left) || rightSep[2].length > 0;
+    const hadSpace = /\s$/.test(left) || /\s/.test(rightSep[2]);
     return formatKeptSeparator(leftBase, rightSep[1], rightBase, hadSpace);
   }
 

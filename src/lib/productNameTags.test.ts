@@ -239,4 +239,221 @@ describe("stripSaleModeTagFromName (#793)", () => {
       expect(stripSaleModeTagFromName(result)).toBe(result);
     });
   });
+
+  describe("preservação de sinal negativo em medidas (B2)", () => {
+    it.each([
+      [
+        "separador pipe antes do sinal (reprodução B2 #1)",
+        "Fita térmica | p/ metro | -20°C a 80°C",
+        "Fita térmica | -20°C a 80°C",
+      ],
+      [
+        "tag no início seguida de medida negativa (reprodução B2 #2)",
+        "p/ metro -20°C a 80°C Fita térmica",
+        "-20°C a 80°C Fita térmica",
+      ],
+      [
+        "tag no início de parênteses seguida de vírgula e sinal (reprodução B2 #3)",
+        "Fita térmica (p/ metro, -20°C a 80°C)",
+        "Fita térmica (-20°C a 80°C)",
+      ],
+      [
+        "apenas separador pipe à direita antes do sinal",
+        "Fita térmica p/ metro | -20°C",
+        "Fita térmica | -20°C",
+      ],
+      [
+        "apenas separador pipe à esquerda antes do sinal",
+        "Fita térmica | p/ metro -20°C",
+        "Fita térmica | -20°C",
+      ],
+      [
+        "vírgula como separador antes do sinal",
+        "Fita térmica, p/ metro, -20°C",
+        "Fita térmica, -20°C",
+      ],
+      [
+        "ponto médio como separador antes do sinal",
+        "Fita térmica · p/ metro · -20°C",
+        "Fita térmica · -20°C",
+      ],
+      [
+        "hífen separador legítimo antes do sinal no meio",
+        "Fita térmica - p/ metro - -20°C",
+        "Fita térmica - -20°C",
+      ],
+      [
+        "hífen separador legítimo antes do sinal no início",
+        "p/ metro - -20°C",
+        "-20°C",
+      ],
+      [
+        "hífen separador apenas à direita antes do sinal",
+        "Fita térmica p/ metro - -20°C",
+        "Fita térmica - -20°C",
+      ],
+      [
+        "hífen separador apenas à esquerda antes do sinal",
+        "Fita térmica - p/ metro -20°C",
+        "Fita térmica - -20°C",
+      ],
+      [
+        "sinal matemático Unicode U+2212 após pipe",
+        "Fita térmica | p/ metro | −20°C a 80°C",
+        "Fita térmica | −20°C a 80°C",
+      ],
+      [
+        "sinal matemático Unicode U+2212 no início",
+        "p/ metro −20°C a 80°C Fita térmica",
+        "−20°C a 80°C Fita térmica",
+      ],
+      [
+        "sinal matemático Unicode U+2212 com espaço após separador",
+        "Fita térmica | p/ metro | − 20°C",
+        "Fita térmica | − 20°C",
+      ],
+      [
+        "meia-risca U+2013 colada a número preservada como sinal",
+        "Fita térmica | p/ metro | –20°C a 80°C",
+        "Fita térmica | –20°C a 80°C",
+      ],
+      [
+        "hífen com espaço antes de número segue tratado como separador no início",
+        "p/ metro - 20mm Fita",
+        "20mm Fita",
+      ],
+      [
+        "hífen com espaço antes de número segue tratado como separador no meio",
+        "Fita - p/ metro - 20mm",
+        "Fita - 20mm",
+      ],
+      [
+        "hífen com espaço após pipe segue tratado como separador",
+        "Fita | p/ metro | - 20°C",
+        "Fita | 20°C",
+      ],
+      [
+        "hífen separador legítimo nos dois lados da tag",
+        "Fita - p/ metro - Azul",
+        "Fita - Azul",
+      ],
+      ["hífen separador legítimo antes da tag no fim", "Fita - p/ metro", "Fita"],
+      ["hífen separador legítimo após a tag no início", "p/ metro - Fita", "Fita"],
+      [
+        "sinal no lado esquerdo não é consumido pela limpeza do trailing",
+        "Fita -20mm p/ metro",
+        "Fita -20mm",
+      ],
+      [
+        "sinal no lado esquerdo seguido de hífen separador antes da tag",
+        "Fita -20mm - p/ metro",
+        "Fita -20mm",
+      ],
+      ["intervalo positivo antes da tag", "10-20mm p/ metro", "10-20mm"],
+      ["intervalo positivo após separador", "p/ metro - 10-20mm", "10-20mm"],
+      [
+        "intervalo com dois negativos antes da tag",
+        "-20 a -10°C p/ metro",
+        "-20 a -10°C",
+      ],
+      [
+        "intervalo com dois negativos depois da tag",
+        "p/ metro -20 a -10°C",
+        "-20 a -10°C",
+      ],
+      [
+        "intervalo negativo antes da tag com pipe",
+        "-20 a -10°C | p/ metro | Fita térmica",
+        "-20 a -10°C | Fita térmica",
+      ],
+      [
+        "intervalo negativo depois da tag com pipe",
+        "Fita térmica | p/ metro | -20 a -10°C",
+        "Fita térmica | -20 a -10°C",
+      ],
+      ["intervalo negativo com barra no início", "p/ metro -20/-10°C", "-20/-10°C"],
+      [
+        "intervalo negativo com barra após pipe",
+        "Fita | p/ metro | -20/-10",
+        "Fita | -20/-10",
+      ],
+      ["tolerância ±5mm no início", "p/ metro ±5mm", "±5mm"],
+      ["tolerância ±5mm após pipe", "Fita | p/ metro | ±5mm", "Fita | ±5mm"],
+      [
+        "decimal negativo com vírgula dentro de parênteses",
+        "Fita (p/ metro, -0,5°C)",
+        "Fita (-0,5°C)",
+      ],
+      [
+        "decimal negativo com ponto dentro de parênteses",
+        "Fita (p/ metro, -0.5°C)",
+        "Fita (-0.5°C)",
+      ],
+      ["decimal negativo sem zero à esquerda com ponto", "p/ metro -.5°C", "-.5°C"],
+      ["decimal negativo sem zero à esquerda com vírgula", "p/ metro -,5°C", "-,5°C"],
+      ["parênteses com tag antes do negativo", "Fita (p/ metro, -20°C)", "Fita (-20°C)"],
+      ["colchetes com negativo antes da tag", "Fita [-20°C, p/ metro]", "Fita [-20°C]"],
+      ["colchetes com tag antes do negativo", "Fita [p/ metro, -20°C]", "Fita [-20°C]"],
+      ["tag entre parênteses seguida de negativo", "(p/ metro) -20°C", "-20°C"],
+      ["negativo seguido de tag entre parênteses", "-20°C (p/ metro)", "-20°C"],
+      [
+        "nome com tag entre parênteses antes de negativo",
+        "Fita (p/ metro) -20°C",
+        "Fita -20°C",
+      ],
+      [
+        "nome com negativo antes de tag entre parênteses",
+        "Fita -20°C (p/ metro)",
+        "Fita -20°C",
+      ],
+      [
+        "parênteses com hífen separador antes do sinal",
+        "Fita (p/ metro - -20°C)",
+        "Fita (-20°C)",
+      ],
+      ["tag no meio seguida de negativo no fim", "Fita p/ metro -20°C", "Fita -20°C"],
+      ["negativo antes da tag no fim", "Fita -20°C p/ metro", "Fita -20°C"],
+      ["tag no início com apenas medida negativa", "p/ metro -20°C", "-20°C"],
+      ["medida negativa seguida de tag no fim", "-20°C p/ metro", "-20°C"],
+      [
+        "tag repetida com medida negativa entre elas",
+        "p/ metro -20°C por metro",
+        "-20°C",
+      ],
+      [
+        "tag repetida no meio com negativo entre elas",
+        "Fita p/ metro -20°C por metro Azul",
+        "Fita -20°C Azul",
+      ],
+      [
+        "tag repetida com pipe e negativo entre elas",
+        "Fita | p/ metro | -20°C | por metro",
+        "Fita | -20°C",
+      ],
+      [
+        "tag repetida em parênteses com negativo entre elas",
+        "Fita (p/ metro, -20°C, por metro)",
+        "Fita (-20°C)",
+      ],
+      [
+        "tag repetida com hífen separador e negativo entre elas",
+        "Fita - p/ metro - -20°C - por metro",
+        "Fita - -20°C",
+      ],
+      [
+        "duas tags consecutivas antes de intervalo negativo",
+        "p/ metro | por metro | -20°C a 80°C",
+        "-20°C a 80°C",
+      ],
+      [
+        "reprodução B2 #1 em Unicode NFD preservado exatamente",
+        "Fita térmica | p/ metro | -20°C a 80°C".normalize("NFD"),
+        "Fita térmica | -20°C a 80°C".normalize("NFD"),
+      ],
+    ])("preserva sinal negativo e idempotência: %s", (_label, input, expected) => {
+      const result = stripSaleModeTagFromName(input);
+      expect(result).toBe(expected);
+      expect(stripSaleModeTagFromName(result)).toBe(result);
+    });
+  });
 });
