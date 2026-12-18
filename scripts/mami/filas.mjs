@@ -584,7 +584,7 @@ if (process.argv[1] != null && path.resolve(process.argv[1]) === fileURLToPath(i
   } catch (erro) {
     console.error(JSON.stringify({
       ok: false, erro: erro.message,
-      ...(erro.ciclo ? { cicloEstado: erro.ciclo.estado } : {}),
+      ...(erro.ciclo ? { cicloEstado: erro.ciclo.estado, padrao: erro.ciclo.padrao } : {}),
     }));
     process.exitCode = 2;
   }

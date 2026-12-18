@@ -4,12 +4,6 @@
   "dataReavaliacao": "2026-12-28",
   "passos": [
     {
-      "id": "integrar-validacao-despachante",
-      "titulo": "Integrar a validação do padrão no início de ciclo do despachante",
-      "dono": "agy Gemini",
-      "prazo": "2026-12-18"
-    },
-    {
       "id": "automatizar-cadencia-workflow",
       "titulo": "Automatizar a cadência por workflow com autorização de Welder no head exato",
       "dono": "Welder",
