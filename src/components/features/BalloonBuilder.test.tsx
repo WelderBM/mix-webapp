@@ -121,12 +121,14 @@ describe("BalloonBuilder", () => {
     // Wait for Types to load
     await waitFor(() => screen.getByText("Liso"));
 
+    expect(screen.getByRole("progressbar", { name: "Etapa 1 de 4: Tipo" })).toBeTruthy();
     // 1. Select Type
     fireEvent.click(screen.getByText("Liso"));
 
     // 2. Wait for Size selection
     await waitFor(() => screen.getAllByText(/9"/)[0]);
 
+    expect(screen.getByRole("progressbar", { name: "Etapa 2 de 4: Tamanho" })).toBeTruthy();
     // 3. Click on size (should auto-transition to next step)
     fireEvent.click(await screen.findByRole("button", { name: /9"/ }));
 
@@ -135,6 +137,7 @@ describe("BalloonBuilder", () => {
       expect(screen.getByText("Escolha a Cor")).toBeTruthy();
     });
 
+    expect(screen.getByRole("progressbar", { name: "Etapa 3 de 4: Cor" })).toBeTruthy();
     // Check if colors are displayed
     expect(screen.getByText("Azul")).toBeTruthy();
   });
@@ -193,6 +196,7 @@ describe("BalloonBuilder", () => {
 
     render(<BalloonBuilder />);
     await waitFor(() => screen.getByText("Escolha a Marca"));
+    expect(screen.getByRole("progressbar", { name: "Etapa 1 de 4: Marca" })).toBeTruthy();
     const cards = screen.getAllByRole("button").map((b) => b.textContent ?? "");
     const at = (txt: string) => cards.findIndex((t) => t.includes(txt));
     expect(at("São Roque")).toBeLessThan(at("Riberball"));
@@ -242,6 +246,7 @@ describe("BalloonBuilder", () => {
     expect(screen.getByText(/Liso Riberball/)).toBeTruthy();
     expect(screen.queryByText("Neon")).toBeNull();
     fireEvent.click(screen.getByText("Roxo"));
+    expect(screen.getByRole("progressbar", { name: "Etapa 4 de 4: Quantidade" })).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: /Adicionar/i }));
     expect(addItemMock).toHaveBeenCalledWith(
       expect.objectContaining({
