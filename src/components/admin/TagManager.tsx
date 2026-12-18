@@ -147,6 +147,7 @@ export function TagManager({ tags, products = [] }: TagManagerProps) {
                     type="button"
                     size="icon-sm"
                     variant="ghost"
+                    aria-label={`Salvar novo nome da tag ${tag.name}`}
                     onClick={() => handleRename(tag)}
                   >
                     <Check size={14} className="text-green-600" />
@@ -155,6 +156,7 @@ export function TagManager({ tags, products = [] }: TagManagerProps) {
                     type="button"
                     size="icon-sm"
                     variant="ghost"
+                    aria-label={`Cancelar renomear a tag ${tag.name}`}
                     onClick={() => setRenamingId(null)}
                   >
                     <X size={14} />
@@ -175,6 +177,7 @@ export function TagManager({ tags, products = [] }: TagManagerProps) {
                     size="icon-sm"
                     variant="ghost"
                     className="text-slate-400 hover:text-brand-secondary"
+                    aria-label={`Renomear a tag ${tag.name}`}
                     disabled={busyId === tag.id}
                     onClick={() => {
                       setRenamingId(tag.id);
@@ -189,10 +192,11 @@ export function TagManager({ tags, products = [] }: TagManagerProps) {
                     variant="ghost"
                     className="text-slate-400 hover:text-red-600"
                     disabled={busyId === tag.id}
+                    aria-label={`Apagar a tag ${tag.name}`}
                     onClick={() => setTagToDelete(tag)}
                   >
                     {busyId === tag.id ? (
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                     ) : (
                       <Trash2 size={14} />
                     )}
@@ -229,13 +233,20 @@ export function TagManager({ tags, products = [] }: TagManagerProps) {
             className="h-8 flex-1"
             autoFocus
           />
-          <Button type="button" size="icon-sm" variant="ghost" onClick={handleAdd}>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Criar a nova tag"
+            onClick={handleAdd}
+          >
             <Check size={14} className="text-green-600" />
           </Button>
           <Button
             type="button"
             size="icon-sm"
             variant="ghost"
+            aria-label="Cancelar nova tag"
             onClick={() => setAdding(false)}
           >
             <X size={14} />
