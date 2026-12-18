@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { CategoryManager } from "./CategoryManager";
 import type { Category } from "@/types/category";
 import type { Product } from "@/types/product";
@@ -108,4 +108,39 @@ describe("CategoryManager — nudges (issue #69)", () => {
       screen.queryByText(/produtos e nenhuma subcategoria/i)
     ).not.toBeInTheDocument();
   });
+});
+
+it("identifica as ações de categoria e subcategoria e informa o estado de expansão", () => {
+  const categories: Category[] = [
+    {
+      id: "baloes",
+      name: "Balões",
+      order: 0,
+      active: true,
+      subcategories: [{ id: "metalizados", name: "Metalizados", order: 0 }],
+    },
+  ];
+
+  render(<CategoryManager categories={categories} />);
+
+  const mostrar = screen.getByRole("button", { name: "Mostrar subcategorias de Balões" });
+  expect(mostrar).toHaveAttribute("aria-expanded", "false");
+  const renomear = screen.getByRole("button", { name: "Renomear a categoria Balões" });
+  expect(screen.getByRole("button", { name: "Apagar a categoria Balões" })).toBeInTheDocument();
+
+  fireEvent.click(mostrar);
+
+  expect(screen.getByRole("button", { name: "Esconder subcategorias de Balões" }))
+    .toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Renomear a subcategoria Metalizados" }))
+    .toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Apagar a subcategoria Metalizados" }))
+    .toBeInTheDocument();
+
+  fireEvent.click(renomear);
+
+  expect(screen.getByRole("button", { name: "Salvar novo nome da categoria Balões" }))
+    .toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Cancelar renomear a categoria Balões" }))
+    .toBeInTheDocument();
 });
