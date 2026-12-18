@@ -122,4 +122,23 @@ describe("HomeClient — HTML do servidor (vitrine vazia)", () => {
     expect(screen.getByText(/Fitas para seu laço/)).toBeTruthy();
     expect(screen.queryByText("Estamos arrumando a vitrine.")).toBeNull();
   });
+
+  it("renderiza os blocos Como comprar e Por que a Mix depois das vitrines (#786)", () => {
+    const { container } = render(
+      <HomeClient initialSettings={real} initialShelves={{}} />
+    );
+    const vitrines = container.querySelector("#vitrines");
+    const comoComprar = screen.getByRole("region", { name: "Como comprar" });
+    const porQueMix = screen.getByRole("region", { name: "Por que a Mix" });
+
+    expect(vitrines).toBeTruthy();
+    expect(
+      vitrines!.compareDocumentPosition(comoComprar) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      comoComprar.compareDocumentPosition(porQueMix) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
 });
