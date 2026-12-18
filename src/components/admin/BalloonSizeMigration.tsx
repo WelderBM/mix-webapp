@@ -484,9 +484,10 @@ export function BalloonSizeMigration({
             <Button
               className="h-11 gap-2"
               disabled={saving || blocked || isLoading || chosen.length === 0}
+              aria-busy={saving}
               onClick={apply}
             >
-              {saving && <Loader2 size={16} className="animate-spin" />}
+              {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               {saving && progress != null
                 ? `Gravando ${progress.done} de ${progress.total}…`
                 : `Aplicar em ${chosen.length} ${chosen.length === 1 ? "balão" : "balões"}`}
