@@ -29,6 +29,12 @@ vi.mock("@/lib/imageSearch/client", () => ({
 
 beforeEach(() => vi.clearAllMocks());
 
+it("anuncia a leitura das fitas enquanto a consulta está pendente", async () => {
+  render(<RibbonLinesFromNoturno open onOpenChange={() => {}} />);
+  expect(screen.getByRole("status").textContent).toContain("Lendo as fitas do Noturno…");
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+});
+
 it.each([
   ["Cromus Listrada Ouro", null],
   ["Cromus Nacarada Ouro", null],
