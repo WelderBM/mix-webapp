@@ -89,8 +89,12 @@ export default function AdminPage() {
   return (
     <Suspense
       fallback={
-        <div className="h-screen flex items-center justify-center bg-slate-100">
-          <Loader2 className="animate-spin text-purple-600 w-8 h-8" />
+        <div
+          role="status"
+          className="h-screen flex flex-col items-center justify-center gap-2 bg-slate-100"
+        >
+          <Loader2 aria-hidden="true" className="animate-spin text-purple-600 w-8 h-8" />
+          <span>Carregando o painel…</span>
         </div>
       }
     >
