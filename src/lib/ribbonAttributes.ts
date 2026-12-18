@@ -418,21 +418,12 @@ function startsDescription(word: string, suffix: string): boolean {
   return false;
 }
 
-// A pontuação ou expressão entre dois números liga alternativas, salvo
-// quando abre outra parte da descrição. Espaço sozinho não é evidência.
+// Só separadores reconhecidos ligam medidas. Uma palavra desconhecida
+// mantém a unidade incompatível, mesmo que outro número venha depois.
 function linksAlternatives(gap: string): boolean {
-  if (!gap.trim() || /[#\p{N}%‰°″′"']/u.test(gap)) return false;
-  for (const word of gap.matchAll(/\p{L}+/gu)) {
-    if (/^(?:p[eé]s?|mililitros?|unidades?)$/i.test(word[0])) return false;
-    if (RE_KNOWN_UNIT.test(word[0]) || startsDescription(word[0], gap.slice(word.index))) return false;
-  }
-  return true;
+  const separator = gap.trim();
+  return /^(?:ou|a|e|vs\.?|at[eé]|versus|[-–—/,;~(&+|])$/iu.test(separator);
 }
-
-// Uma disjunção explícita pode ligar o par inteiro a outra largura.
-// Obter o separador da língua evita tratar qualquer palavra como disjunção.
-const disjunction = new Intl.ListFormat("pt-BR", { type: "disjunction" })
-  .formatToParts(["1", "2"]).find(part => part.type === "literal")?.value.trim();
 
 function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[] {
   // Máscara de mesmo tamanho preserva os índices e impede atravessar códigos
@@ -447,6 +438,13 @@ function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[]
   let match;
   while ((match = scanner.exec(masked)) != null) {
     const [full, first, firstUnit, last, space, token] = match;
+    // Em "100 CX 32MM", o X pertence à palavra. Recomeçar após o
+    // primeiro número para ler inclusive um par completo à direita.
+    if (firstUnit && !RE_KNOWN_UNIT.test(firstUnit) &&
+        /^[xX]/.test(full.slice(first.length).trimStart().slice(firstUnit.length))) {
+      scanner.lastIndex = match.index + first.length;
+      continue;
+    }
     const left = first == null ? null : {
       value: parsePositiveNumber(first),
       unit: classifyDimUnit(firstUnit != null && firstUnit.length > 0 ? firstUnit : undefined),
@@ -458,9 +456,8 @@ function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[]
       end = match.index + full.length - space.length - (token?.length ?? 0);
       scanner.lastIndex = end;
       if (token != null && startsDescription(token, text.slice(end + space.length))) unit = null;
-      // Palavra separada desconhecida pode ser unidade incompatível ou
-      // conectivo. Só decidir quando a próxima evidência estiver disponível.
-      if (unit === "other" && token != null && /^\p{L}/u.test(token)) pending.add(evidence.length);
+      // Um conectivo só vale se o intervalo inteiro ligar duas medidas.
+      if (unit === "other" && token != null && linksAlternatives(token)) pending.add(evidence.length);
     }
     if (left == null && unit === "other" && !pending.has(evidence.length) && !RE_KNOWN_UNIT.test(token)) {
       end = match.index;
@@ -472,39 +469,42 @@ function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[]
   // através do x nem usar o fator de quantidade de 2x50m como medida.
   const linked = evidence.map((item, i) => i > 0 &&
     linksAlternatives(masked.slice(evidence[i - 1].end, item.start)));
-  // Da direita para a esquerda, para distinguir "25 ou 50" de "3 cores"
-  // antes de decidir se a palavra anterior liga medidas.
-  for (const i of [...pending].reverse()) {
+  for (const i of pending) {
     const item = evidence[i];
-    const next = evidence[i + 1];
-    const target = next?.left ?? next?.right;
-    const connectsLength = next != null && next.left == null &&
-      (next.right.unit == null || next.right.unit === "m");
-    // Em "32x100 ou 16mm" o vínculo é entre larguras. Com uma
-    // palavra desconhecida, nem mesmo outra largura autoriza inferir metros.
-    const connectsWidth = target?.unit === "mm" && disjunction != null &&
-      masked.slice(item.end, next.start).trim().toLowerCase() === disjunction;
-    if (linked[i + 1] && (item.left == null || connectsLength || connectsWidth)) {
-      item.right.unit = null;
-    } else if (item.left == null) item.end = item.start;
+    if (linked[i + 1]) item.right.unit = null;
+    else if (item.left == null) item.end = item.start;
   }
   for (const [i, item] of evidence.entries()) {
     const { left, right } = item;
     if (left == null) continue;
     const prev = evidence[i - 1];
-    const next = evidence[i + 1];
-    const previousUnit = linked[i] ? (prev.left ?? prev.right).unit : null;
-    const widthBefore = linked[i] && (previousUnit == null || previousUnit === "mm");
-    const widthAfter = linked[i + 1] && (next.left ?? next.right).unit === "mm";
     // Uma largura avulsa seguida diretamente de N x M metros já preenche
     // a largura do rolo. Nesse formato N pode ser quantidade.
+    const next = evidence[i + 1];
+    const widthAfter = linked[i + 1] && (next.left != null || next.right.unit === "mm");
     const factor = right.unit === "m" && prev != null && prev.left == null &&
       prev.right.unit === "mm" && !masked.slice(prev.end, item.start).trim() && !widthAfter;
     if (left.unit == null && right.unit !== "other" && !factor &&
-        (hasLine || right.unit === "mm" || widthBefore || widthAfter)) {
+        (hasLine || right.unit === "mm")) {
       left.unit = "mm";
     }
     if (left.unit === "mm" && right.unit == null) right.unit = "m";
+  }
+
+  // Só comparar pares depois de classificar ambos. Sem linha, uma
+  // alternativa sem largura confirmada impede escolher a largura vizinha.
+  for (const [i, item] of evidence.entries()) {
+    if (item.left == null) continue;
+    const before = linked[i] ? evidence[i - 1] : null;
+    const after = linked[i + 1] ? evidence[i + 1] : null;
+    if (item.left.unit == null && item.right.unit !== "other" && (before || after)) {
+      item.left.unit = "ambiguous";
+    }
+    // Em mm x mm, a segunda medida não confirma metragem para o par ligado.
+    if (item.left.unit === "mm" && item.right.unit === "mm" &&
+        (before?.left != null || after?.left != null)) {
+      item.right.unit = "ambiguous";
+    }
   }
 
   // Resolver o bloco inteiro de avulsos entre âncoras, inclusive quando
@@ -551,7 +551,11 @@ function resolveDimensions(evidence: DimensionEvidence[]) {
       }
       if (right.unit === "mm") widths.add(right.value);
       if (right.unit === "m") lengths.add(right.value);
+    } else if (left.unit === "ambiguous") {
+      widths.add(null);
+      if (right.unit === "m") lengths.add(right.value);
     } else if (left.unit === "mm") {
+      if (right.unit === "ambiguous") lengths.add(null);
       widths.add(left.value);
       if (right.unit == null || right.unit === "m") lengths.add(right.value);
     } else if (left.unit === "m") {

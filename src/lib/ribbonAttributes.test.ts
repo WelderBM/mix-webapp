@@ -1101,3 +1101,46 @@ describe("disputa de dimensões em pares de fita", () => {
     if (medidas.includes("/")) expect(result.color).toBe("Azul");
   });
 });
+
+describe("vínculos entre medidas de fita", () => {
+  it.each([
+    ["FITA MAXI 32MM X 100 CX 100 AZUL", 32, null],
+    ["FITA MAXI 32MM X 100 PARES 100 LISA AZUL", 32, null],
+    ["FITA MAXI 32MM X 100 PECAS 100 AZUL", 32, null],
+    ["FITA MAXI 32MM X 100 FOLHAS 100 AZUL", 32, null],
+    ["FITA MAXI 32MM X 100 PCT 100 AZUL", 32, null],
+    ["FITA MAXI 32 X 100 CX 2 AZUL", null, null],
+    ["FITA MAXI 32 X 100 PARES 2 AZUL", null, null],
+    ["FITA MAXI 32 X 100 PECAS 2 AZUL", null, null],
+    ["FITA MAXI 32 X 100 PECAS 50M AZUL", null, 50],
+    ["FITA MAXI 32 X 100 CX 50M AZUL", null, 50],
+    ["FITA MAXI 32 X 100 FT 50M AZUL", null, 50],
+    ["FITA MAXI 32 X 100 PCT 50M AZUL", null, 50],
+    ["FITA MAXI 32MM X 100 CX 50M AZUL", 32, 50],
+    ["FITA MAXI 32MM X 100 PARES 50M AZUL", 32, 50],
+    ["FITA MAXI 100 CX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 BOX 32MM X 50M AZUL", 32, 50],
+    ["Fita Maxi 32x100mm até 16x100 Azul", null, null],
+    ["FITA MAXI 100 PECAS 32MM AZUL", 32, null],
+    ["FITA MAXI 100 PARES 50M AZUL", null, 50],
+    ["FITA MAXI 100 FOLHAS 32MM X 50M AZUL", 32, 50],
+    ["Fita Maxi 16x100 ou 32x50m Azul", null, null],
+    ["Fita Maxi 32x100 ou 16x100 Azul", null, 100],
+    ["Fita Maxi 16x100 ou 32x100m Azul", null, 100],
+    ["Fita Maxi 16x100 ou 32x100mm Azul", null, null],
+    ["Fita Maxi 32mmx100 ou 16x50m Azul", null, null],
+    ["Fita Maxi 32x100 a 16mm Azul", null, 100],
+    ["Fita Maxi 32x100 e 16mm Azul", null, 100],
+    ["Fita Maxi 32x100 vs 16mm Azul", null, 100],
+    ["Fita Maxi 32x100 ate 16mm Azul", null, 100],
+    ["Fita Maxi 16x100 a 32mmx50m Azul", null, null],
+    ["Fita 32x100 Azul", null, null],
+    ["Fita 32 / 32x100 Azul", null, null],
+    ["Fita 16 ou 32x100 Azul", null, null],
+    ["Fita 16 - 32x100 Azul", null, null],
+    ["Fita 32 / 32x100m Azul", null, 100],
+    ["Fita 32mm ou 32x100 Azul", null, null],
+  ] as const)("%s", (nome, widthMm, lengthM) => {
+    expect(parseRibbonAttributes(nome)).toMatchObject({ widthMm, lengthM });
+  });
+});
