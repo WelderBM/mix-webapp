@@ -849,7 +849,10 @@ export function CartSidebar() {
                                 inputMode="numeric"
                               />
                               {isLoadingCep && (
-                                <Loader2 className="absolute right-2 top-3.5 h-4 w-4 animate-spin text-slate-400" />
+                                <>
+                                  <Loader2 className="absolute right-2 top-3.5 h-4 w-4 animate-spin text-slate-400" aria-hidden="true" />
+                                  <span className="sr-only" role="status">Buscando endereço…</span>
+                                </>
                               )}
                             </div>
                           </div>
@@ -1061,7 +1064,10 @@ export function CartSidebar() {
                   )}
                 >
                   {isCheckingOut ? (
-                    <Loader2 className="animate-spin" />
+                    <>
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                      Enviando pedido…
+                    </>
                   ) : (
                     <>
                       <MessageCircle className="mr-2" /> Finalizar Pedido
