@@ -107,7 +107,7 @@ interface Span {
   end: number;
 }
 
-const NEGATION = /\b(?:sem(?:\s+(?:o|a|nenhum|nenhuma))?|s\/|exceto|n[aã]o(?:\s+(?:tem|possui|cont[eé]m|[eé]))?|livre de|aus[eê]ncia de)\s*[-(]?\s*$/i;
+const NEGATION = /\b(?:sem(?:\s+(?:o|a|nenhum|nenhuma))?|s\s*\/|exceto|n[aã]o(?:\s+(?:tem|possui|cont[eé]m|[eé]))?|livre de|aus[eê]ncia de)\s*[-(]?\s*$/i;
 
 function classifyFinishes(text: string) {
   const spans: Span[] = [];
@@ -395,7 +395,7 @@ function classifyDimUnit(raw: string | undefined): DimUnitKind | null {
 
 interface Measure {
   value: number | null;
-  unit: DimUnitKind | null;
+  unit: DimUnitKind | "ambiguous" | null;
 }
 
 interface DimensionEvidence extends Span {
@@ -407,8 +407,8 @@ interface DimensionEvidence extends Span {
 // "Mãe" é texto descritivo já aceito, sem promover a palavra a modelo.
 function startsDescription(word: string, suffix: string): boolean {
   const key = normKey(word);
-  if (BASE_COLORS.has(key) || key === "mae" || key === "fm" || key === "ou") return true;
-  if (/^off\s+white\b/i.test(suffix) || /^(?:(?:sem|exceto|n[aã]o)\b|s\/)/i.test(suffix)) return true;
+  if (BASE_COLORS.has(key) || key === "mae" || key === "fm") return true;
+  if (/^off\s+white\b/i.test(suffix) || /^(?:(?:sem|exceto|n[aã]o)\b|s\s*\/)/i.test(suffix)) return true;
   if (new RegExp(RE_LINE_OR_BRAND.source, "i").test(word)) return true;
   if (FINISH_PATTERNS.some(([re]) => re.exec(suffix)?.index === 0)) return true;
   const prefix = normKey(suffix.slice(0, 40)).replace(/\s+/g, " ");
@@ -418,11 +418,29 @@ function startsDescription(word: string, suffix: string): boolean {
   return false;
 }
 
-function classifyDimensions(text: string): DimensionEvidence[] {
+// A pontuação ou expressão entre dois números liga alternativas, salvo
+// quando abre outra parte da descrição. Espaço sozinho não é evidência.
+function linksAlternatives(gap: string): boolean {
+  if (!gap.trim() || /[#\p{N}%‰°″′"']/u.test(gap)) return false;
+  for (const word of gap.matchAll(/\p{L}+/gu)) {
+    if (/^(?:p[eé]s?|mililitros?|unidades?)$/i.test(word[0])) return false;
+    if (RE_KNOWN_UNIT.test(word[0]) || startsDescription(word[0], gap.slice(word.index))) return false;
+  }
+  return true;
+}
+
+function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[] {
+  // Máscara de mesmo tamanho preserva os índices e impede atravessar códigos
+  // e quantidades, inclusive quando há pontuação antes deles.
+  const masked = text
+    .replace(RE_PACK_OR_REF, (s) => "#".repeat(s.length))
+    .replace(/\b(?:fm|modelo|mod|ref(?:er[eê]ncia)?|c[oó]d(?:igo)?|pacote|kit|lote|n[º°])[\s.:#-]*\d+[a-z]?\b|\b\d+\s*(?:unidades?|rolos?|peças?|pçs?|pacotes?)\b/gi,
+      (s) => "#".repeat(s.length));
   const evidence: DimensionEvidence[] = [];
+  const pending = new Set<number>();
   const scanner = new RegExp(RE_MEASURE);
   let match;
-  while ((match = scanner.exec(text)) != null) {
+  while ((match = scanner.exec(masked)) != null) {
     const [full, first, firstUnit, last, space, token] = match;
     const left = first == null ? null : {
       value: parsePositiveNumber(first),
@@ -435,31 +453,59 @@ function classifyDimensions(text: string): DimensionEvidence[] {
       end = match.index + full.length - space.length - (token?.length ?? 0);
       scanner.lastIndex = end;
       if (token != null && startsDescription(token, text.slice(end + space.length))) unit = null;
+      // Palavra separada desconhecida pode ser unidade incompatível ou
+      // conectivo. Só decidir quando a próxima evidência estiver disponível.
+      if (unit === "other" && token != null && /^\p{L}/u.test(token)) pending.add(evidence.length);
     }
-    if (left == null && unit === "other" && !RE_KNOWN_UNIT.test(token)) {
-      // Texto desconhecido continua disponível ao filtro conservador de modelo.
+    if (left == null && unit === "other" && !pending.has(evidence.length) && !RE_KNOWN_UNIT.test(token)) {
       end = match.index;
     }
     evidence.push({ left, right: { value: parsePositiveNumber(last), unit }, start: match.index, end });
   }
 
-  // Só alternativas explícitas compartilham unidade. O lado esquerdo de
-  // quantidade × medida nunca é candidato a número avulso.
+  // Cada extremidade de um par ancora apenas o seu lado. Nunca propagar
+  // através do x nem usar o fator de quantidade de 2x50m como medida.
+  const linked = evidence.map((item, i) => i > 0 &&
+    linksAlternatives(masked.slice(evidence[i - 1].end, item.start)));
+  for (const i of pending) {
+    const item = evidence[i];
+    if (linked[i + 1]) item.right.unit = null;
+    else if (item.left == null) item.end = item.start;
+  }
+  for (const [i, item] of evidence.entries()) {
+    const { left, right } = item;
+    if (left != null && right.unit == null && (left.unit === "mm" || (left.unit == null && hasLine))) {
+      // Em 16/32x100 com linha, a largura do par também participa da disputa.
+      if (left.unit == null && linked[i] && evidence[i - 1].left == null &&
+          evidence[i - 1].right.unit == null) left.unit = "mm";
+      right.unit = "m";
+    }
+  }
+
+  // Resolver o bloco inteiro de avulsos entre âncoras, inclusive quando
+  // só o último termo tem unidade. Âncoras incompatíveis não desempatam.
+  const bare = (item: DimensionEvidence) => item.left == null && item.right.unit == null;
+  for (let i = 0; i < evidence.length; i++) {
+    if (!bare(evidence[i])) continue;
+    const start = i;
+    while (linked[i + 1] && bare(evidence[i + 1])) i++;
+    const before = linked[start] ? evidence[start - 1].right.unit : null;
+    const next = evidence[i + 1];
+    const after = linked[i + 1] ? (next.left ?? next.right).unit : null;
+    const unit = before === "mm" || before === "m" ? before : after;
+    if (unit !== "mm" && unit !== "m") continue;
+    const conflict = (after === "mm" || after === "m") && after !== unit;
+    for (let j = start; j <= i; j++) evidence[j].right.unit = conflict ? "ambiguous" : unit;
+  }
   for (let i = 1; i < evidence.length; i++) {
     const prev = evidence[i - 1];
     const next = evidence[i];
-    if (!/^\s*(?:ou|-)\s*$/i.test(text.slice(prev.end, next.start))) continue;
-
-    const before = prev.right;
-    const after = next.left ?? next.right;
-    // Em "32mmx100 ou 50", 100 já ocupa a posição de comprimento.
-    const unit = before.unit ?? (prev.left != null && prev.left.unit === "mm" ? "m" : after.unit);
-    if (unit !== "mm" && unit !== "m") continue;
-    if (prev.left == null && before.unit == null) before.unit = unit;
-    if (next.left == null && after.unit == null) after.unit = unit;
-    if (after.unit === unit) next.start = prev.end;
+    const unit = prev.right.unit;
+    if (linked[i] && (unit === "mm" || unit === "m") && (next.left ?? next.right).unit === unit) {
+      next.start = prev.end;
+    }
   }
-  // Números ainda sem contexto podem pertencer a códigos de modelo (FM 03).
+  // Sem uma âncora, o número avulso continua sem dimensão.
   return evidence.filter(({ left, right }) => left != null || right.unit != null);
 }
 
@@ -473,6 +519,10 @@ function resolveDimensions(evidence: DimensionEvidence[], hasLine: boolean) {
   const lengths = new Set<number | null>();
   for (const { left, right } of evidence) {
     if (left == null) {
+      if (right.unit === "ambiguous") {
+        widths.add(null);
+        lengths.add(null);
+      }
       if (right.unit === "mm") widths.add(right.value);
       if (right.unit === "m") lengths.add(right.value);
     } else if (left.unit === "mm") {
@@ -590,7 +640,7 @@ export function parseRibbonAttributes(descricao: string): RibbonAttributes {
   if (!normalized) return empty;
 
   const finishes = classifyFinishes(normalized);
-  const dimensions = classifyDimensions(normalized);
+  const dimensions = classifyDimensions(normalized, LINE_PATTERNS.some(([re]) => re.test(normalized)));
   const affirmative = unique(finishes.positive);
   const finish = affirmative != null && !finishes.negative.has(affirmative) ? affirmative : null;
 
