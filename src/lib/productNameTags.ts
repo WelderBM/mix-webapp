@@ -21,22 +21,25 @@ const SALE_MODE_TAG_RE = new RegExp(
   "iu"
 );
 
-// Separadores que podem ficar pendurados no ponto exato de onde a tag foi removida.
-// No início do lado direito, `-` e `–` colados a valor numérico (`-20`, `-0,5`, `-.5`, `–20`)
-// representam sinal negativo de medida, não separador estrutural — por isso não são consumidos.
-// O sinal matemático Unicode `−` (U+2212) já não integra o conjunto de separadores.
-const LEADING_SEP_CHAR = String.raw`(?:[|·,—]|[\-–](?!\d|[.,]\d))`;
+// Antes de consumir cada separador, protege o início de uma medida, inclusive
+// ,5, .5, -½ e –２０. O sinal precisa estar colado ao valor. O travessão (—)
+// continua estrutural e o menos matemático (−) não pertence aos separadores.
+const NUMBER_START = String.raw`[-–]?[.,]?\p{N}`;
+const STRUCTURAL_SEP = String.raw`(?!${NUMBER_START})[-–—|·,]`;
+
+// Lê uma única vez o prefixo à direita da tag. Guarda o primeiro separador
+// e o restante do prefixo para recompor o espaçamento no meio do nome.
+const RIGHT_PREFIX = new RegExp(
+  String.raw`^\s*(?:(${STRUCTURAL_SEP})((?:\s|${STRUCTURAL_SEP})*))?`,
+  "u"
+);
 
 const ONLY_SPACE_OR_SEP = /^[\s\-–—|·,]*$/;
 const TRAILING_SPACE_OR_SEP = /[\s\-–—|·,]+$/;
-const LEADING_SPACE_OR_SEP = new RegExp(String.raw`^(?:\s|${LEADING_SEP_CHAR})+`);
 const TRAILING_SEP = /(\s*)([\-–—|·,])[\s\-–—|·,]*$/;
-const LEADING_SEP = new RegExp(
-  String.raw`^\s*(${LEADING_SEP_CHAR})((?:\s|${LEADING_SEP_CHAR})*)`
-);
 
 const OPEN_GROUP_END = /^([\s\S]*?)([(\[])[\s\-–—|·,]*$/;
-const CLOSE_GROUP_START = /^[\s\-–—|·,]*([)\]])([\s\S]*)$/;
+const CLOSE_GROUP_START = /^([)\]])([\s\S]*)$/;
 
 // Inclui \p{M} para reconhecer palavras em NFD terminadas em marca combinante
 // (ex.: "Café(p/ metro)32mm" em NFD) e não fundir acento órfão no lado direito.
@@ -60,7 +63,9 @@ function formatKeptSeparator(
 function spliceAroundRemovedTag(left: string, right: string): string {
   // Se a tag era o único conteúdo dentro de (...) ou [...], remove o par vazio.
   const openMatch = OPEN_GROUP_END.exec(left);
-  const closeMatch = CLOSE_GROUP_START.exec(right);
+  const [prefix, rightSep, afterSep] = RIGHT_PREFIX.exec(right)!;
+  const rightContent = right.slice(prefix.length);
+  const closeMatch = CLOSE_GROUP_START.exec(rightContent);
   if (
     openMatch &&
     closeMatch &&
@@ -72,7 +77,7 @@ function spliceAroundRemovedTag(left: string, right: string): string {
 
   // Tag no início de um grupo entre parênteses/colchetes: ex. "(p/ metro, claro)".
   if (openMatch) {
-    return `${openMatch[1]}${openMatch[2]}${right.replace(LEADING_SPACE_OR_SEP, "")}`;
+    return `${openMatch[1]}${openMatch[2]}${rightContent}`;
   }
 
   // Tag no fim de um grupo entre parênteses/colchetes: ex. "(claro, p/ metro)".
@@ -82,47 +87,42 @@ function spliceAroundRemovedTag(left: string, right: string): string {
 
   // Tag no início do nome (ou só precedida por separadores/espaços).
   if (ONLY_SPACE_OR_SEP.test(left)) {
-    return right.replace(LEADING_SPACE_OR_SEP, "");
+    return rightContent;
   }
 
   // Tag no fim do nome (ou só seguida por separadores/espaços).
-  if (ONLY_SPACE_OR_SEP.test(right)) {
+  if (rightContent.length === 0) {
     return left.replace(TRAILING_SPACE_OR_SEP, "");
   }
 
   // Tag no meio do nome: evita separador duplicado ("- -") ou espaço duplo.
   const leftSep = TRAILING_SEP.exec(left);
-  const rightSep = LEADING_SEP.exec(right);
 
   if (leftSep && rightSep) {
     const leftBase = left.slice(0, leftSep.index);
-    const rightBase = right.slice(rightSep[0].length);
-    const hadSpace = leftSep[1].length > 0 || /\s/.test(rightSep[2]);
-    return formatKeptSeparator(leftBase, leftSep[2], rightBase, hadSpace);
+    const hadSpace = leftSep[1].length > 0 || /\s/.test(afterSep);
+    return formatKeptSeparator(leftBase, leftSep[2], rightContent, hadSpace);
   }
 
   if (leftSep) {
     const leftBase = left.slice(0, leftSep.index);
-    const rightBase = right.trimStart();
     const hadSpace = leftSep[1].length > 0 || /^\s/.test(right) || /\s$/.test(left);
-    return formatKeptSeparator(leftBase, leftSep[2], rightBase, hadSpace);
+    return formatKeptSeparator(leftBase, leftSep[2], rightContent, hadSpace);
   }
 
   if (rightSep) {
     const leftBase = left.trimEnd();
-    const rightBase = right.slice(rightSep[0].length);
-    const hadSpace = /\s$/.test(left) || /\s/.test(rightSep[2]);
-    return formatKeptSeparator(leftBase, rightSep[1], rightBase, hadSpace);
+    const hadSpace = /\s$/.test(left) || /\s/.test(afterSep);
+    return formatKeptSeparator(leftBase, rightSep, rightContent, hadSpace);
   }
 
   const leftBase = left.trimEnd();
-  const rightBase = right.trimStart();
   const needsSpace =
     /\s$/.test(left) ||
     /^\s/.test(right) ||
-    (ENDS_WITH_ALNUM.test(leftBase) && STARTS_WITH_ALNUM.test(rightBase));
+    (ENDS_WITH_ALNUM.test(leftBase) && STARTS_WITH_ALNUM.test(rightContent));
 
-  return needsSpace ? `${leftBase} ${rightBase}` : `${leftBase}${rightBase}`;
+  return needsSpace ? `${leftBase} ${rightContent}` : `${leftBase}${rightContent}`;
 }
 
 /**

@@ -456,4 +456,20 @@ describe("stripSaleModeTagFromName (#793)", () => {
       expect(stripSaleModeTagFromName(result)).toBe(result);
     });
   });
+
+  describe("início de valor numérico (B3)", () => {
+    it.each([
+      ["decimal no início", "p/ metro ,5mm Fita", ",5mm Fita"],
+      ["decimal após pipe", "Fita | p/ metro | ,5mm", "Fita | ,5mm"],
+      ["decimal em grupo", "Fita (p/ metro, ,5mm)", "Fita (,5mm)"],
+      ["decimal no meio", "Fita p/ metro ,5mm", "Fita ,5mm"],
+      ["fração com hífen", "Fita | p/ metro | -½°C a 5°C", "Fita | -½°C a 5°C"],
+      ["fração com meia-risca", "Fita | p/ metro | –½°C", "Fita | –½°C"],
+      ["dígitos de largura completa", "p/ metro -２０°C", "-２０°C"],
+    ])("preserva valor e idempotência: %s", (_label, input, expected) => {
+      const result = stripSaleModeTagFromName(input);
+      expect(result).toBe(expected);
+      expect(stripSaleModeTagFromName(result)).toBe(result);
+    });
+  });
 });
