@@ -996,3 +996,40 @@ describe("parseRibbonAttributes (#791 / #455)", () => {
     });
   });
 });
+
+describe("classificação completa de evidências (#791, s2)", () => {
+  const azul: RibbonAttributes = { ...EMPTY, line: "Maxi", widthMm: 32, color: "Azul" };
+
+  it.each(["pés", "mililitros", "unidades", "% poliéster", "jardas", "mL", "m²"])(
+    "não interpreta %s como metros",
+    (unit) => {
+      const suffix = unit.startsWith("%") ? unit : " " + unit;
+      expect(parseRibbonAttributes(`Fita Maxi 32mm X 100${suffix} Azul`)).toEqual(azul);
+    },
+  );
+
+  // 2 pode ser quantidade. Só 32 tem mm explícitos e 50 é a única metragem.
+  const cases: [string, RibbonAttributes][] = [
+    ["Fita Maxi 32mm 2X50M", { ...azul, color: null, lengthM: 50 }],
+    ["Fita Maxi 32mm 2 x 50 m Azul", { ...azul, lengthM: 50 }],
+    ["Fita Maxi 32mm 25m ou 50m Azul", azul],
+    ["Fita Maxi 32mmx100m 16mmx50m Azul", { ...azul, widthMm: null }],
+    ["Fita Maxi 32mm sem glitter Azul", azul],
+    ["Fita Maxi 32mm sem Glitter Nova Eva Azul", { ...azul, model: "Nova Eva" }],
+    ["Fita Maxi 32mm Glitter (Lisa) Azul", azul],
+    ["Fita Maxi 32mm Lisa (Glitter) Azul", azul],
+    ["Fita Maxi 32mm não laminada Azul", azul],
+    ["Fita Maxi 32mm Lisa Glitter Azul", azul],
+    ["Fita Maxi 32mm Lisa Lisa Azul", { ...azul, finish: "Lisa" }],
+    ["Fita Maxi 32mm Glitter Azul (cód. 13915)", { ...azul, finish: "Glitter" }],
+    ["32MMX100", { ...EMPTY, widthMm: 32, lengthM: 100 }],
+    ["Fita Maxi 32mm X 100 Modern Love Azul", { ...azul, lengthM: 100, model: "Modern Love" }],
+    ["Fita Maxi 25m 32mm (50m) Azul", azul],
+    ["Fita Maxi 32mmx25m 32mmx50m Azul", azul],
+    ["Fita Maxi 16mmx25m 32mmx25m Azul", { ...azul, widthMm: null, lengthM: 25 }],
+  ];
+
+  it.each(cases)("%s", (descricao, expected) => {
+    expect(parseRibbonAttributes(descricao)).toEqual(expected);
+  });
+});
