@@ -160,11 +160,11 @@ export function OpenRibbonRollModal({
             className="gap-2"
           >
             {saving ? (
-              <Loader2 className="animate-spin" size={16} />
+              <Loader2 className="animate-spin" size={16} aria-hidden="true" />
             ) : (
               <Scissors size={16} />
             )}
-            Confirmar abertura
+            {saving ? "Abrindo o rolo…" : "Confirmar abertura"}
           </Button>
         </DialogFooter>
       </DialogContent>
