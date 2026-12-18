@@ -9,6 +9,10 @@ import {
   enfileirar, ler, proxima, resumir, validarItem,
 } from "./filas.mjs";
 
+const padraoTexto = JSON.stringify({
+  versao: 1, cadenciaReconciliacaoHoras: 6, dataReavaliacao: "2099-12-31",
+  passos: [{ id: "revisar", titulo: "Revisar", dono: "Ana", prazo: "2099-12-31" }],
+});
 const sha = "a".repeat(40);
 const agora = new Date("2026-12-14T00:00:00Z");
 
@@ -44,7 +48,7 @@ function despachoContrato(ref, extra = {}) {
 function regulacaoPara(ref, extra = {}) {
   const em = extra.em ?? agora;
   return {
-    leituras: [extra.leitura ?? leituraLivre(em)],
+    padraoTexto, leituras: [extra.leitura ?? leituraLivre(em)],
     conversoes: { [dono]: 10 },
     tarefa: { prioridade: "P2", custoEstimadoPct: 1, ...extra.tarefa },
     contrato: extra.contrato ?? { despacho: despachoContrato(ref) },
@@ -462,6 +466,20 @@ describe("simulação ponta a ponta #704: filas × ciclo × contrato", () => {
     expect(inicio.itens[0].estado).toBe("despachada");
   });
 
+  it("exige o padrão no despacho e o revalida ao avançar a fila", () => {
+    const itens = montar("issues", 1, 2);
+    const regulacao = regulacaoPara(1);
+    delete regulacao.padraoTexto;
+    expect(() => despacharOk("issues", itens, { regulacao })).toThrow(/padrao-ausente/);
+    const inicio = despacharOk("issues", itens);
+    expect(inicio.ciclo.padrao).toMatchObject({ versao: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    const fim = concluirOk("issues", inicio.itens, {
+      ref: 1, regulacaoProxima: { ...regulacaoPara(2), padraoTexto: "{" },
+    });
+    expect(fim.proximaSegurada.motivo).toContain("json-invalido");
+    expect(resumir(fim.itens)).toMatchObject({ concluida: 1, aguardando: 1 });
+  });
+
   it("próxima sem regulação ou com negativa fica segurada; liberada despacha", () => {
     const inicio = despacharOk("issues", montar("issues", 1, 2));
     const semRegulacao = concluir("issues", inicio.itens, {
@@ -534,7 +552,7 @@ describe("correções da revisão-chefe do PR #705", () => {
     const outro = "agy-gemini";
     const redespacho = despachar("issues", livre.itens, {
       regulacao: {
-        leituras: [{ ...leituraLivre(), agente: outro }],
+        padraoTexto, leituras: [{ ...leituraLivre(), agente: outro }],
         conversoes: { [outro]: 10 },
         tarefa: { prioridade: "P2", custoEstimadoPct: 1 },
         contrato: { despacho: despachoContrato(1, { id: "frente-1b", dono: outro }) },

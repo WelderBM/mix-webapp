@@ -3,8 +3,8 @@ import { pathToFileURL } from 'node:url';
 
 const documento = new URL('../../docs/fluxo/padrao-operacional.json', import.meta.url);
 
-export function hojeBoaVista() {
-  return new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+export function hojeBoaVista(ms = Date.now()) {
+  return new Date(ms - 4 * 3600_000).toISOString().slice(0, 10);
 }
 
 // JSON.parse já conferiu a gramática. Percorremos o texto original porque
