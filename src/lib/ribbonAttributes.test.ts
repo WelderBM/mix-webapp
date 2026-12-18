@@ -1144,3 +1144,55 @@ describe("vínculos entre medidas de fita", () => {
     expect(parseRibbonAttributes(nome)).toMatchObject({ widthMm, lengthM });
   });
 });
+
+describe("palavras inteiras e conflitos na cadeia de medidas", () => {
+  it.each([
+    ["FITA MAXI 100 MX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 MTSX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 CMX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 KGX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 MLX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 DMX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 KMX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 GRX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 POLX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 KG X 32MM AZUL", 32, null],
+    ["FITA MAXI 100 CM X 32MM AZUL", 32, null],
+    ["FITA MAXI 100 METROSX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 MILÍMETROSX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 YDSX 32MM AZUL", 32, null],
+    ["FITA MAXI 100 MMX 50M AZUL", null, 50],
+    ["FITA MAXI 100 MX 32MM X 50M AZUL", 32, 50],
+    ["Fita 32x100 ou 50m Azul", null, null],
+    ["Fita 50m ou 32x100 Azul", null, null],
+    ["Fita 32x100 / 50m Azul", null, null],
+    ["Fita 32x100 ou 16x50m Azul", null, null],
+    ["Fita 32x100 ou 16mmx50m Azul", null, null],
+    ["Fita 16mmx50m ou 32x100 Azul", null, null],
+    ["Fita 50m até 25m até 32x100 Azul", null, null],
+    ["Fita Maxi 32mm 2x50m ou 100m Azul", 32, null],
+    ["Fita Maxi 32mm 2x50m ou 50m Azul", 32, 50],
+    ["Fita Maxi 32mm 2x50m / 100m Azul", 32, null],
+    ["Fita Maxi 32mm 2x50m versus 50m Azul", 32, 50],
+    ["Fita Maxi 32mm 2x50m ou 3x50m Azul", 32, 50],
+    ["Fita Maxi 32mm 2x50m / 50m até 3x100m Azul", 32, null],
+    ["Fita Maxi 32 mmx100m Azul", 32, 100],
+    ["Fita Maxi 32mm 2x50m até 100m Azul", 32, null],
+    ["Fita Maxi 16x100mm ou 25mm ou 32x100 Azul", null, null],
+    ["Fita Maxi 32x100mm 16x100 Azul", null, null],
+    ["Fita Maxi 32x100 ou 16x100cm Azul", null, null],
+    ["Fita Maxi 32x100 ou 16x50 duzias Azul", null, null],
+    ["Fita Maxi 32mmx100m ou 16mmx50cm Azul", null, null],
+    ["Fita Maxi 32mmx100m ou 16mmx50 jardas Azul", null, null],
+    ["Fita Maxi 16x50 duzias ou 32x100 Azul", null, null],
+    ["Fita Maxi 32x100 ou 25mm ou 16x100mm Azul", null, null],
+    ["Fita 32 / 32x100 Azul", null, null],
+    ["Fita 32 / 32x100m Azul", null, 100],
+    ["Fita 32 / 32x100m Nova Eva Azul", null, 100],
+    ["Fita Maxi 100 ROLOS / 32MM Azul", 32, null],
+    ["Fita Maxi 100 DUZIAS / 32MM Azul", 32, null],
+  ] as const)("%s", (nome, widthMm, lengthM) => {
+    expect(parseRibbonAttributes(nome)).toMatchObject({ widthMm, lengthM, color: "Azul" });
+    if (nome.includes("Nova Eva")) expect(parseRibbonAttributes(nome).model).toBe("Nova Eva");
+  });
+});
