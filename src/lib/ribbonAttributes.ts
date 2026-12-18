@@ -11,8 +11,12 @@ import type { RibbonSubcategory } from "./ribbonSubcategory";
 // - Duas cores seguidas (ex.: "Amarelo Ouro", "Vermelho e Branco", "Rosa Pink")
 //   tornam ambígua a fronteira entre modelo e cor: ambos ficam `null`.
 // - Medida sem "mm" (ex.: "32X100") é aceita como largura×comprimento apenas com
-//   linha explícita (Maxi/Master/Plástica); tokens residuais de medida ou números
-//   soltos nunca entram em `model`.
+//   linha explícita (Maxi/Master/Plástica); a unidade completa de cada lado
+//   (colada ou separada por espaço) é lida antes da convenção sem unidade, de modo
+//   que centímetros/ml/mm nunca viram `lengthM` nem vazam para `model`.
+// - `model` exige evidência explícita de modelo/coleção identificável do catálogo
+//   ou código FM; texto livre e indicações genéricas de finalidade (ex.: "para
+//   presente", "para festa", "uso escolar") retornam `null` mesmo com linha e cor.
 //
 // Notas de escopo e limites conhecidos:
 // - As tabelas de grafia/acentuação são mantidas localmente porque `ribbonName.ts`
@@ -79,9 +83,6 @@ const LOWER = new Set(["de", "da", "do", "das", "dos", "e"]);
 // Siglas e códigos de modelo preservados em caixa alta ("FM", "03D", "100L").
 const KEEP_UPPER = /^(fm|03d|100l|[0-9]+[a-z]*)$/i;
 
-// Conectores/ruído que sozinhos nunca formam um modelo válido.
-const STOP_ONLY = new Set(["de", "da", "do", "das", "dos", "e", "com", "em", "para", "por", "p", "c"]);
-
 const LINE_PATTERNS: [RegExp, RibbonLineName][] = [
   [/\bmaxi\b/i, "Maxi"],
   [/\bmaster\b/i, "Master"],
@@ -112,10 +113,37 @@ const RE_PER_METER = /\b(?:p(?:\.\s*\/?\s*|\s*\/\s*|\s+)|por\s+)metros?\b/gi;
 // Embalagem e referência técnica do Noturno que não são cor nem modelo.
 const RE_PACK_OR_REF = /\bc\/\s*\d*\s*(?:un(?:d|id)?\.?)?(?=\s|$)|\b\d+\s*un(?:d|id)?\.?\b|\bref\.?\s*[a-z0-9-]+\b/gi;
 
-// Resquícios de medida não capturados por `extractDimensions` (ex.: "32x100" sem
-// linha explícita, "20x30cm", "15cm", "300ml") que nunca podem vazar para `model`.
-const RE_RESIDUAL_MEASURE =
-  /\b\d+(?:[.,]\d+)?(?:\s*(?:mm|cm|m|mts?|ml)?\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*(?:mm|cm|m|mts?|metros?|ml))?|\s*(?:mm|cm|ml))\b/gi;
+// Expressões genéricas de finalidade que podem acompanhar um modelo real ou uma
+// cor sem fazer parte do modelo (ex.: "Nova Eva para presente Lilás", "Azul para
+// presente"). Nunca casa coleções reais como "Para Alguém Especial" ou "Pra Te Ver Sorrir".
+const RE_GENERIC_PURPOSE =
+  /\b(?:(?:(?:para|pra)\s+|p(?:\.\s*\/?\s*|\s*\/\s*|\s+))(?:presentes?|festas?|decora[cç][aã]o|embrulhos?|la[cç]os?|embalagens?)|uso\s+(?:escolar|geral|decorativo))\b/gi;
+
+// Unidades dimensionais reconhecidas após números (alternativas mais longas primeiro).
+// Inclui unidades de fita (mm, m/mt/mts/metro/metros) e unidades incompatíveis
+// (cm/centímetros, ml/litros, peso, áreas, polegadas/jardas) para impedir que uma
+// unidade separada por espaço seja ignorada, invente `lengthM` ou vaze para `model`.
+// Nota: "l" isolado fica de fora para não colidir com códigos como "FM 100L".
+const DIM_UNIT_SOURCE =
+  "mm2|mm²|cm2|cm²|m2|m²|mil[ií]metros?|cent[ií]metros?|metros?|mts?|mm|cms?|ml|litros?|lts?|kg|mg|gramas?|grs?|polegadas?|pol|jardas?|yds?|km|dm|m";
+
+// Par dimensional N1 [U1] x N2 [U2]: lê a unidade completa de cada lado (colada
+// ou separada por espaço) ANTES de aceitar a convenção de medida sem unidade.
+const RE_DIM_PAIR = new RegExp(
+  `(?<![\\p{L}\\p{N}])(\\d+(?:[.,]\\d+)?)(?:\\s*(${DIM_UNIT_SOURCE}))?\\s*[x×]\\s*(\\d+(?:[.,]\\d+)?)(?:\\s*(${DIM_UNIT_SOURCE})(?![\\p{L}\\p{N}]|[.,]\\d)|(?![\\p{L}\\p{N}]|[.,]\\d))`,
+  "iu",
+);
+
+const RE_WIDTH_ONLY = /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)\s*(?:mm|mil[ií]metros?)(?![\p{L}\p{N}]|[.,]\d)/iu;
+
+const RE_LENGTH_ONLY = /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)\s*m(?:ts?|etros?)?(?![\p{L}\p{N}]|[.,]\d)/iu;
+
+// Resquícios de medida não capturados por `extractDimensions` (ex.: "100 cm",
+// "20x30cm", "15cm", "300ml", segunda medida isolada) que nunca podem vazar para `model`.
+const RE_RESIDUAL_MEASURE = new RegExp(
+  `(?<![\\p{L}\\p{N}])\\d+(?:[.,]\\d+)?(?:\\s*(?:${DIM_UNIT_SOURCE})?\\s*[x×]\\s*\\d+(?:[.,]\\d+)?(?:\\s*(?:${DIM_UNIT_SOURCE}))?|\\s*(?:${DIM_UNIT_SOURCE}))(?![\\p{L}\\p{N}]|[.,]\\d)`,
+  "giu",
+);
 
 const RE_PURE_NUMBER = /^\d+(?:[.,]\d+)?$/;
 
@@ -281,6 +309,8 @@ const KNOWN_MODELS = new Set([
   "fiori",
   "urso natal",
   "dupla face",
+  // Rastreável a `src/lib/ribbonPhotos/match.test.ts:68` ("FITA PLASTICA 32X100 RIZZO LILI VERDE").
+  "lili",
 ]);
 
 const RE_FM_MODEL = /^fm(?:\s+\d+[a-z]?)?$/i;
@@ -343,6 +373,16 @@ function stripNonModelNumbers(words: string[]): string[] {
   return words.filter((w, i) => !RE_PURE_NUMBER.test(w) || (i > 0 && normKey(words[i - 1]) === "fm"));
 }
 
+type DimUnitKind = "mm" | "m" | "other";
+
+function classifyDimUnit(raw: string | undefined): DimUnitKind | null {
+  if (raw == null) return null;
+  const u = normKey(raw);
+  if (u === "mm" || u === "milimetro" || u === "milimetros") return "mm";
+  if (u === "m" || u === "mt" || u === "mts" || u === "metro" || u === "metros") return "m";
+  return "other";
+}
+
 interface DimensionExtract {
   widthMm: number | null;
   lengthM: number | null;
@@ -350,36 +390,74 @@ interface DimensionExtract {
   afterDim: string;
 }
 
-// Extrai largura (mm) e comprimento (m) mantendo a posição do corte para saber
-// quais tokens vieram antes da medida (padrão Maxi: "MAXI <MODELO> 32MMX100M").
+// Extrai largura (mm) e comprimento (m) mantendo a posição do corte para limpar
+// o prefixo "Fita" sem contaminar o restante. Quando existe um par `N1 [U1] x N2 [U2]`,
+// as unidades completas são lidas antes de aplicar qualquer convenção sem unidade,
+// e o par inteiro é sempre consumido para não vazar unidade (ex.: "CM") para `model`.
 function extractDimensions(text: string, hasExplicitLine: boolean): DimensionExtract {
-  // 1) Duas medidas em mm (ex.: "30MMX100MM", "48MMX40MM", "30X100MM"): segunda NÃO é metros.
-  const mmByMm = /\b(\d+(?:[.,]\d+)?)(?:\s*mm)?\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*mm\b/i.exec(text);
-  if (mmByMm != null) {
+  // 1) Par dimensional `N1 [U1] x N2 [U2]` (ex.: "32MMX100M", "32MM X 100 CM",
+  // "32X100 CM", "30X100MM", "32X100", "32 MM X 100 M", "100 M X 32 MM").
+  const pair = RE_DIM_PAIR.exec(text);
+  if (pair != null) {
+    const n1 = parsePositiveNumber(pair[1]);
+    const u1 = classifyDimUnit(pair[2]);
+    const n2 = parsePositiveNumber(pair[3]);
+    const u2 = classifyDimUnit(pair[4]);
+
+    let widthMm: number | null = null;
+    let lengthM: number | null = null;
+
+    if (u1 === "mm") {
+      widthMm = n1;
+      // Com largura explícita em mm, só aceita comprimento quando a segunda
+      // medida está em metros ou sem unidade (nunca cm, mm, ml, etc.).
+      if (u2 === "m" || u2 == null) {
+        lengthM = n2;
+      }
+    } else if (u1 == null) {
+      if (u2 === "mm") {
+        // Ex.: "30X100MM" / "32 X 100 MM": unidade mm compartilhada; segunda não é metros.
+        widthMm = n1;
+      } else if (u2 === "m") {
+        // Comprimento explicitamente em metros; largura sem mm exige linha explícita.
+        if (hasExplicitLine) widthMm = n1;
+        lengthM = n2;
+      } else if (u2 == null) {
+        // Convenção sem unidade ("32X100") aceita apenas com linha explícita.
+        if (hasExplicitLine) {
+          widthMm = n1;
+          lengthM = n2;
+        }
+      }
+      // Se u2 === "other" (ex.: "32X100CM", "32X100 CM", "32 X 100 CM"): ambos null.
+    } else if (u1 === "m") {
+      if (u2 === "mm") {
+        // Ordem invertida com ambas as unidades explícitas (ex.: "100 M X 32 MM").
+        widthMm = n2;
+        lengthM = n1;
+      } else if (u2 === "other") {
+        // Primeira explicitamente em metros; segunda em cm/outra unidade descartada.
+        lengthM = n1;
+      }
+      // "m x m" e "m x <sem unidade>" são ambíguos: ambos ficam null.
+    } else if (u1 === "other") {
+      // Primeira em cm/outra unidade nunca vira widthMm; só extrai lengthM se a
+      // segunda tiver unidade explícita de metro (ex.: "32 CM X 100 M").
+      if (u2 === "m") {
+        lengthM = n2;
+      }
+    }
+
     return {
-      widthMm: parsePositiveNumber(mmByMm[1]),
-      lengthM: null,
-      beforeDim: text.slice(0, mmByMm.index),
-      afterDim: text.slice(mmByMm.index + mmByMm[0].length),
+      widthMm,
+      lengthM,
+      beforeDim: text.slice(0, pair.index),
+      afterDim: text.slice(pair.index + pair[0].length),
     };
   }
 
-  // 2) Largura × comprimento juntos: "32MMX100M", "32MMX100", "32mm × 100m", "22MMX10MTS".
-  const wByL =
-    /\b(\d+(?:[.,]\d+)?)\s*mm\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\s*m(?:ts?|etros?)?)?(?![a-z0-9]|[.,]\d)/i.exec(
-      text,
-    );
-  if (wByL != null) {
-    return {
-      widthMm: parsePositiveNumber(wByL[1]),
-      lengthM: parsePositiveNumber(wByL[2]),
-      beforeDim: text.slice(0, wByL.index),
-      afterDim: text.slice(wByL.index + wByL[0].length),
-    };
-  }
-
-  // 3) Largura isolada ("32mm") + possível comprimento separado ("25m", "10 mts", "10 metros").
-  const widthOnly = /\b(\d+(?:[.,]\d+)?)\s*mm(?=\s*[x×]|(?![a-z0-9]|[.,]\d))/i.exec(text);
+  // 2) Largura isolada ("32mm", "32 MM") + possível comprimento separado ("25m", "100 M", "10 metros").
+  const widthOnly = RE_WIDTH_ONLY.exec(text);
   let widthMm: number | null = null;
   let beforeDim = "";
   let afterDim = text;
@@ -389,33 +467,14 @@ function extractDimensions(text: string, hasExplicitLine: boolean): DimensionExt
     afterDim = text.slice(widthOnly.index + widthOnly[0].length);
   }
 
-  // 3b) Largura × comprimento sem "mm" (ex.: "32X100", "32X100M"): aceito apenas
-  // quando há linha explícita de fita (Maxi/Master/Plástica), alinhado à
-  // convenção de `ribbonPhotos/match.ts`.
-  if (hasExplicitLine && widthMm == null) {
-    const unitlessWByL =
-      /\b(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\s*m(?:ts?|etros?)?)?(?![a-z0-9]|[.,]\d)/i.exec(
-        text,
-      );
-    if (unitlessWByL != null) {
-      return {
-        widthMm: parsePositiveNumber(unitlessWByL[1]),
-        lengthM: parsePositiveNumber(unitlessWByL[2]),
-        beforeDim: text.slice(0, unitlessWByL.index),
-        afterDim: text.slice(unitlessWByL.index + unitlessWByL[0].length),
-      };
-    }
-  }
-
-  // 4) Comprimento isolado com unidade explícita de metro (nunca mm nem ml).
-  const reLength = /\b(\d+(?:[.,]\d+)?)\s*m(?:ts?|etros?)?(?![a-z0-9]|[.,]\d)/i;
+  // 3) Comprimento isolado com unidade explícita de metro (nunca mm, cm nem ml).
   let lengthM: number | null = null;
-  const afterLen = reLength.exec(afterDim);
+  const afterLen = RE_LENGTH_ONLY.exec(afterDim);
   if (afterLen != null) {
     lengthM = parsePositiveNumber(afterLen[1]);
     afterDim = `${afterDim.slice(0, afterLen.index)} ${afterDim.slice(afterLen.index + afterLen[0].length)}`;
   } else if (beforeDim) {
-    const beforeLen = reLength.exec(beforeDim);
+    const beforeLen = RE_LENGTH_ONLY.exec(beforeDim);
     if (beforeLen != null) {
       lengthM = parsePositiveNumber(beforeLen[1]);
       beforeDim = `${beforeDim.slice(0, beforeLen.index)} ${beforeDim.slice(beforeLen.index + beforeLen[0].length)}`;
@@ -515,11 +574,13 @@ export function parseRibbonAttributes(descricao: string): RibbonAttributes {
   if (!normalized) return empty;
 
   // Remove parênteses de metadados ("(cód. 13915)", "(Xingo)", "(claro)"),
-  // modo de venda ("p/ metro") e embalagem/referência antes das demais leituras.
+  // modo de venda ("p/ metro"), embalagem/referência e finalidades genéricas
+  // ("para presente", "para festa", "uso escolar") antes das demais leituras.
   const work = normalized
     .replace(/\([^)]*\)/g, " ")
     .replace(RE_PER_METER, " ")
     .replace(RE_PACK_OR_REF, " ")
+    .replace(RE_GENERIC_PURPOSE, " ")
     // Separa código de modelo colado ("FM03D" → "FM 03D", "FM100L" → "FM 100L").
     .replace(/\bfm\s*(\d+[a-z]?)\b/gi, "FM $1")
     .replace(/\s+/g, " ")
@@ -554,37 +615,13 @@ export function parseRibbonAttributes(descricao: string): RibbonAttributes {
 
   const color = ambiguousColorBoundary ? null : colorResult != null ? colorResult.color : null;
 
-  // Descarta sobras que só têm conectores soltos ("de", "e", "p").
-  const meaningfulModelTokens =
-    ambiguousColorBoundary || filteredRestTokens.every((w) => STOP_ONLY.has(normKey(w)))
-      ? []
-      : filteredRestTokens;
-
-  let model: string | null = null;
-  if (meaningfulModelTokens.length > 0) {
-    const allFromBeforeDim = beforeTokens.length > 0 && afterTokens.length === 0 && color == null;
-
-    if (line != null) {
-      // Com linha explícita (Maxi/Master/Plástica):
-      // - Se a cor foi identificada, o prefixo restante é o modelo/coleção.
-      // - Sem cor, só aceitamos modelo quando não há ambiguidade com cor
-      //   desconhecida: posição antes da medida na Maxi, após "Decorada", ou
-      //   modelo já conhecido do catálogo.
-      if (
-        color != null ||
-        (line === "Maxi" && allFromBeforeDim) ||
-        finish === "Decorada" ||
-        isKnownModel(meaningfulModelTokens)
-      ) {
-        model = formatLabel(meaningfulModelTokens);
-      }
-    } else if (isKnownModel(meaningfulModelTokens)) {
-      // Sem linha na descrição (ex.: nome já padronizado "Fita Nova Eva Lilás 32mm × 100m"):
-      // só extrai modelos reconhecidos, para não confundir tecido ("Cetim", "Gorgurão")
-      // ou texto livre com modelo.
-      model = formatLabel(meaningfulModelTokens);
-    }
-  }
+  // Regra conservadora: `model` só é preenchido quando há evidência explícita de
+  // modelo/coleção identificável (`KNOWN_MODELS` ou código `FM`). Qualquer texto
+  // livre ou finalidade genérica restante retorna `null` mesmo com linha e cor.
+  const model =
+    !ambiguousColorBoundary && filteredRestTokens.length > 0 && isKnownModel(filteredRestTokens)
+      ? formatLabel(filteredRestTokens)
+      : null;
 
   return {
     line,

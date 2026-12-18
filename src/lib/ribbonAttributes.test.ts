@@ -604,5 +604,395 @@ describe("parseRibbonAttributes (#791 / #455)", () => {
         color: "Rosa",
       });
     });
+
+    it("R3/I1: reconhece unidade separada por espaço (cm, m, mm, ml) sem inventar metragem nem contaminar model", () => {
+      // Regressões executadas pelo revisor-chefe na R2.
+      expect(parseRibbonAttributes("Fita Maxi 32X100 CM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("FITA MAXI 32MM X 100 CM LILI VERDE")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+
+      // Variações de espaço, caixa e forma extensa com centímetros.
+      expect(parseRibbonAttributes("Fita Maxi 32 X 100 CM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32x100 cm Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 MM X 100 cm Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32MM X 100 centímetros Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 CM X 100 CM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 CM X 100 M Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+
+      // Unidades m, mm e ml separadas por espaço em pares e isoladas (várias posições).
+      expect(parseRibbonAttributes("Fita Maxi 32MM X 100 M Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 X 100 M Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32MM X 100 MM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 X 100 MM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32MM X 100 ML Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 100 M Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 100 MM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 100,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 100 CM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 MM 100 M Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 100 M 32 MM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 MM 100 CM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi Lili Verde 32MM X 100 CM")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 100 M X 32 MM Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32 M X 100 M Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+
+      // Palavra iniciada em M (incluindo acento Unicode) não é confundida com unidade "M".
+      expect(parseRibbonAttributes("Fita Maxi 32MM X 100 Modern Love Azul")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: "Modern Love",
+        color: "Azul",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32MM X 100 Mãe Rosa")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: null,
+        color: "Rosa",
+      });
+    });
+
+    it("R3/I2: texto livre e finalidade genérica nunca viram model mesmo com linha, medida e cor", () => {
+      // Regressão executada pelo revisor-chefe na R2.
+      expect(parseRibbonAttributes("Fita Maxi 32mm para presente Azul")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul",
+      });
+
+      // Outras finalidades genéricas e texto livre com cor simples, composta ou bicolor.
+      expect(parseRibbonAttributes("Fita Maxi 32mm para festa Azul")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm para decoração Azul")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm uso escolar Vermelho")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Vermelho",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm para embrulho Azul Royal")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul Royal",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm para laço Azul Petróleo/Ouro")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul Petróleo/Ouro",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm para lembrancinha Azul Royal")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul Royal",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Termodesconhecido Azul")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul",
+      });
+      expect(parseRibbonAttributes("Fita Maxi para presente 32mmx100m")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: 100,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("Fita Master 32mm Decorada para presente")).toEqual({
+        line: "Master",
+        widthMm: 32,
+        lengthM: null,
+        finish: "Decorada",
+        model: null,
+        color: null,
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Azul para presente")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm para presente Verde Ouro")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: null,
+      });
+      // Entrada em Unicode NFD (decomposto) com I1 + I2.
+      expect(parseRibbonAttributes("Fita Pla\u0301stica 32 X 100 cm para decorac\u0327a\u0303o Azul")).toEqual({
+        line: "Plástica",
+        widthMm: null,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Azul",
+      });
+    });
+
+    it("R3/I2: preserva modelos reais quando acompanhados de finalidade genérica (e não inventa com texto desconhecido)", () => {
+      expect(parseRibbonAttributes("Fita Maxi 32mm Nova Eva para presente Lilás")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Nova Eva",
+        color: "Lilás",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Nova Eva Lilás para presente")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Nova Eva",
+        color: "Lilás",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Select para festa Vermelho")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Select",
+        color: "Vermelho",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm FM 03D para decoração Azul Petróleo/Ouro")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "FM 03D",
+        color: "Azul Petróleo/Ouro",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Lili para embrulho Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm Nova Eva uso escolar Lilás")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Nova Eva",
+        color: "Lilás",
+      });
+      expect(parseRibbonAttributes("Fita Maxi 32mm p/ presente Nova Eva Lilás")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Nova Eva",
+        color: "Lilás",
+      });
+      // Expressão desconhecida colada a modelo real não é truncada arbitrariamente: model fica null.
+      expect(parseRibbonAttributes("Fita Maxi 32mm Nova Eva para casamento Lilás")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: null,
+        color: "Lilás",
+      });
+      // Combinação de I1 (CM separado) + I2 (finalidade) com modelo real.
+      expect(parseRibbonAttributes("Fita Maxi 32MM X 100 CM para presente Lili Verde")).toEqual({
+        line: "Maxi",
+        widthMm: 32,
+        lengthM: null,
+        finish: null,
+        model: "Lili",
+        color: "Verde",
+      });
+    });
   });
 });
