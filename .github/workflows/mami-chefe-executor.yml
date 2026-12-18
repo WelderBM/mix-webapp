@@ -1,0 +1,100 @@
+name: mami/chefe-executor
+# Workflow restrito de publicação do parecer do revisor-chefe (#783).
+# - Só aceita workflow_dispatch (apenas quem tem escrita no repo dispara).
+# - Faz checkout somente da branch padrão (dev), com persist-credentials: false;
+#   nunca executa código vindo de PR.
+# - Usa o environment protegido mami-chefe (deployment branch policy restrita a dev)
+#   para resolver MAMI_CHEFE_PRIVATE_KEY como environment secret — nunca como
+#   repository secret. O script também valida GITHUB_REF == refs/heads/<branch padrão>.
+# - O secret (mascarado pelo runner), o JWT e o token efêmero de instalação nunca
+#   são impressos em logs/erros; o texto de parecer aparece no bloco env: do log do
+#   run (é texto público do despacho, não segredo).
+# - Resíduo nomeado: o ator do dispatch fica registrado no run, mas a App atesta
+#   apenas a publicação via executor, não a autoria real do parecer (a prova do
+#   despacho pela catraca permanece fora do GitHub).
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Número do PR (base dev)"
+        type: string
+        required: true
+      sha:
+        description: "Head SHA exato do PR (40 hex)"
+        type: string
+        required: true
+      chefe:
+        description: "Revisor-chefe que produziu o parecer"
+        type: choice
+        required: true
+        options:
+          - claude-code
+          - agy-gemini
+          - codex
+      primeiro_votante:
+        description: "Primeiro votante (não pode conflitar com o chefe)"
+        type: choice
+        required: true
+        options:
+          - claude-code
+          - agy-gemini
+          - codex
+      request_id:
+        description: "ID único do despacho (8–80 chars: letras, dígitos, _ ou -)"
+        type: string
+        required: true
+      bloqueantes:
+        description: "Quantidade de achados bloqueantes (inteiro >= 0)"
+        type: string
+        required: true
+      importantes:
+        description: "Quantidade de achados importantes (inteiro >= 0)"
+        type: string
+        required: true
+      menores:
+        description: "Quantidade de achados menores (inteiro >= 0)"
+        type: string
+        required: false
+        default: "0"
+      parecer:
+        description: "Parecer real do chefe (rubrica #675)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mami-chefe-executor-pr-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    # Environment protegido (deployment branch policy restrita à branch padrão/dev).
+    # MAMI_CHEFE_PRIVATE_KEY vive exclusivamente como environment secret aqui.
+    environment: mami-chefe
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Publicar parecer e veredito do revisor-chefe
+        env:
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+          CHEFE: ${{ inputs.chefe }}
+          PRIMEIRO_VOTANTE: ${{ inputs.primeiro_votante }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          BLOQUEANTES: ${{ inputs.bloqueantes }}
+          IMPORTANTES: ${{ inputs.importantes }}
+          MENORES: ${{ inputs.menores }}
+          PARECER: ${{ inputs.parecer }}
+          MAMI_CHEFE_APP_ID: ${{ vars.MAMI_CHEFE_APP_ID }}
+          MAMI_CHEFE_BOT: ${{ vars.MAMI_CHEFE_BOT }}
+          # Resolvido a partir do environment secret em mami-chefe (nunca repository secret).
+          MAMI_CHEFE_PRIVATE_KEY: ${{ secrets.MAMI_CHEFE_PRIVATE_KEY }}
+          # GITHUB_REPOSITORY e GITHUB_REF vêm do runner; BRANCH_PADRAO valida GITHUB_REF no script.
+          BRANCH_PADRAO: ${{ github.event.repository.default_branch }}
+        run: node scripts/mami/chefe-executor.mjs
