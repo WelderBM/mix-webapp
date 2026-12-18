@@ -64,13 +64,22 @@ describe("Quórum no head congelado", () => {
   });
   it("aceita a indicação booleana isolada e rejeita conflito", () => {
     expect(avaliarQuorum({ exigeQuorum: false })).toEqual(dispensado);
+    expect(avaliarQuorum({ nivel: "operacional", head: null })).toEqual(dispensado);
     expect(regra({ nivel: undefined, exigeQuorum: true }).aprovado).toBe(true);
     expect(regra({ exigeQuorum: false }).estado).toBe("bloqueado");
   });
+  it.each(["066a488", "", " ".repeat(40), "g".repeat(40), 123, false])(
+    "rejeita head malformado não-nulo %j no caminho operacional", badHead => {
+      for (const entrada of [{ nivel: "operacional", head: badHead }, { exigeQuorum: false, head: badHead }]) {
+        expect(avaliarQuorum(entrada)).toMatchObject({
+          aprovado: false, estado: "bloqueado", head: null, motivos: ["Head inválido."],
+        });
+      }
+    });
   it("não soma o chefe automaticamente ao único voto", () => {
     expect(regra({ votos: [segundo] })).toMatchObject({ votosValidos: 1, aprovado: false, estado: "pendente" });
   });
-  it.each([{ fornecedor: " Dóis " }, { fornecedor: " ÚM " }, { agente: "ana" },
+  it.each([{ fornecedor: " Dóis " }, { fornecedor: " ÚM " }, { agente: "ana", fornecedor: "Um" },
     { head: antigo }, { em: depois }, { em: "2026-02-28T11:59:59.999Z" },
     { em: "2026-02-30T12:05:00Z" }, { fornecedor: "" }])(
     "desconsidera voto duplicado ou inelegível %j", ajuste => {
@@ -86,6 +95,21 @@ describe("Quórum no head congelado", () => {
     { votos: [primeiro, segundo, { ...segundo, agente: " CÁIO ", fornecedor: "Quatro" }] },
   ])("bloqueia fornecedor divergente no mesmo head %j", ajuste => {
     expect(regra(ajuste).estado).toBe("bloqueado");
+  });
+  it("registra erro de divergência e mantém descarte quando implementador vota com outro fornecedor", () => {
+    const comUmValido = regra({ votos: [primeiro, { ...segundo, agente: "ana" }] });
+    expect(comUmValido).toMatchObject({
+      aprovado: false, estado: "bloqueado", votosValidos: 1, fornecedores: ["dois"],
+    });
+    expect(comUmValido.motivos).toContain("Fornecedor divergente para ana.");
+
+    const comDoisValidos = regra({
+      votos: [primeiro, segundo, { ...segundo, agente: " ANA ", fornecedor: "Quatro" }],
+    });
+    expect(comDoisValidos).toMatchObject({
+      aprovado: false, estado: "bloqueado", votosValidos: 2, fornecedores: ["dois", "tres"],
+      motivos: ["Fornecedor divergente para ana."],
+    });
   });
   it.each(["BLOQUEIA", " bloqueia ", "ok", null])("bloqueia veredito %s", veredito => {
     const voto = { ...segundo, agente: "Davi", fornecedor: "Quatro", veredito };
@@ -108,12 +132,21 @@ describe("Quórum no head congelado", () => {
   });
   it.each([{ fornecedor: " ÚM " }, { agente: "ANA" }, { agente: " Russell " },
     { agente: "Russell (orquestrador)" }, { agente: "@russell" }, { agente: "🦊 Russell" },
-    { agente: "russell-bot" }, { em: undefined }, { em: "2026-02-28T11:59:59Z" },
-    { veredito: " BLOQUEIA " }, { veredito: "ok" },
+    { agente: "russell-bot" }, { agente: "russell_bot" }, { agente: "bot_russell" },
+    { agente: "RUSSELL_BOT" }, { agente: "russell2" }, { em: undefined },
+    { em: "2026-02-28T11:59:59Z" }, { veredito: " BLOQUEIA " }, { veredito: "ok" },
     { bloqueantes: 1 }, { importantes: 1 }, { importantes: undefined }, { head: antigo }])(
     "bloqueia chefe inválido %j", ajuste => {
       expect(regra({ chefe: { ...chefe, ...ajuste } })).toMatchObject({ estado: "bloqueado", aprovado: false });
     });
+  it("recusa russell_bot como chefe impedido sem bloquear palavra maior contendo russell", () => {
+    const bloqueado = regra({ chefe: { ...chefe, agente: "russell_bot" } });
+    expect(bloqueado).toMatchObject({ estado: "bloqueado", aprovado: false });
+    expect(bloqueado.motivos).toContain("Chefe impedido.");
+    for (const nome of ["Russellson", "Arussell"]) {
+      expect(regra({ chefe: { ...chefe, agente: nome } })).toMatchObject({ estado: "aprovado", aprovado: true });
+    }
+  });
   it.each([{ nivel: undefined }, { nivel: "outro" }, { head: "f".repeat(39) },
     { head: "g".repeat(40) }, { chefe: [chefe] }, { implementador: "Ana" }, { votos: null },
     { agora: new Date(NaN) }, { agora: 0 }, { janelaInicio: "2026-02-30T12:00:00Z" },
@@ -158,6 +191,26 @@ describe("Merge serializado em dev", () => {
     }
     expect(merge({ head: undefined, quorum: regra() }).estado).toBe("bloqueado");
   });
+  it.each(["066a488", "", "g".repeat(40), 123])(
+    "bloqueia head ou quorum.head malformado %j mesmo com quórum dispensado ou pendente", badHead => {
+      const headRuim = merge({ head: badHead, quorum: dispensado });
+      expect(headRuim).toMatchObject({ liberado: false, estado: "bloqueado" });
+      expect(headRuim.motivos).toContain("Head inválido.");
+
+      const headRuimPendente = merge({ head: badHead, quorum: regra({ votos: [] }) });
+      expect(headRuimPendente).toMatchObject({ liberado: false, estado: "bloqueado" });
+      expect(headRuimPendente.motivos).toContain("Head inválido.");
+
+      for (const headMerge of [head, undefined, null]) {
+        const quorumHeadRuim = merge({ head: headMerge, quorum: { ...dispensado, head: badHead } });
+        expect(quorumHeadRuim).toMatchObject({ liberado: false, estado: "bloqueado" });
+        expect(quorumHeadRuim.motivos).toContain("Head do quórum inválido.");
+      }
+
+      const quorumPendenteRuim = merge({ quorum: { ...regra({ votos: [] }), head: badHead } });
+      expect(quorumPendenteRuim).toMatchObject({ liberado: false, estado: "bloqueado" });
+      expect(quorumPendenteRuim.motivos).toContain("Head do quórum inválido.");
+    });
   it.each([{ aprovado: true }, { ...dispensado, motivos: ["Falha"] },
     { ...regra(), motivos: undefined }, { ...regra(), motivos: ["Falha"] },
     { ...regra(), head: null }, { ...regra(), votosValidos: 0, fornecedores: [] },

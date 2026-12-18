@@ -63,7 +63,10 @@ export function avaliarQuorum(entrada) {
   if (typeof exigido !== "boolean" || (exigeQuorum !== undefined && exigeQuorum !== exigido)) {
     return resultado("bloqueado", ["Criticidade ausente, inválida ou contraditória."]);
   }
-  if (!exigido) return resultado("dispensado", []);
+  if (!exigido) {
+    if (head != null && !commit) return resultado("bloqueado", ["Head inválido."]);
+    return resultado("dispensado", []);
+  }
 
   const inicio = instante(janelaInicio);
   const atual = instante(agora);
@@ -77,16 +80,20 @@ export function avaliarQuorum(entrada) {
 
   const autor = normalizar(implementador.agente);
   const origem = normalizar(implementador.fornecedor);
-  const identidades = new Map();
+  const identidades = new Map([[autor, origem]]);
   const naJanela = em => em >= inicio && em <= fim && em <= atual;
   const pendencias = [];
   if (chefe == null) pendencias.push("Falta veredito do chefe.");
   else if (!identificado(chefe)) erros.push("Chefe ou fornecedor inválido.");
   else {
     const agente = normalizar(chefe.agente);
-    if (agente === autor || /\brussell\b/.test(agente)) erros.push("Chefe impedido.");
+    if (agente === autor || /(?:^|[^a-z])russell(?:$|[^a-z])/.test(agente)) erros.push("Chefe impedido.");
     const fornecedor = normalizar(chefe.fornecedor);
-    identidades.set(agente, fornecedor);
+    if (identidades.has(agente) && identidades.get(agente) !== fornecedor) {
+      erros.push("Fornecedor divergente para " + agente + ".");
+    } else {
+      identidades.set(agente, fornecedor);
+    }
     if (!naJanela(instante(chefe.em))) erros.push("Instante do chefe inválido ou fora da janela.");
     if ("veredito" in chefe && normalizar(chefe.veredito) !== "aprova") {
       erros.push("Chefe não aprovou.");
@@ -133,8 +140,11 @@ function quorumValido(quorum, head) {
   if (!registro(quorum) || quorum.aprovado !== true ||
       !Array.isArray(quorum.motivos) || quorum.motivos.length !== 0) return false;
   const commit = sha(head);
+  if (head != null && !commit) return false;
+  const quorumCommit = sha(quorum.head);
+  if (quorum.head != null && !quorumCommit) return false;
   if (quorum.estado === "dispensado") {
-    return head == null || quorum.head == null || (!!commit && commit === sha(quorum.head));
+    return !commit || !quorumCommit || commit === quorumCommit;
   }
   const { votosValidos, fornecedores } = quorum;
   return quorum.estado === "aprovado" && !!commit && commit === quorum.head &&
@@ -161,6 +171,10 @@ export function avaliarMerge(entrada) {
   }
   if (bloqueantes !== 0) erros.push("Exigidos zero bloqueantes.");
   if (importantes !== 0) erros.push("Exigidos zero importantes.");
+  if (head != null && !sha(head)) erros.push("Head inválido.");
+  if (registro(quorum) && quorum.head != null && !sha(quorum.head)) {
+    erros.push("Head do quórum inválido.");
+  }
   if (!quorumValido(quorum, head)) {
     const destino = quorum?.estado === "pendente" && quorum.aprovado === false ? pendencias : erros;
     destino.push("Quórum não aprovado.");
