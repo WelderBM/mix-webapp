@@ -10,12 +10,14 @@
 // sem separador (ex.: "pmetro") nem fragmentos isolados ("p/", "por", "metro").
 const SALE_MODE_TAG_CORE = String.raw`(?:p(?:\.\s*[/\-–]?\s*|\s*[/\-–]\s*|\s+)|por(?:\s*[/\-–]\s*|\s+))metro`;
 
-// Lookarounds Unicode (\p{L}\p{N}) no lugar de \b porque \b em JS é ASCII-only
-// e trataria letras acentuadas como fronteira de palavra (ex.: "p/ metroção").
+// Lookarounds Unicode (\p{L}\p{N}\p{M}) no lugar de \b porque \b em JS é ASCII-only
+// e trataria letras acentuadas como fronteira de palavra (ex.: "p/ metroção");
+// \p{M} cobre marcas combinantes em Unicode decomposto (NFD), evitando cortar
+// antes de um acento combinante (ex.: "p/ metrô" em NFD → "p/ metro\u0302").
 // Também casa a tag inteiramente envolvida por parênteses/colchetes para não deixar
 // delimitadores vazios ("()" ou "[]") onde a tag saiu.
 const SALE_MODE_TAG_RE = new RegExp(
-  String.raw`\(\s*${SALE_MODE_TAG_CORE}\s*\)|\[\s*${SALE_MODE_TAG_CORE}\s*\]|(?<![\p{L}\p{N}])${SALE_MODE_TAG_CORE}(?![\p{L}\p{N}])`,
+  String.raw`\(\s*${SALE_MODE_TAG_CORE}\s*\)|\[\s*${SALE_MODE_TAG_CORE}\s*\]|(?<![\p{L}\p{N}\p{M}])${SALE_MODE_TAG_CORE}(?![\p{L}\p{N}\p{M}])`,
   "iu"
 );
 
@@ -29,8 +31,10 @@ const LEADING_SEP = /^[\s\-–—|·,]*([\-–—|·,])(\s*)/;
 const OPEN_GROUP_END = /^([\s\S]*?)([(\[])[\s\-–—|·,]*$/;
 const CLOSE_GROUP_START = /^[\s\-–—|·,]*([)\]])([\s\S]*)$/;
 
-const ENDS_WITH_ALNUM = new RegExp(String.raw`[\p{L}\p{N}]$`, "u");
-const STARTS_WITH_ALNUM = new RegExp(String.raw`^[\p{L}\p{N}]`, "u");
+// Inclui \p{M} para reconhecer palavras em NFD terminadas em marca combinante
+// (ex.: "Café(p/ metro)32mm" em NFD) e não fundir acento órfão no lado direito.
+const ENDS_WITH_ALNUM = new RegExp(String.raw`[\p{L}\p{N}\p{M}]$`, "u");
+const STARTS_WITH_ALNUM = new RegExp(String.raw`^[\p{L}\p{N}\p{M}]`, "u");
 
 function formatKeptSeparator(
   leftBase: string,

@@ -195,4 +195,48 @@ describe("stripSaleModeTagFromName (#793)", () => {
       expect(stripSaleModeTagFromName("   ")).toBe("");
     });
   });
+
+  describe("preservação de Unicode decomposto (NFD)", () => {
+    it.each([
+      ["p/ metrô em NFD (reprodução B1)", "Fita p/ metrô".normalize("NFD")],
+      ["por metrô em NFD", "Fita por metrô".normalize("NFD")],
+      ["(p/ metrô) em NFD", "Fita (p/ metrô)".normalize("NFD")],
+      ["letra acentuada em NFD antes de p/ metro (lookbehind)", "Tôp/ metro 32mm".normalize("NFD")],
+      ["p/ metroção em NFD", "Fita p/ metroção".normalize("NFD")],
+    ])("mantém inalterado sem normalizar: %s", (_label, input) => {
+      expect(stripSaleModeTagFromName(input)).toBe(input);
+    });
+
+    it.each([
+      [
+        "tag no fim com acentos em NFD preservados exatamente",
+        "Fita Nova Eva Lilás 32mm × 100m p/ metro".normalize("NFD"),
+        "Fita Nova Eva Lilás 32mm × 100m".normalize("NFD"),
+      ],
+      [
+        "tag após separador com acento em NFD preservado exatamente",
+        "Plástica 32mm Cromus - p/ metro".normalize("NFD"),
+        "Plástica 32mm Cromus".normalize("NFD"),
+      ],
+      [
+        "preserva p/ metrô em NFD e remove apenas a tag real p/ metro",
+        "Fita p/ metrô p/ metro".normalize("NFD"),
+        "Fita p/ metrô".normalize("NFD"),
+      ],
+      [
+        "insere espaço ao remover tag colada após palavra terminada em marca combinante NFD",
+        "Fita Café(p/ metro)32mm".normalize("NFD"),
+        "Fita Café 32mm".normalize("NFD"),
+      ],
+      [
+        "insere espaço ao remover tag entre colchetes após palavra em NFD",
+        "Fita Café[por metro]Azul".normalize("NFD"),
+        "Fita Café Azul".normalize("NFD"),
+      ],
+    ])("remove tag real mantendo forma NFD exata: %s", (_label, input, expected) => {
+      const result = stripSaleModeTagFromName(input);
+      expect(result).toBe(expected);
+      expect(stripSaleModeTagFromName(result)).toBe(result);
+    });
+  });
 });
