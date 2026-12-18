@@ -344,6 +344,32 @@ describe("resolveCashPricing — variantes", () => {
 });
 
 describe("resolveCashPricing — fitas (rolo fechado vs. aberta por metro)", () => {
+  it.each([undefined, 55])(
+    "rolo fechado com variante selecionada mantém o preço regular com cashRollPrice do pai = %s",
+    (cashRollPrice) => {
+      const variant = makeVariant({ price: 60, cashPrice: 2 });
+      const product = makeRibbon({ variants: [variant], cashRollPrice });
+
+      expect(resolveCashPricing(product, variant)).toEqual({
+        regularPrice: 60,
+        effectiveCashPrice: 60,
+        cashDiscountPrice: null,
+        hasCashDiscount: false,
+      });
+      expect(getUnitPriceForPaymentMethod(product, "pix", variant)).toBe(60);
+      expect(getUnitPriceForPaymentMethod(product, "cash", variant)).toBe(60);
+    }
+  );
+
+  it("fita aberta com variante selecionada usa o cashPrice da variante", () => {
+    const variant = makeVariant({ price: 2.5, cashPrice: 2 });
+    const product = makeRibbon({
+      variants: [variant],
+      ribbonInventory: { status: "ABERTO", remainingMeters: 40, totalRollMeters: 50 },
+    });
+    expect(resolveCashPricing(product, variant).cashDiscountPrice).toBe(2);
+  });
+
   it("rolo fechado usa cashRollPrice válido contra rollPrice", () => {
     const roll = makeRibbon({
       rollPrice: 60,

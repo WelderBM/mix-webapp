@@ -83,10 +83,12 @@ function getRawCandidateCashPrice(
     return undefined;
   }
 
-  // Variante selecionada usa exclusivamente o `cashPrice` próprio — variante
-  // sem `cashPrice` nunca herda desconto do produto pai.
+  const isClosedRoll =
+    product.type === "RIBBON" && product.ribbonInventory?.status === "FECHADO";
+
+  // A variante não tem cashRollPrice próprio e nunca herda o do pai.
   if (variant != null) {
-    return variant.cashPrice;
+    return isClosedRoll ? undefined : variant.cashPrice;
   }
 
   // Produto com variações sem variante selecionada não anuncia `cashPrice` do
@@ -97,7 +99,7 @@ function getRawCandidateCashPrice(
 
   if (product.type === "RIBBON") {
     // Rolo fechado usa apenas `cashRollPrice` e nunca cai para `cashPrice`.
-    if (product.ribbonInventory?.status === "FECHADO") {
+    if (isClosedRoll) {
       return product.cashRollPrice;
     }
     // Fita aberta (por metro) só aceita `cashPrice` explícito e nunca cai para
