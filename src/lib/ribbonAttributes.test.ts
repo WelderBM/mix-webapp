@@ -1059,3 +1059,45 @@ describe("classificação completa de evidências (#791, s2)", () => {
     expect(parseRibbonAttributes(descricao)).toEqual(expected);
   });
 });
+
+describe("disputa de dimensões em pares de fita", () => {
+  it.each([
+    ["FITA MAXI 32MM X 100 PECAS 100% POLIESTER AZUL", 32],
+    ["FITA MAXI 32 X 100 PECAS 100% POLIESTER AZUL", null],
+    ["FITA MAXI 32MM X 100 G 100% POLIESTER AZUL", 32],
+    ["Fita Maxi 32mm x 100 pct (100% poliester) Azul", 32],
+    ["Fita Maxi 32mm x 100 pct 100ml Azul", 32],
+    ["Fita Maxi 32mm x 100 pct 10cm Azul", 32],
+    ["Fita Maxi 32mm x 100 unids 50g Azul", 32],
+    ["FITA MAXI 32MM X 100 PECAS 32MM AZUL", 32],
+    ["Fita Maxi 32x100 pct 16mm Azul", 16],
+    ["FITA MAXI 32MM X 100 FOLHAS - 3 CORES AZUL", 32],
+    ["FITA MAXI 32MM X 100 FT 30CM AZUL", 32],
+    ["Fita Maxi 32mm X 100 ft - 3 cores Azul", 32],
+    ["FITA MAXI 32 X 100 FT 100% POLIESTER AZUL", null],
+  ] as const)("preserva unidade incompatível em %s", (nome, widthMm) => {
+    expect(parseRibbonAttributes(nome)).toMatchObject({ widthMm, lengthM: null });
+  });
+
+  it.each([
+    ["16 ou 32x100m", 100],
+    ["16/32x100m", 100],
+    ["16 a 32x100m", 100],
+    ["16 ou 25 ou 32x100m", 100],
+    ["16 ou 32x100mm", null],
+    ["16/32x100mm", null],
+    ["16mm ou 32x100", 100],
+    ["32x100 ou 16mm", 100],
+    ["16mm/32x100", 100],
+    ["16mm ou 32x100m", 100],
+    ["32x100m / 16mm", 100],
+    ["32mm 16x100", 100],
+    ["32mm 16x100mm", null],
+    ["16x100m 32mmx50m", null],
+    ["30x100mm ou 50", null],
+  ] as const)("mantém a disputa de largura em %s", (medidas, lengthM) => {
+    const result = parseRibbonAttributes(`Fita Maxi ${medidas} Azul`);
+    expect(result).toMatchObject({ widthMm: null, lengthM });
+    if (medidas.includes("/")) expect(result.color).toBe("Azul");
+  });
+});

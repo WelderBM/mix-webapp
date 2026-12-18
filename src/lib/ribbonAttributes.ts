@@ -429,6 +429,11 @@ function linksAlternatives(gap: string): boolean {
   return true;
 }
 
+// Uma disjunção explícita pode ligar o par inteiro a outra largura.
+// Obter o separador da língua evita tratar qualquer palavra como disjunção.
+const disjunction = new Intl.ListFormat("pt-BR", { type: "disjunction" })
+  .formatToParts(["1", "2"]).find(part => part.type === "literal")?.value.trim();
+
 function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[] {
   // Máscara de mesmo tamanho preserva os índices e impede atravessar códigos
   // e quantidades, inclusive quando há pontuação antes deles.
@@ -467,19 +472,39 @@ function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[]
   // através do x nem usar o fator de quantidade de 2x50m como medida.
   const linked = evidence.map((item, i) => i > 0 &&
     linksAlternatives(masked.slice(evidence[i - 1].end, item.start)));
-  for (const i of pending) {
+  // Da direita para a esquerda, para distinguir "25 ou 50" de "3 cores"
+  // antes de decidir se a palavra anterior liga medidas.
+  for (const i of [...pending].reverse()) {
     const item = evidence[i];
-    if (linked[i + 1]) item.right.unit = null;
-    else if (item.left == null) item.end = item.start;
+    const next = evidence[i + 1];
+    const target = next?.left ?? next?.right;
+    const connectsLength = next != null && next.left == null &&
+      (next.right.unit == null || next.right.unit === "m");
+    // Em "32x100 ou 16mm" o vínculo é entre larguras. Com uma
+    // palavra desconhecida, nem mesmo outra largura autoriza inferir metros.
+    const connectsWidth = target?.unit === "mm" && disjunction != null &&
+      masked.slice(item.end, next.start).trim().toLowerCase() === disjunction;
+    if (linked[i + 1] && (item.left == null || connectsLength || connectsWidth)) {
+      item.right.unit = null;
+    } else if (item.left == null) item.end = item.start;
   }
   for (const [i, item] of evidence.entries()) {
     const { left, right } = item;
-    if (left != null && right.unit == null && (left.unit === "mm" || (left.unit == null && hasLine))) {
-      // Em 16/32x100 com linha, a largura do par também participa da disputa.
-      if (left.unit == null && linked[i] && evidence[i - 1].left == null &&
-          evidence[i - 1].right.unit == null) left.unit = "mm";
-      right.unit = "m";
+    if (left == null) continue;
+    const prev = evidence[i - 1];
+    const next = evidence[i + 1];
+    const previousUnit = linked[i] ? (prev.left ?? prev.right).unit : null;
+    const widthBefore = linked[i] && (previousUnit == null || previousUnit === "mm");
+    const widthAfter = linked[i + 1] && (next.left ?? next.right).unit === "mm";
+    // Uma largura avulsa seguida diretamente de N x M metros já preenche
+    // a largura do rolo. Nesse formato N pode ser quantidade.
+    const factor = right.unit === "m" && prev != null && prev.left == null &&
+      prev.right.unit === "mm" && !masked.slice(prev.end, item.start).trim() && !widthAfter;
+    if (left.unit == null && right.unit !== "other" && !factor &&
+        (hasLine || right.unit === "mm" || widthBefore || widthAfter)) {
+      left.unit = "mm";
     }
+    if (left.unit === "mm" && right.unit == null) right.unit = "m";
   }
 
   // Resolver o bloco inteiro de avulsos entre âncoras, inclusive quando
@@ -501,7 +526,9 @@ function classifyDimensions(text: string, hasLine: boolean): DimensionEvidence[]
     const prev = evidence[i - 1];
     const next = evidence[i];
     const unit = prev.right.unit;
-    if (linked[i] && (unit === "mm" || unit === "m") && (next.left ?? next.right).unit === unit) {
+    const nextUnit = (next.left ?? next.right).unit;
+    const sameWidth = nextUnit === "mm" && prev.left?.unit === "mm";
+    if (linked[i] && (sameWidth || ((unit === "mm" || unit === "m") && nextUnit === unit))) {
       next.start = prev.end;
     }
   }
@@ -513,9 +540,8 @@ function unique<T>(values: Set<T>): T | null {
   return values.size === 1 ? [...values][0] : null;
 }
 
-function resolveDimensions(evidence: DimensionEvidence[], hasLine: boolean) {
+function resolveDimensions(evidence: DimensionEvidence[]) {
   const widths = new Set<number | null>();
-  const inferredWidths = new Set<number | null>();
   const lengths = new Set<number | null>();
   for (const { left, right } of evidence) {
     if (left == null) {
@@ -531,18 +557,11 @@ function resolveDimensions(evidence: DimensionEvidence[], hasLine: boolean) {
     } else if (left.unit === "m") {
       if (right.unit === "mm") widths.add(right.value);
       lengths.add(right.unit === "mm" || right.unit === "other" ? left.value : null);
-    } else if (left.unit === "other") {
-      if (right.unit === "m") lengths.add(right.value);
-    } else if (right.unit === "mm") {
-      // Convenção de unidade compartilhada em 30X100MM.
-      inferredWidths.add(left.value);
-    } else if (right.unit !== "other") {
-      if (hasLine) inferredWidths.add(left.value);
-      if (hasLine || right.unit === "m") lengths.add(right.value);
+    } else if (right.unit === "m") {
+      lengths.add(right.value);
     }
   }
-  // Uma quantidade em 2X50M não substitui largura expressa em mm.
-  return { widthMm: unique(widths.size ? widths : inferredWidths), lengthM: unique(lengths) };
+  return { widthMm: unique(widths), lengthM: unique(lengths) };
 }
 
 function removeEvidence(text: string, spans: Span[]): string {
@@ -658,7 +677,7 @@ export function parseRibbonAttributes(descricao: string): RibbonAttributes {
   const lineMatch = LINE_PATTERNS.find(([re]) => re.test(work));
   const line: RibbonLineName | null = lineMatch != null ? lineMatch[1] : null;
 
-  const { widthMm, lengthM } = resolveDimensions(dimensions, line != null);
+  const { widthMm, lengthM } = resolveDimensions(dimensions);
   const tokens = cleanSegment(work);
 
   const colorResult = extractTrailingColor(tokens);
