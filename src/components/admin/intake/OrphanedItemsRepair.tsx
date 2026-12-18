@@ -52,8 +52,8 @@ export function OrphanedItemsRepair({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>Apagou produtos da loja? Devolva os itens deles para a fila.</span>
           <Button variant="outline" className="h-11" onClick={check} disabled={busy}>
-            {busy && <Loader2 className="mr-2 animate-spin" size={16} />}
-            Conferir produtos apagados
+            {busy && <Loader2 aria-hidden="true" className="mr-2 animate-spin" size={16} />}
+            {busy ? "Conferindo…" : "Conferir produtos apagados"}
           </Button>
         </div>
       ) : orphans.length === 0 ? (
@@ -65,8 +65,8 @@ export function OrphanedItemsRepair({
             produto foi apagado da loja.
           </span>
           <Button className="h-11" onClick={reopen} disabled={busy}>
-            {busy && <Loader2 className="mr-2 animate-spin" size={16} />}
-            Devolver para a fila
+            {busy && <Loader2 aria-hidden="true" className="mr-2 animate-spin" size={16} />}
+            {busy ? "Devolvendo para a fila…" : "Devolver para a fila"}
           </Button>
         </div>
       )}
