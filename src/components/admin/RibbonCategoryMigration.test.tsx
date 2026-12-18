@@ -48,6 +48,18 @@ describe("RibbonCategoryMigration (#453)", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("mostra o progresso e desabilita o botão enquanto grava (#857)", async () => {
+    updateDoc.mockImplementationOnce(() => new Promise(() => {}));
+    render(<RibbonCategoryMigration products={[fita]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Padronizar categoria (1)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Aplicar em 1 fitas" }));
+
+    await waitFor(() => expect(updateDoc).toHaveBeenCalled());
+    const button = screen.getByRole("button", { name: "Aplicando em 1 fitas…" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Aplicar em 1 fitas" })).toBeNull();
+  });
+
   it("sem nada para mudar, o botão não aparece", () => {
     render(<RibbonCategoryMigration products={[]} />);
     expect(screen.queryByRole("button")).toBeNull();
