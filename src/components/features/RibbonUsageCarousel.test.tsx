@@ -53,6 +53,27 @@ describe("RibbonUsageCarousel", () => {
     expect(docMock).toHaveBeenCalledWith({}, "settings", "ribbonUsagePhotos");
   });
 
+  it.each([1, 2])("com %i foto(s), não renderiza as setas", async (count) => {
+    await renderPhotos(count);
+    expect(screen.queryByLabelText("Foto anterior")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Próxima foto")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { count: 3, hidden: "sm:hidden" },
+    { count: 4, hidden: "lg:hidden" },
+    { count: 5, hidden: null },
+  ])("com $count fotos, exibe as setas nos tamanhos previstos", async ({ count, hidden }) => {
+    await renderPhotos(count);
+    const controls = screen.getByRole("button", { name: "Foto anterior" }).parentElement;
+    expect(screen.getByRole("button", { name: "Próxima foto" }).parentElement).toBe(controls);
+    expect(controls).toHaveClass("flex");
+    expect(controls).not.toHaveClass("hidden");
+    if (hidden) expect(controls).toHaveClass(hidden);
+    if (hidden !== "sm:hidden") expect(controls).not.toHaveClass("sm:hidden");
+    if (hidden !== "lg:hidden") expect(controls).not.toHaveClass("lg:hidden");
+  });
+
   it.each([
     {
       count: 1,
