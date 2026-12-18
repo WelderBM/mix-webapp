@@ -24,7 +24,11 @@ describe("SobrePage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /Sobre a Mix Novidades/i })
     ).toBeTruthy();
-    expect(screen.getByText(/22 anos/)).toBeTruthy();
+    expect(screen.getByText(/mais de 23 anos/i)).toBeTruthy();
+    expect(screen.getByText(/desde 2003/i)).toBeTruthy();
+    expect(screen.queryByText(/22 anos/i)).toBeNull();
+    expect(SobrePageModule.metadata.description).toMatch(/mais de 23 anos/i);
+    expect(SobrePageModule.metadata.description).not.toMatch(/22 anos/i);
     expect(screen.getByText(/Rua Pedro Aldemar Bantim, 945/)).toBeTruthy();
     expect(screen.getByText(/69314-543/)).toBeTruthy();
     expect(screen.getByText(/\+55 95 98424-4194/)).toBeTruthy();
