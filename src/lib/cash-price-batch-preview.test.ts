@@ -63,6 +63,70 @@ describe("cash-price-batch-preview (#521 fatia 1 / #782)", () => {
     });
   });
 
+  describe("precisão em centavos", () => {
+    it.each([
+      [{ fixedPrice: 10.000000000005 }, "invalid_fixed_price"],
+      [{ fixedPrice: 0.009999999995 }, "invalid_fixed_price"],
+      [{ amountReduction: 10.000000000005 }, "invalid_amount_reduction"],
+    ] as const)("rejeita fração em %o sem gerar registro", (proposal, reasonCode) => {
+      const result = buildCashPriceBatchPreview({
+        items: [makeItem({ id: "a", regularPrice: 20 })],
+        selectedIds: ["a"],
+        proposal,
+      });
+      expect(result.items[0]).toMatchObject({ status: "invalid", applicable: false, reasonCode });
+      expect(result.items[0].reasonMessage).toContain("centavo");
+      expect(result.auditRecord.entries).toHaveLength(0);
+    });
+
+    it.each([
+      { currentCashPrice: 10.000000000005 },
+      { currentRegularPrice: 20.000000000005 },
+    ])("detecta conflito na releitura %o", (reread) => {
+      const result = buildCashPriceBatchPreview({
+        items: [makeItem({ id: "a", regularPrice: 20, previousCashPrice: 10, ...reread })],
+        selectedIds: ["a"],
+        proposal: { fixedPrice: 9 },
+      });
+      expect(result.items[0]).toMatchObject({ status: "conflict", applicable: false });
+      expect(result.auditRecord.entries).toHaveLength(0);
+    });
+
+    it("aplica o teto antes de converter para centavos", () => {
+      const result = buildCashPriceBatchPreview({
+        items: [
+          makeItem({ id: "a", regularPrice: 100_000_000 }),
+          makeItem({ id: "b", regularPrice: 100_000_000.0000001 }),
+        ],
+        selectedIds: ["a", "b"],
+        proposal: { fixedPrice: 10 },
+      });
+      expect(result.items[0]).toMatchObject({ status: "valid", regularPrice: 100_000_000 });
+      expect(result.items[1]).toMatchObject({ applicable: false, reasonCode: "invalid_regular_price" });
+      expect(result.auditRecord.entries).toHaveLength(1);
+    });
+
+    it.each([
+      [50.00000000001, 0.01, 0.02],
+      [50, 0.02, 0.01],
+      [49.99999999999, 0.02, 0.01],
+    ])("arredonda três centavos com redução de %s%%", (percentReduction, proposedCashPrice, savings) => {
+      const result = buildCashPriceBatchPreview({
+        items: [makeItem({ id: "a", regularPrice: 0.03 })],
+        selectedIds: ["a"],
+        proposal: { percentReduction },
+      });
+      expect(result.items[0]).toMatchObject({ status: "valid", proposedCashPrice, savings });
+    });
+
+    it("mantém a precisão do percentual no teto", () => {
+      // Desconto exato em centavos = percentual × 10^8 = 5.000.000.000,500001.
+      // Restam 4.999.999.999,499999 centavos, abaixo da metade.
+      expect(calculatePercentReducedCashPrice(100_000_000, 50.00000000500001))
+        .toBe(49_999_999.99);
+    });
+  });
+
   describe("proposta de valor fixo", () => {
     it("preserva o valor fixo exato sem arredondamento e calcula economia precisa", () => {
       const result = buildCashPriceBatchPreview({

@@ -16,8 +16,9 @@
 //   são REJEITADAS com motivo explícito, sem arredondamento silencioso.
 // - Para evitar falsos positivos causados por ruído binário IEEE-754 (ex.: `0.1 + 0.2`,
 //   `19.99 - 2`, `10.1 - 10.09`, `0.29`), a validação quantiza em centavos inteiros com
-//   tolerância estrita (`max(1e-9, |centavos| * Number.EPSILON * 16)`, até R$ 100.000.000,00)
-//   e rejeita qualquer valor estritamente positivo menor que 1 centavo.
+//   tolerância de max(1e-12, |centavos inteiros| * Number.EPSILON * 2) centavo.
+//   Dentro dessa margem, uma fração é indistinguível de ruído em number. Acima, é rejeitada.
+//   O teto de R$ 100.000.000,00 vale antes da tolerância. Positivos nunca viram zero.
 // - Valor fixo (`fixedPrice`): preservado exatamente nos centavos informados (sem arredondar).
 // - Redução em reais (`amountReduction`): subtração inteira exata em centavos (`regular - amount`).
 // - Redução percentual (`percentReduction`): arredondamento determinístico meio-para-cima
@@ -177,11 +178,6 @@ export interface CashPriceBatchPreviewResult {
   readonly summary: CashPriceBatchSummary;
 }
 
-interface ParsedDecimal {
-  readonly int: number;
-  readonly scale: number;
-}
-
 type ExactCentsParseResult =
   | { readonly ok: true; readonly cents: number }
   | {
@@ -231,16 +227,10 @@ type ResolvedProposal =
     };
 
 /**
- * Tolerância determinística em centavos para absorver exclusivamente ruído binário
- * IEEE-754 (ex.: `0.1 + 0.2`, `10.1 - 10.09`, `19.99 - 2`, `0.29 * 100`), mantendo
- * rejeição estrita de frações reais de centavo (ex.: `12.345`, `0.005`, `10.001`).
+ * O piso cobre o ruído de subtrações como 10.1 - 10.09, mesmo com resultado pequeno.
  */
-const CENT_FLOAT_ABS_TOLERANCE = 1e-9;
+const CENT_FLOAT_ABS_TOLERANCE = 1e-12;
 
-/**
- * Teto seguro em centavos (R$ 100.000.000,00) que garante precisão sub-milésimo de
- * centavo em IEEE-754 e evita overflow nas multiplicações inteiras de percentual.
- */
 const MAX_EXACT_MONETARY_CENTS = 10_000_000_000;
 
 export function isCashPriceBatchUnit(
@@ -272,14 +262,12 @@ function parseExactCents(
       : { ok: false, error: "not_positive" };
   }
 
-  const scaled = value * 100;
-  const roundedCents = Math.round(scaled);
-  if (
-    !Number.isSafeInteger(roundedCents) ||
-    roundedCents > MAX_EXACT_MONETARY_CENTS
-  ) {
+  if (value > MAX_EXACT_MONETARY_CENTS / 100) {
     return { ok: false, error: "out_of_range" };
   }
+
+  const scaled = value * 100;
+  const roundedCents = Math.round(scaled);
 
   // Qualquer número estritamente positivo que arredondaria para 0 centavos
   // (ex.: 0.001, 0.004, 1e-12) tem fração de centavo e não pode virar 0.
@@ -289,7 +277,7 @@ function parseExactCents(
 
   const tolerance = Math.max(
     CENT_FLOAT_ABS_TOLERANCE,
-    Math.abs(roundedCents) * Number.EPSILON * 16
+    Math.abs(roundedCents) * Number.EPSILON * 2
   );
   if (Math.abs(scaled - roundedCents) > tolerance) {
     return { ok: false, error: "fractional_cent" };
@@ -319,52 +307,6 @@ function classifyOptionalPrice(value: unknown): OptionalPriceSnapshot {
   return { kind: "invalid", reason: "not_finite_or_negative" };
 }
 
-function parseNonNegativeDecimal(value: number): ParsedDecimal | null {
-  if (!Number.isFinite(value) || value < 0) {
-    return null;
-  }
-  if (value === 0) {
-    return { int: 0, scale: 0 };
-  }
-
-  const raw = value.toString();
-  const [mantissa, expStr] = raw.split(/[eE]/);
-  const exponent = expStr != null ? Number.parseInt(expStr, 10) : 0;
-  if (!Number.isFinite(exponent)) {
-    return null;
-  }
-
-  const parts = mantissa.split(".");
-  const intPart = parts[0] != null ? parts[0] : "";
-  const fracPart = parts[1] != null ? parts[1] : "";
-  let digits = `${intPart}${fracPart}`;
-  let scale = fracPart.length - exponent;
-
-  if (scale < 0) {
-    if (-scale > 15) {
-      return null;
-    }
-    digits = `${digits}${"0".repeat(-scale)}`;
-    scale = 0;
-  }
-
-  while (scale > 0 && digits.endsWith("0")) {
-    digits = digits.slice(0, -1);
-    scale -= 1;
-  }
-
-  digits = digits.replace(/^0+/, "");
-  if (digits.length === 0) {
-    return { int: 0, scale: 0 };
-  }
-
-  const intVal = Number(digits);
-  if (!Number.isSafeInteger(intVal)) {
-    return null;
-  }
-  return { int: intVal, scale };
-}
-
 function calculatePercentReducedCashPriceCents(
   regularCents: number,
   percentReduction: number
@@ -381,27 +323,17 @@ function calculatePercentReducedCashPriceCents(
     return null;
   }
 
-  const parsedPercent = parseNonNegativeDecimal(percentReduction);
+  // A representação decimal de number define a proposta. Para 0 < p < 100,
+  // a notação científica só ocorre com expoente negativo (ex.: 1.2e-7).
+  const [mantissa, exponent = "0"] = percentReduction.toString().split("e");
+  const [whole, fraction = ""] = mantissa.split(".");
+  const scale = fraction.length - Number(exponent);
+  const discount = BigInt(whole + fraction);
+  const denominator = BigInt("100" + "0".repeat(scale));
+  const numerator = BigInt(regularCents) * (denominator - discount);
 
-  if (parsedPercent != null && parsedPercent.scale <= 10) {
-    const percentFactor = 10 ** parsedPercent.scale;
-    const complement = 100 * percentFactor - parsedPercent.int;
-    const denom = 100 * percentFactor;
-    const numerator = regularCents * complement;
-
-    if (
-      Number.isSafeInteger(complement) &&
-      Number.isSafeInteger(denom) &&
-      Number.isSafeInteger(numerator) &&
-      numerator <= Math.floor((Number.MAX_SAFE_INTEGER - denom) / 2) &&
-      denom <= Math.floor(Number.MAX_SAFE_INTEGER / 2)
-    ) {
-      return Math.floor((numerator * 2 + denom) / (denom * 2));
-    }
-  }
-
-  const rawCents = (regularCents * (100 - percentReduction)) / 100;
-  return Math.floor(rawCents + 0.5 + 1e-12);
+  // Denominador sempre par. Somar metade antes da divisão inteira dá half-up.
+  return Number((numerator + denominator / BigInt(2)) / denominator);
 }
 
 /**
