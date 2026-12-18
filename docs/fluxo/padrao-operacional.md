@@ -12,6 +12,8 @@ Antes de despachar trabalho, releia o padrão, execute o comando abaixo na raiz 
 node scripts/mami/padrao-operacional.mjs validar
 ```
 
+O [despachante](../mami/despachante.md) revalida o texto integral enviado em `padraoTexto` a cada ciclo. Registre a versão e o SHA-256 do relatório na issue. Sem o texto, o despacho fica bloqueado.
+
 Se a validação falhar, inclusive por vencimento, suspenda novos despachos e escale o problema antes de retomar.
 
 ## Regras vivas

@@ -157,7 +157,7 @@ function trocar(nome, itens, alvo, novo) {
 const objeto = (valor) => valor != null && typeof valor === "object" && !Array.isArray(valor);
 
 // Despacho regulado (#704): consulta o ciclo antes de marcar a fila.
-// `regulacao` = { leituras, conversoes?, estadoAnterior?,
+// `regulacao` = { padraoTexto, leituras, conversoes?, estadoAnterior?,
 // idadeMaximaLeituraMin?, tarefa: { prioridade, custoEstimadoPct?, tipo?,
 // essencial? }, contrato: { despacho, reservas?, confirmacao?,
 // checkpoints?, retorno? } }. O contrato é obrigatório e o ciclo roda com
@@ -198,7 +198,7 @@ export function despachar(nome, itens, { ref, agente, regulacao } = {}, agora = 
     }
   }
   const ciclo = regularCiclo({
-    agora, leituras: regulacao.leituras, tarefas: [tarefa],
+    agora, padraoTexto: regulacao.padraoTexto, leituras: regulacao.leituras, tarefas: [tarefa],
     conversoes: regulacao.conversoes, estadoAnterior: regulacao.estadoAnterior,
     idadeMaximaLeituraMin: regulacao.idadeMaximaLeituraMin, exigirContrato: true,
   });
@@ -207,7 +207,7 @@ export function despachar(nome, itens, { ref, agente, regulacao } = {}, agora = 
     // A negativa também devolve o estado do ciclo (histerese) no erro,
     // para o coordenador persistir mesmo quando nada foi despachado.
     const erro = new Error("despacho barrado: " + decisao.motivo);
-    erro.ciclo = { decisao, estado: ciclo.estado, restrito: ciclo.restrito };
+    erro.ciclo = { decisao, padrao: ciclo.padrao, estado: ciclo.estado, restrito: ciclo.restrito };
     throw erro;
   }
   const item = {
@@ -227,7 +227,7 @@ export function despachar(nome, itens, { ref, agente, regulacao } = {}, agora = 
   return {
     itens: trocar(nome, itens, alvo, item), proxima: item,
     bloqueadas: resumir(itens).bloqueadas,
-    ciclo: { decisao, estado: ciclo.estado, restrito: ciclo.restrito },
+    ciclo: { decisao, padrao: ciclo.padrao, estado: ciclo.estado, restrito: ciclo.restrito },
     contrato: decisao.contrato, log: [log],
   };
 }
@@ -584,7 +584,7 @@ if (process.argv[1] != null && path.resolve(process.argv[1]) === fileURLToPath(i
   } catch (erro) {
     console.error(JSON.stringify({
       ok: false, erro: erro.message,
-      ...(erro.ciclo ? { cicloEstado: erro.ciclo.estado } : {}),
+      ...(erro.ciclo ? { cicloEstado: erro.ciclo.estado, padrao: erro.ciclo.padrao } : {}),
     }));
     process.exitCode = 2;
   }

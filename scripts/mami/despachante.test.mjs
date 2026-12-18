@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +11,10 @@ import {
   planejarReconsultas, recalibrarConversao, regularCiclo, salvarEstado,
 } from "./despachante.mjs";
 
+const padraoTexto = JSON.stringify({
+  versao: 1, cadenciaReconciliacaoHoras: 6, dataReavaliacao: "2099-12-31",
+  passos: [{ id: "revisar", titulo: "Revisar", dono: "Ana", prazo: "2099-12-31" }],
+});
 const agora = "2026-12-13T12:00:00.000Z";
 const reset = "2026-12-13T13:00:00.000Z";
 const opcoes = { lidoEm: agora };
@@ -37,7 +42,7 @@ describe("leituras das rotas", () => {
       { agente: "agy-claude-gpt", semanal: { restantePct: 40 }, janela5h: { restantePct: 100, resetEm: "2026-12-13T17:00:00.000Z", resetEstimado: true } },
     ]);
     const agente = leituras[1].agente;
-    expect(regularCiclo({ agora, leituras, conversoes: { [agente]: 10 },
+    expect(regularCiclo({ padraoTexto, agora, leituras, conversoes: { [agente]: 10 },
       tarefas: [{ agente, id: "x", prioridade: "P1" }] }).despachos[0].permitido).toBe(true);
     const parcial = parseAgyUsage(agy.replace("100%", "99%"), opcoes);
     expect(parcial[1].janela5h.resetEm).toBeNull();
@@ -95,7 +100,7 @@ const saldo = (pct, lidoEm = agora, resetEm = reset) => ({
   semanal: { restantePct: 58 - (100 - pct) / 10, resetEm: "2026-12-20T12:00:00Z" },
   janelasAteResetSemanal: 10,
 });
-const base = { agora, leituras: [saldo(90)], conversoes: { codex: 10 }, tarefas: [comum, essencial] };
+const base = { padraoTexto, agora, leituras: [saldo(90)], conversoes: { codex: 10 }, tarefas: [comum, essencial] };
 const pastas = [];
 async function arquivo() {
   const dir = await mkdtemp(join(tmpdir(), "despachante-"));
@@ -562,6 +567,37 @@ describe("contrato de despacho no ciclo (#704)", () => {
       { leituras: [saldo(90, "2026-12-13T11:44Z")] }).despachos[0];
     expect(velha.permitido).toBe(false);
     expect(velha.motivo).toContain("frescor");
+  });
+});
+
+describe("padrão operacional", () => {
+  it("revalida o texto exato a cada ciclo, inclusive com estado anterior", () => {
+    const inicial = regularCiclo(base);
+    const texto = padraoTexto + "\r\n";
+    const r = regularCiclo({ ...base, estadoAnterior: inicial.estado, padraoTexto: texto });
+    expect(r.padrao).toEqual({ ok: true, versao: 1, sha256: createHash("sha256").update(texto).digest("hex") });
+    expect(r.padrao.sha256).not.toBe(inicial.padrao.sha256);
+    expect(r.despachos.every(d => d.permitido)).toBe(true);
+  });
+
+  it.each([
+    [undefined, "padrao-ausente"],
+    ["{", "json-invalido"],
+    [padraoTexto.replace("2099-12-31", "2026-12-12"), "data-vencida"],
+    [padraoTexto.replace("Ana", "Ana e Bia"), "dono-multiplo"],
+    [padraoTexto.replace('"dono":"Ana",', ""), "chave-faltante"],
+    [padraoTexto.replace(',"prazo":"2099-12-31"', ""), "chave-faltante"],
+  ])("bloqueia o lote inclusive P0 (caso %#)", (texto, codigo) => {
+    const r = regularCiclo({ ...base, padraoTexto: texto });
+    expect(r).toMatchObject({ restrito: true, padrao: { ok: false, erros: [{ codigo }] } });
+    expect(r.despachos.map(d => d.permitido)).toEqual([false, false]);
+    expect(r.agentes.codex.despachos[0].motivo).toContain(codigo);
+  });
+
+  it("vence à meia-noite de Boa Vista", () => {
+    const ciclo = agora => regularCiclo({ agora, leituras: [], padraoTexto: padraoTexto.replaceAll("2099-12-31", "2026-12-13") });
+    expect(ciclo("2026-12-14T03:59Z").padrao.ok).toBe(true);
+    expect(ciclo("2026-12-14T04:00Z").padrao.erros.map(e => e.codigo)).toEqual(["data-vencida", "prazo-vencido"]);
   });
 });
 
