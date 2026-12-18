@@ -85,7 +85,7 @@ export function SystemPasswordPrompt({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Lock size={18} /> Área restrita
+            <Lock size={18} aria-hidden="true" /> Área restrita
           </DialogTitle>
           <DialogDescription className="sr-only">
             Digite a senha do sistema para continuar.
@@ -103,7 +103,10 @@ export function SystemPasswordPrompt({
           <DialogFooter>
             <Button type="submit" disabled={loading} className="w-full">
               {loading ? (
-                <Loader2 className="animate-spin" size={16} />
+                <>
+                  <Loader2 className="animate-spin" size={16} aria-hidden="true" />
+                  Conferindo a senha…
+                </>
               ) : (
                 "Entrar"
               )}
