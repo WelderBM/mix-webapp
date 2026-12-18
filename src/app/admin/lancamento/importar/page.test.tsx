@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { onAuthStateChanged } from "firebase/auth";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { analyzeNoturnoRows } from "@/lib/intake/noturno";
@@ -16,10 +17,10 @@ vi.mock("next/navigation", () => {
   return { useRouter: () => router };
 });
 vi.mock("firebase/auth", () => ({
-  onAuthStateChanged: (_: unknown, notify: (user: object) => void) => {
+  onAuthStateChanged: vi.fn((_: unknown, notify: (user: object) => void) => {
     notify({ uid: "admin" });
     return () => {};
-  },
+  }),
 }));
 vi.mock("@/components/admin/SystemPasswordGate", () => ({
   useSystemToolsUnlocked: () => ({ unlocked: true }),
@@ -95,4 +96,10 @@ it("PDF sem rodapé de total é tratado como parcial: não marca ausentes fora d
   expect(setDoc).toHaveBeenCalledWith("intake_meta/import", { lastDirectoryImportAt: "agora" }, { merge: true });
   expect(setDoc.mock.calls.map(([path]) => path)).not.toContain("settings/stockMeta");
   expect(setDoc.mock.calls.map(([path]) => path)).not.toContain("settings/balloonStock");
+});
+
+it("anuncia a verificação de acesso enquanto aguarda a autenticação", () => {
+  vi.mocked(onAuthStateChanged).mockImplementationOnce(() => vi.fn());
+  render(<NoturnoImportPage />);
+  expect(screen.getByRole("status").textContent).toBe("Verificando seu acesso…");
 });
