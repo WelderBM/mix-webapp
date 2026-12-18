@@ -134,6 +134,31 @@ describe("NaturaPage", () => {
     }
   });
 
+  it.each([{ sections: [] }, { sections: [createNaturaSection(false)] }])(
+    "sem seções ativas, o hero oferece apenas o CTA principal de WhatsApp (#811) [$#]",
+    async ({ sections }) => {
+      mockGetDoc.mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ sections }),
+      } as never);
+      const number = "+55 (95) 99999-0000";
+      mockGetStoreWhatsAppNumber.mockResolvedValueOnce(number);
+      render(await NaturaPage());
+
+      const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
+      expect(within(hero).queryByText("Ver Produtos Natura")).toBeNull();
+      expect(hero.querySelector('a[href="#produtos"]')).toBeNull();
+      const link = within(hero).getByRole("link");
+      expect(link.textContent?.trim()).toBe("Falar no WhatsApp");
+      expect(link.getAttribute("href")).toBe(
+        storeWhatsAppUrl(number, pageHelloText(`${SITE_URL}/natura`))
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.classList.contains("bg-[#E3141E]")).toBe(true);
+    }
+  );
+
   it("estado vazio da vitrine renderiza link Falar no WhatsApp com URL da loja e alvo >= 44px (#734)", async () => {
     mockGetStoreWhatsAppNumber.mockResolvedValueOnce("+55 (95) 99999-0000");
     const jsx = await NaturaPage();
@@ -185,6 +210,10 @@ describe("NaturaPage", () => {
       .closest("section");
     expect(heroSection).not.toBeNull();
     expect(heroSection).not.toBe(productsSection);
+    const productsLink = within(heroSection!).getByRole("link", {
+      name: "Ver Produtos Natura",
+    });
+    expect(productsLink.getAttribute("href")).toBe("#produtos");
     const heroWhatsappLink = within(heroSection!).getByRole("link", {
       name: /Falar no WhatsApp/i,
     });
