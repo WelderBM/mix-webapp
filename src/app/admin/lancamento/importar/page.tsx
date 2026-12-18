@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Directory } from "./Directory";
+import { pendingTaxonomyItems, reconciledImportItems } from "./reconcile";
 import { partial, Preview, type Report } from "./Report";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -68,6 +69,7 @@ interface Analysis {
   report: Report;
   fileName: string;
   items: IntakeSourceFields[];
+  reconciled: IntakeItem[];
   existing: Map<string, IntakeItem>;
   // Quando a fila foi lida (relógio do aparelho), para a releitura parcial.
   readAt: number;
@@ -127,11 +129,10 @@ async function computeImport(
     );
   }
   const merge = mergeIntake(existing, items, !partial(report));
-  const stockSync = computeStockSync(
-    existing,
-    applyWrites(existing, merge.writes),
-  );
-  return { existing, readAt, merge, stockSync };
+  const queue = applyWrites(existing, merge.writes);
+  const reconciled = reconciledImportItems(items, queue);
+  const stockSync = computeStockSync(existing, queue);
+  return { existing, readAt, merge, queue, reconciled, stockSync };
 }
 
 export default function NoturnoImportPage() {
@@ -160,7 +161,7 @@ export default function NoturnoImportPage() {
   }, [user]);
 
   const balloonSurvey = useMemo(
-    () => (analysis && !partial(analysis.report) && balloonConfig ? surveyCatalog(analysis.items, balloonConfig) : null),
+    () => (analysis && !partial(analysis.report) && balloonConfig ? surveyCatalog(analysis.reconciled, balloonConfig) : null),
     [analysis, balloonConfig],
   );
 
@@ -193,10 +194,7 @@ export default function NoturnoImportPage() {
   // Varredura pós-importação (#232): só o que ainda vai ser lançado.
   const taxonomy = useMemo(() => {
     if (!analysis) return null;
-    const pending = analysis.items.filter(
-      (i) => (analysis.existing.get(i.sourceCode)?.status ?? "pendente") === "pendente",
-    );
-    return planTaxonomy(pending, categories);
+    return planTaxonomy(pendingTaxonomyItems(analysis.reconciled), categories);
   }, [analysis, categories]);
 
   async function createMissingTaxonomy(plan: TaxonomyPlan) {
@@ -251,8 +249,18 @@ export default function NoturnoImportPage() {
         parsed: rows.length,
         duplicates: rows.length - items.length,
       };
-      const plan = await computeImport(items, report);
-      setAnalysis({ fileName: file.name, items, report, ...plan });
+      const { existing, readAt, merge, reconciled, stockSync } =
+        await computeImport(items, report);
+      setAnalysis({
+        fileName: file.name,
+        items,
+        reconciled,
+        report,
+        existing,
+        readAt,
+        merge,
+        stockSync,
+      });
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Não foi possível ler o arquivo.",
@@ -267,7 +275,7 @@ export default function NoturnoImportPage() {
     setProgress(0);
     try {
       // Recalcula com o estado ATUAL da fila (ver computeImport).
-      const { existing, merge, stockSync } = await computeImport(
+      const { merge, queue, reconciled, stockSync } = await computeImport(
         analysis.items,
         analysis.report,
         analysis,
@@ -321,9 +329,8 @@ export default function NoturnoImportPage() {
         await batch.commit();
         setProgress(Math.min(writes.length, i + BATCH_SIZE));
       }
-      const { applyWrites, buildIntakeSummary } =
+      const { buildIntakeSummary } =
         await import("@/lib/intake/summary");
-      const queue = applyWrites(existing, writes);
       const summary = buildIntakeSummary(queue.values());
       await setDoc(doc(db, "intake_meta", "summary"), {
         ...summary,
@@ -340,7 +347,7 @@ export default function NoturnoImportPage() {
       // Estoque dos balões para o montador da loja (cor esgotada some).
       if (balloonConfig && !partial(analysis.report)) {
         // chars: estoque de cada letra/número do foil, por cor.
-        const { stock, chars } = surveyCatalog(analysis.items, balloonConfig);
+        const { stock, chars } = surveyCatalog(reconciled, balloonConfig);
         await setDoc(doc(db, "settings", "balloonStock"), {
           stock,
           chars,
@@ -420,7 +427,7 @@ export default function NoturnoImportPage() {
 
   const m = analysis?.merge;
   const top = analysis
-    ? analysis.items
+    ? analysis.reconciled
         .filter((i) => i.suggestedStatus !== "bloqueado")
         .sort((a, b) => b.priority - a.priority)
         .slice(0, 8)
