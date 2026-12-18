@@ -107,7 +107,7 @@ interface Span {
   end: number;
 }
 
-const NEGATION = /\b(?:sem|n[aã]o(?:\s+(?:tem|possui|cont[eé]m|[eé]))?|livre de|aus[eê]ncia de)\s*[-(]?\s*$/i;
+const NEGATION = /\b(?:sem(?:\s+(?:o|a|nenhum|nenhuma))?|s\/|exceto|n[aã]o(?:\s+(?:tem|possui|cont[eé]m|[eé]))?|livre de|aus[eê]ncia de)\s*[-(]?\s*$/i;
 
 function classifyFinishes(text: string) {
   const spans: Span[] = [];
@@ -408,7 +408,7 @@ interface DimensionEvidence extends Span {
 function startsDescription(word: string, suffix: string): boolean {
   const key = normKey(word);
   if (BASE_COLORS.has(key) || key === "mae" || key === "fm" || key === "ou") return true;
-  if (/^off\s+white\b/i.test(suffix) || /^(?:sem|n[aã]o)\b/i.test(suffix)) return true;
+  if (/^off\s+white\b/i.test(suffix) || /^(?:(?:sem|exceto|n[aã]o)\b|s\/)/i.test(suffix)) return true;
   if (new RegExp(RE_LINE_OR_BRAND.source, "i").test(word)) return true;
   if (FINISH_PATTERNS.some(([re]) => re.exec(suffix)?.index === 0)) return true;
   const prefix = normKey(suffix.slice(0, 40)).replace(/\s+/g, " ");
@@ -436,14 +436,31 @@ function classifyDimensions(text: string): DimensionEvidence[] {
       scanner.lastIndex = end;
       if (token != null && startsDescription(token, text.slice(end + space.length))) unit = null;
     }
-    if (left == null && unit == null) continue;
     if (left == null && unit === "other" && !RE_KNOWN_UNIT.test(token)) {
       // Texto desconhecido continua disponível ao filtro conservador de modelo.
       end = match.index;
     }
     evidence.push({ left, right: { value: parsePositiveNumber(last), unit }, start: match.index, end });
   }
-  return evidence;
+
+  // Só alternativas explícitas compartilham unidade. O lado esquerdo de
+  // quantidade × medida nunca é candidato a número avulso.
+  for (let i = 1; i < evidence.length; i++) {
+    const prev = evidence[i - 1];
+    const next = evidence[i];
+    if (!/^\s*(?:ou|-)\s*$/i.test(text.slice(prev.end, next.start))) continue;
+
+    const before = prev.right;
+    const after = next.left ?? next.right;
+    // Em "32mmx100 ou 50", 100 já ocupa a posição de comprimento.
+    const unit = before.unit ?? (prev.left != null && prev.left.unit === "mm" ? "m" : after.unit);
+    if (unit !== "mm" && unit !== "m") continue;
+    if (prev.left == null && before.unit == null) before.unit = unit;
+    if (next.left == null && after.unit == null) after.unit = unit;
+    if (after.unit === unit) next.start = prev.end;
+  }
+  // Números ainda sem contexto podem pertencer a códigos de modelo (FM 03).
+  return evidence.filter(({ left, right }) => left != null || right.unit != null);
 }
 
 function unique<T>(values: Set<T>): T | null {
@@ -587,8 +604,6 @@ export function parseRibbonAttributes(descricao: string): RibbonAttributes {
     .replace(/\bfm\s*(\d+[a-z]?)\b/gi, "FM $1")
     .replace(/\s+/g, " ")
     .trim();
-
-
 
   const lineMatch = LINE_PATTERNS.find(([re]) => re.test(work));
   const line: RibbonLineName | null = lineMatch != null ? lineMatch[1] : null;
