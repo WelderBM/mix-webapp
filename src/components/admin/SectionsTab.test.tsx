@@ -49,15 +49,36 @@ function Harness({ initial }: { initial: StoreSettings }) {
 }
 
 describe("SectionsTab", () => {
+  it("identifica as ações de cada seção pelo título e pelo estado de visibilidade", () => {
+    const sections = [
+      makeSection({ id: "sec-1", title: "Vitrine A", isActive: true }),
+      makeSection({ id: "sec-2", title: "Vitrine B", isActive: false }),
+    ];
+    render(<Harness initial={makeSettings(sections)} />);
+
+    const names = [
+      'Ocultar a seção "Vitrine A" da home',
+      'Mostrar a seção "Vitrine B" na home',
+      ...sections.flatMap(({ title }) => [
+        `Editar a seção "${title}"`,
+        `Apagar a seção "${title}"`,
+        `Mover a seção "${title}" para cima`,
+        `Mover a seção "${title}" para baixo`,
+      ]),
+    ];
+    for (const name of names) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
+
   describe("exclusão de vitrine", () => {
     it("não remove a seção ao clicar na lixeira — só abre a confirmação", () => {
       const sections = [makeSection({ id: "sec-1", title: "Vitrine A" })];
       render(<Harness initial={makeSettings(sections)} />);
 
-      const trashButtons = screen
-        .getAllByRole("button")
-        .filter((b) => b.querySelector("svg.lucide-trash2"));
-      fireEvent.click(trashButtons[0]);
+      fireEvent.click(
+        screen.getByRole("button", { name: 'Apagar a seção "Vitrine A"' })
+      );
 
       // A seção continua na lista — exclusão não é imediata.
       expect(screen.getByText("Vitrine A")).toBeInTheDocument();
@@ -74,10 +95,9 @@ describe("SectionsTab", () => {
       ];
       render(<Harness initial={makeSettings(sections)} />);
 
-      const trashButtons = screen
-        .getAllByRole("button")
-        .filter((b) => b.querySelector("svg.lucide-trash2"));
-      fireEvent.click(trashButtons[0]);
+      fireEvent.click(
+        screen.getByRole("button", { name: 'Apagar a seção "Vitrine A"' })
+      );
 
       fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
 
@@ -89,10 +109,9 @@ describe("SectionsTab", () => {
       const sections = [makeSection({ id: "sec-1", title: "Vitrine A" })];
       render(<Harness initial={makeSettings(sections)} />);
 
-      const trashButtons = screen
-        .getAllByRole("button")
-        .filter((b) => b.querySelector("svg.lucide-trash2"));
-      fireEvent.click(trashButtons[0]);
+      fireEvent.click(
+        screen.getByRole("button", { name: 'Apagar a seção "Vitrine A"' })
+      );
       fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
       expect(screen.getByText("Vitrine A")).toBeInTheDocument();
@@ -107,10 +126,9 @@ describe("SectionsTab", () => {
       const sections = [makeSection({ id: "sec-1", title: "Vitrine A" })];
       render(<Harness initial={makeSettings(sections)} />);
 
-      const editButtons = screen
-        .getAllByRole("button")
-        .filter((b) => b.querySelector("svg.lucide-pencil"));
-      fireEvent.click(editButtons[0]);
+      fireEvent.click(
+        screen.getByRole("button", { name: 'Editar a seção "Vitrine A"' })
+      );
 
       const titleInput = screen.getByDisplayValue("Vitrine A");
       fireEvent.change(titleInput, {
@@ -132,7 +150,7 @@ describe("SectionsTab", () => {
       render(<Harness initial={makeSettings(sections)} />);
 
       fireEvent.click(
-        screen.getAllByRole("button", { name: "Mover seção para baixo" })[0]
+        screen.getByRole("button", { name: 'Mover a seção "Primeira" para baixo' })
       );
 
       const titles = screen
@@ -149,10 +167,10 @@ describe("SectionsTab", () => {
       render(<Harness initial={makeSettings(sections)} />);
 
       const upButtons = screen.getAllByRole("button", {
-        name: "Mover seção para cima",
+        name: /^Mover a seção ".+" para cima$/,
       });
       const downButtons = screen.getAllByRole("button", {
-        name: "Mover seção para baixo",
+        name: /^Mover a seção ".+" para baixo$/,
       });
 
       expect(upButtons[0]).toBeDisabled();
@@ -172,7 +190,7 @@ describe("SectionsTab", () => {
       expect(screen.queryByText("Inativo")).not.toBeInTheDocument();
 
       fireEvent.click(
-        screen.getByRole("button", { name: "Alternar Visibilidade" })
+        screen.getByRole("button", { name: 'Ocultar a seção "Vitrine A" da home' })
       );
 
       // Sem diálogo de confirmação envolvido — o badge muda na hora.

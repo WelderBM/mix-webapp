@@ -297,10 +297,10 @@ export function SectionsTab({
                     type="button"
                     onClick={() => moveSection(index, "up")}
                     disabled={index === 0}
-                    aria-label="Mover seção para cima"
+                    aria-label={`Mover a seção "${section.title}" para cima`}
                     className="h-11 w-11 flex items-center justify-center rounded-lg hover:text-blue-600 hover:bg-slate-100 disabled:opacity-30"
                   >
-                    <ArrowUp size={18} />
+                    <ArrowUp aria-hidden="true" size={18} />
                   </button>
                   <button
                     type="button"
@@ -308,10 +308,10 @@ export function SectionsTab({
                     disabled={
                       index === (settings.homeSections?.length || 0) - 1
                     }
-                    aria-label="Mover seção para baixo"
+                    aria-label={`Mover a seção "${section.title}" para baixo`}
                     className="h-11 w-11 flex items-center justify-center rounded-lg hover:text-blue-600 hover:bg-slate-100 disabled:opacity-30"
                   >
-                    <ArrowDown size={18} />
+                    <ArrowDown aria-hidden="true" size={18} />
                   </button>
                 </div>
               </div>
@@ -345,7 +345,11 @@ export function SectionsTab({
                 <Button
                   variant="ghost"
                   size="icon"
-                  title="Alternar Visibilidade"
+                  aria-label={
+                    section.isActive
+                      ? `Ocultar a seção "${section.title}" da home`
+                      : `Mostrar a seção "${section.title}" na home`
+                  }
                   onClick={() => {
                     const updated = {
                       ...section,
@@ -365,14 +369,15 @@ export function SectionsTab({
                   )}
                 >
                   {section.isActive ? (
-                    <Eye size={16} />
+                    <Eye aria-hidden="true" size={16} />
                   ) : (
-                    <Eye className="text-slate-300" size={16} />
+                    <Eye aria-hidden="true" className="text-slate-300" size={16} />
                   )}
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={`Editar a seção "${section.title}"`}
                   onClick={() => {
                     setEditingSection(withNormalizedSource(section));
                     setSelectedTemplate(section.type);
@@ -380,15 +385,16 @@ export function SectionsTab({
                   }}
                   className="text-blue-500 hover:bg-blue-50"
                 >
-                  <Pencil size={16} />
+                  <Pencil aria-hidden="true" size={16} />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={`Apagar a seção "${section.title}"`}
                   onClick={() => setSectionToDelete(section)}
                   className="text-red-400 hover:bg-red-50"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 aria-hidden="true" size={16} />
                 </Button>
               </div>
             </div>
