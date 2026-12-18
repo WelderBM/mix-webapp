@@ -65,7 +65,7 @@ export const ProductImageManager: React.FC<ProductImageManagerProps> = ({
 
       {/* Grid of existing images */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {images.map((img) => (
+        {images.map((img, index) => (
           <div
             key={img.id}
             className={`relative flex gap-4 p-3 rounded-lg border transition-all ${
@@ -98,7 +98,7 @@ export const ProductImageManager: React.FC<ProductImageManagerProps> = ({
                   onClick={() => handleSetCover(img.id)}
                   disabled={disabled || img.isCover} // Disabled if already cover
                 >
-                  <Star size={12} className={img.isCover ? "fill-white" : ""} />
+                  <Star aria-hidden="true" size={12} className={img.isCover ? "fill-white" : ""} />
                   {img.isCover ? "Capa Principal" : "Definir Capa"}
                 </Button>
 
@@ -110,8 +110,9 @@ export const ProductImageManager: React.FC<ProductImageManagerProps> = ({
                   onClick={() => handleDelete(img.id)}
                   disabled={disabled}
                   title="Remover imagem"
+                  aria-label={`Remover imagem ${img.label?.trim() ? img.label : index + 1}`}
                 >
-                  <X size={14} />
+                  <X aria-hidden="true" size={14} />
                 </Button>
               </div>
             </div>
