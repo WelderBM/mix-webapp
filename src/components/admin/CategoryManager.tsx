@@ -264,6 +264,12 @@ export function CategoryManager({
         <div key={category.id} className="border rounded-lg bg-white">
           <div className="flex items-center gap-1 p-2">
             <button
+              aria-expanded={expandedId === category.id}
+              aria-label={
+                expandedId === category.id
+                  ? `Esconder subcategorias de ${category.name}`
+                  : `Mostrar subcategorias de ${category.name}`
+              }
               type="button"
               onClick={() =>
                 setExpandedId((id) => (id === category.id ? null : category.id))
@@ -286,6 +292,7 @@ export function CategoryManager({
                   autoFocus
                 />
                 <Button
+                  aria-label={`Salvar novo nome da categoria ${category.name}`}
                   type="button"
                   size="icon-sm"
                   variant="ghost"
@@ -294,6 +301,7 @@ export function CategoryManager({
                   <Check size={14} className="text-green-600" />
                 </Button>
                 <Button
+                  aria-label={`Cancelar renomear a categoria ${category.name}`}
                   type="button"
                   size="icon-sm"
                   variant="ghost"
@@ -319,6 +327,7 @@ export function CategoryManager({
                   )}
                 </span>
                 <Button
+                  aria-label={`Renomear a categoria ${category.name}`}
                   type="button"
                   size="icon-sm"
                   variant="ghost"
@@ -332,6 +341,7 @@ export function CategoryManager({
                   <Pencil size={14} />
                 </Button>
                 <Button
+                  aria-label={`Apagar a categoria ${category.name}`}
                   type="button"
                   size="icon-sm"
                   variant="ghost"
@@ -340,7 +350,7 @@ export function CategoryManager({
                   onClick={() => setCategoryToDelete(category)}
                 >
                   {busyId === category.id ? (
-                    <Loader2 size={14} className="animate-spin" />
+                    <Loader2 aria-hidden="true" size={14} className="animate-spin" />
                   ) : (
                     <Trash2 size={14} />
                   )}
@@ -384,6 +394,7 @@ export function CategoryManager({
                           autoFocus
                         />
                         <Button
+                          aria-label={`Salvar novo nome da subcategoria ${sub.name}`}
                           type="button"
                           size="icon-sm"
                           variant="ghost"
@@ -394,6 +405,7 @@ export function CategoryManager({
                           <Check size={12} className="text-green-600" />
                         </Button>
                         <Button
+                          aria-label={`Cancelar renomear a subcategoria ${sub.name}`}
                           type="button"
                           size="icon-sm"
                           variant="ghost"
@@ -408,6 +420,7 @@ export function CategoryManager({
                           {sub.name}
                         </span>
                         <Button
+                          aria-label={`Renomear a subcategoria ${sub.name}`}
                           type="button"
                           size="icon-sm"
                           variant="ghost"
@@ -423,6 +436,7 @@ export function CategoryManager({
                           <Pencil size={12} />
                         </Button>
                         <Button
+                          aria-label={`Apagar a subcategoria ${sub.name}`}
                           type="button"
                           size="icon-sm"
                           variant="ghost"
@@ -446,6 +460,7 @@ export function CategoryManager({
                     autoFocus
                   />
                   <Button
+                    aria-label={`Criar a nova subcategoria em ${category.name}`}
                     type="button"
                     size="icon-sm"
                     variant="ghost"
@@ -454,6 +469,7 @@ export function CategoryManager({
                     <Check size={12} className="text-green-600" />
                   </Button>
                   <Button
+                    aria-label={`Cancelar nova subcategoria em ${category.name}`}
                     type="button"
                     size="icon-sm"
                     variant="ghost"
@@ -496,6 +512,7 @@ export function CategoryManager({
             autoFocus
           />
           <Button
+            aria-label="Criar a nova categoria"
             type="button"
             size="icon-sm"
             variant="ghost"
@@ -504,6 +521,7 @@ export function CategoryManager({
             <Check size={14} className="text-green-600" />
           </Button>
           <Button
+            aria-label="Cancelar nova categoria"
             type="button"
             size="icon-sm"
             variant="ghost"
