@@ -41,9 +41,10 @@ export function Directory() {
 
   return (
     <section className="space-y-2 rounded-xl border bg-white p-4 text-sm">
-      <Button variant="outline" className="h-11" disabled={loading} onClick={load}>
+      <Button variant="outline" className="h-11" disabled={loading} aria-busy={loading} onClick={load}>
         {loading ? "Consultando…" : entries ? "Atualizar consulta" : "Consultar código ou nome"}
       </Button>
+      {loading && <span role="status" className="sr-only">Consultando código ou nome…</span>}
       {error && <p role="alert">Não foi possível ler a fila. Tente novamente.</p>}
       {entries && <>
         <p>{entries.length.toLocaleString("pt-BR")} produtos · Última importação {date ?? "sem data"}</p>
