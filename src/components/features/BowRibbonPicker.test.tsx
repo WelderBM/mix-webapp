@@ -2,7 +2,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 
-vi.mock("@/components/ui/SafeImage", () => ({ SafeImage: () => null }));
+vi.mock("@/components/ui/SafeImage", () => ({ SafeImage: () => <img alt="Imagem do produto" /> }));
 
 import { BowRibbonPicker } from "./BowRibbonPicker";
 
@@ -41,8 +41,14 @@ describe("BowRibbonPicker (#436, #451)", () => {
     const onSelect = vi.fn();
     render(<BowRibbonPicker ribbons={plastic} selectedId="p24" onSelect={onSelect} />);
     expect(screen.getByRole("button", { pressed: true }).textContent).toContain("Cor 24");
-    fireEvent.click(screen.getByRole("button", { name: /Cor 3$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Fita Maxi 32mm Select Cor 3" }));
     expect(onSelect).toHaveBeenCalledWith("p3");
+  });
+
+  it("anuncia quando a busca não encontra fitas", () => {
+    render(<BowRibbonPicker ribbons={plastic} selectedId="" onSelect={() => {}} />);
+    fireEvent.change(screen.getByLabelText(/Buscar fita/), { target: { value: "inexistente" } });
+    expect(screen.getByRole("status").textContent).toBe("Nenhuma fita com esse filtro.");
   });
 
   it("outra fita escolhida abre o grupo recolhido", () => {
