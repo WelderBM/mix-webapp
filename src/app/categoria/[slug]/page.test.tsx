@@ -1,9 +1,19 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import CategoriaPage from "./page";
 
-const category = { id: "festas", name: "Festas", active: true, subcategories: [] };
+let params = new URLSearchParams();
+let productsLoading = false;
+const category = {
+  id: "festas",
+  name: "Festas",
+  active: true,
+  subcategories: [
+    { id: "baloes", name: "Balões", order: 1 },
+    { id: "velas", name: "Velas", order: 2 },
+  ],
+};
 const store = {
   categories: [] as (typeof category)[],
   isLoading: true,
@@ -12,13 +22,13 @@ const store = {
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: "festas" }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => params,
 }));
 vi.mock("@/store/categoryStore", () => ({
   useCategoryStore: (select: (state: typeof store) => unknown) => select(store),
 }));
 vi.mock("@/hooks/useCatalogQueries", () => ({
-  useCategoryProducts: (name: string | null) => ({ products: [], loading: name != null }),
+  useCategoryProducts: (name: string | null) => ({ products: [], loading: name != null && productsLoading }),
 }));
 vi.mock("@/components/layout/StoreHeader", () => ({ StoreHeader: () => null }));
 vi.mock("@/components/features/ProductCard", () => ({ ProductCard: () => null }));
@@ -26,7 +36,11 @@ vi.mock("@/components/ui/BackButton", () => ({ BackButton: () => null }));
 vi.mock("@/components/ui/ShowMoreButton", () => ({ ShowMoreButton: () => null }));
 vi.mock("@/components/features/AskWhatsAppButton", () => ({ AskWhatsAppButton: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  params = new URLSearchParams();
+  productsLoading = false;
+});
 
 function expectLoading() {
   const status = screen.getByRole("status");
@@ -42,9 +56,27 @@ it("anuncia o carregamento enquanto busca as categorias", () => {
 });
 
 it("anuncia o carregamento na grade com a categoria já resolvida", () => {
+  productsLoading = true;
   store.categories = [category];
   store.isLoading = false;
   render(<CategoriaPage />);
   expect(screen.getByRole("heading", { name: "Festas" })).toBeTruthy();
   expectLoading();
+});
+
+describe("Filtros de subcategoria", () => {
+  it.each([
+    { query: "?sub=velas", ativo: "Velas" },
+    { query: "", ativo: "Todas" },
+  ])("marca apenas $ativo com aria-current para /categoria/festas$query", ({ query, ativo }) => {
+    store.categories = [category];
+    store.isLoading = false;
+    params = new URLSearchParams(query);
+    render(<CategoriaPage />);
+
+    for (const name of ["Todas", "Balões", "Velas"]) {
+      const chip = screen.getByRole("link", { name });
+      expect(chip.getAttribute("aria-current")).toBe(name === ativo ? "page" : null);
+    }
+  });
 });
