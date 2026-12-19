@@ -182,6 +182,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {/* ACTION BUTTONS */}
           {product.type === "ASSEMBLED_KIT" ? (
             <Button
+              aria-label={`Montar kit ${product.name}`}
               onClick={handleAction}
               size="sm"
               className={cn(
@@ -207,30 +208,39 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   {soldOut ? "Esgotado" : "Indisponível"}
                 </Button>
               ) : variantRequired ? (
-                <Link href={`/produto/${product.id}`} className="w-full block">
+                <div className="w-full block">
                   <Button
+                    asChild
+                    aria-label={`Ver opções de ${product.name}`}
                     className="w-full bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-200 gap-2 font-bold h-11 shadow-sm hover:shadow-md transition-all"
                     variant="ghost"
                   >
-                    <ShoppingCart size={16} className="text-slate-500" />
-                    Ver Opções
+                    <Link href={`/produto/${product.id}`}>
+                      <ShoppingCart size={16} className="text-slate-500" />
+                      Ver Opções
+                    </Link>
                   </Button>
-                </Link>
+                </div>
               ) : !isRibbonRedirectDisabled &&
               product.images &&
               product.images.length > 1 ? (
-                <Link href={productHref} className="w-full block">
+                <div className="w-full block">
                   <Button
+                    asChild
+                    aria-label={`Ver opções de ${product.name}`}
                     className="w-full bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-200 gap-2 font-bold h-11 shadow-sm hover:shadow-md transition-all"
                     variant="ghost"
                   >
-                    <ShoppingCart size={16} className="text-slate-500" />
-                    Ver Opções
+                    <Link href={productHref}>
+                      <ShoppingCart size={16} className="text-slate-500" />
+                      Ver Opções
+                    </Link>
                   </Button>
-                </Link>
+                </div>
               ) : (
                 <Button
                   className="w-full bg-[#E3141E] hover:bg-[#B30F1F] text-white gap-2 font-bold shadow-[#FDECEC] shadow-md h-11 transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+                  aria-label={`Adicionar ${product.name} ao pedido`}
                   onClick={handleAction}
                 >
                   <ShoppingCart size={18} />

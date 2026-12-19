@@ -29,23 +29,7 @@ vi.mock("@/components/ui/SafeImage", () => ({
 
 // Mock next/link
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
-}));
-
-// Mock Button component
-vi.mock("@/components/ui/button", () => ({
-  Button: ({
-    children,
-    onClick,
-    className,
-    ...props
-  }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-    <button onClick={onClick} className={className} {...props}>
-      {children}
-    </button>
-  ),
+  default: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />,
 }));
 
 // Mock utilities
@@ -101,6 +85,9 @@ describe("ProductCard", () => {
     const product = makeProduct({ inStock: true });
     render(<ProductCard product={product} />);
     expect(screen.getByText("Adicionar")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `Adicionar ${product.name} ao pedido` })
+    ).toBeInTheDocument();
   });
 
   it("shows 'Ver Opções' button when product has multiple images", () => {
@@ -113,6 +100,9 @@ describe("ProductCard", () => {
     });
     render(<ProductCard product={product} />);
     expect(screen.getByText("Ver Opções")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: `Ver opções de ${product.name}` })
+    ).toBeInTheDocument();
   });
 
   it("renders a link that goes to /produto/{id}", () => {
@@ -126,6 +116,9 @@ describe("ProductCard", () => {
     const product = makeProduct({ type: "ASSEMBLED_KIT" });
     render(<ProductCard product={product} />);
     expect(screen.getByText("Montar Kit")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `Montar kit ${product.name}` })
+    ).toBeInTheDocument();
   });
 
   it("renders product description", () => {
@@ -190,7 +183,7 @@ describe("ProductCard", () => {
       const onSelect = vi.fn();
       render(<ProductCard product={product} onSelect={onSelect} disableRibbonRedirect />);
       expect(screen.queryByText("Adicionar")).toBeNull();
-      const link = screen.getByText("Ver Opções").closest("a")!;
+      const link = screen.getByRole("link", { name: `Ver opções de ${product.name}` });
       expect(link.getAttribute("href")).toBe("/produto/ribbon-1");
       expect(onSelect).not.toHaveBeenCalled();
       expect(addItemMock).not.toHaveBeenCalled();
