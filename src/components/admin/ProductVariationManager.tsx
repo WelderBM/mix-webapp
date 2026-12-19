@@ -31,6 +31,10 @@ const SUGGESTED_TYPES = ["Tamanho", "Cor"];
 const HARD_CEILING = 500;
 const MAX_TOTAL_VARIANTS = 100;
 
+function displayName(name: string, index: number) {
+  return name.trim() || String(index + 1);
+}
+
 interface DimensionDraft {
   id: string;
   name: string;
@@ -307,9 +311,10 @@ export const ProductVariationManager: React.FC<
           Combinações já existentes não são duplicadas nem sobrescritas.
         </p>
         <div className="space-y-2">
-          {dimensionDrafts.map((draft) => (
+          {dimensionDrafts.map((draft, index) => (
             <div key={draft.id} className="flex gap-2 items-center">
               <Input
+                aria-label="Nome da dimensão"
                 placeholder="Dimensão (ex: Tamanho)"
                 value={draft.name}
                 onChange={(e) =>
@@ -321,6 +326,7 @@ export const ProductVariationManager: React.FC<
                 disabled={disabled}
               />
               <Input
+                aria-label="Valores da dimensão separados por vírgula"
                 placeholder="Valores separados por vírgula (ex: P, M, G, GG)"
                 value={draft.valuesRaw}
                 onChange={(e) =>
@@ -338,6 +344,7 @@ export const ProductVariationManager: React.FC<
                 className="shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
                 onClick={() => handleRemoveDimensionDraft(draft.id)}
                 disabled={disabled}
+                aria-label={`Remover dimensão ${displayName(draft.name, index)}`}
                 title="Remover dimensão"
               >
                 <X size={14} />
@@ -368,6 +375,7 @@ export const ProductVariationManager: React.FC<
                   type="button"
                   onClick={() => handleMove(index, -1)}
                   disabled={disabled || index === 0}
+                  aria-label={`Mover variação ${displayName(variant.name, index)} para cima`}
                   title="Mover para cima"
                   className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent"
                 >
@@ -386,6 +394,7 @@ export const ProductVariationManager: React.FC<
                   type="button"
                   onClick={() => handleMove(index, 1)}
                   disabled={disabled || index === variants.length - 1}
+                  aria-label={`Mover variação ${displayName(variant.name, index)} para baixo`}
                   title="Mover para baixo"
                   className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent"
                 >
@@ -410,6 +419,7 @@ export const ProductVariationManager: React.FC<
                     {customTypeRowId === variant.id ? (
                       <div className="flex gap-1">
                         <Input
+                          aria-label="Novo tipo da variação"
                           placeholder="Novo tipo (ex: Aroma)"
                           value={variant.type}
                           onChange={(e) =>
@@ -425,6 +435,7 @@ export const ProductVariationManager: React.FC<
                           size="icon-sm"
                           variant="ghost"
                           className="shrink-0"
+                          aria-label={`Cancelar novo tipo da variação ${displayName(variant.name, index)}`}
                           onClick={() => setCustomTypeRowId(null)}
                         >
                           <X size={14} />
@@ -447,7 +458,7 @@ export const ProductVariationManager: React.FC<
                         }}
                         disabled={disabled}
                       >
-                        <SelectTrigger className="h-9 text-sm">
+                        <SelectTrigger aria-label="Tipo da variação" className="h-9 text-sm">
                           <SelectValue placeholder="Tipo" />
                         </SelectTrigger>
                         <SelectContent>
@@ -467,6 +478,7 @@ export const ProductVariationManager: React.FC<
                     )}
 
                     <Input
+                      aria-label="Nome da variação"
                       placeholder="Nome (ex: G, Azul)"
                       value={variant.name}
                       onChange={(e) =>
@@ -484,6 +496,7 @@ export const ProductVariationManager: React.FC<
               <Input
                 type="number"
                 step="0.01"
+                aria-label="Preço da variação"
                 placeholder="Preço do produto"
                 value={variant.price ?? ""}
                 onChange={(e) =>
@@ -501,6 +514,7 @@ export const ProductVariationManager: React.FC<
               <div className="flex items-center gap-3 justify-between sm:justify-start shrink-0">
                 <div className="flex items-center gap-1.5">
                   <Switch
+                    aria-label={`Variação ${displayName(variant.name, index)} em estoque`}
                     checked={variant.inStock}
                     onCheckedChange={(checked) =>
                       handleFieldChange(variant.id, { inStock: checked })
@@ -518,6 +532,7 @@ export const ProductVariationManager: React.FC<
                   className="text-red-500 hover:text-red-700 hover:bg-red-50"
                   onClick={() => handleRemove(variant.id)}
                   disabled={disabled}
+                  aria-label={`Remover variação ${displayName(variant.name, index)}`}
                   title="Remover variação"
                 >
                   <X size={14} />
