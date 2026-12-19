@@ -47,7 +47,8 @@ export function Preview({ report, existing, writes }: {
       {report.duplicates > 0 && <p>{report.duplicates} ocorrência(s) repetida(s). Vale a primeira ocorrência.</p>}
       <p>Importação parcial. Ausências e estoque do montador de balões serão preservados.
         A conferência geral continuará pendente.</p>
-      {report.rejected.length > 0 && <ul className="max-h-40 overflow-auto">
+      {report.rejected.length > 0 && <ul tabIndex={0} role="region" aria-label="Linhas rejeitadas"
+        className="max-h-40 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {report.rejected.map((r) => <li key={r.page + "-" + r.line}>
           Página {r.page}, linha {r.line} · {r.reason}
         </li>)}
@@ -58,7 +59,8 @@ export function Preview({ report, existing, writes }: {
       <summary className="cursor-pointer rounded-md py-2.5 font-medium text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         Conferir alterações por código ({changes.length.toLocaleString("pt-BR")})
       </summary>
-      <ul className="max-h-64 divide-y overflow-auto">
+      <ul tabIndex={0} role="region" aria-label="Alterações por código"
+        className="max-h-64 divide-y overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {changes.slice(0, limit).map(({ id, data }) => {
           const prev = existing.get(id);
           if (!prev) return null;
