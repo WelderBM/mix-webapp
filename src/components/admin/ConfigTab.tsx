@@ -29,8 +29,9 @@ export function ConfigTab({ settings, setSettings }: ConfigTabProps) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
-            <Label>Nome da Loja</Label>
+            <Label htmlFor="store-name">Nome da Loja</Label>
             <Input
+              id="store-name"
               value={settings.storeName}
               onChange={(e) =>
                 setSettings({ ...settings, storeName: e.target.value })
@@ -38,8 +39,9 @@ export function ConfigTab({ settings, setSettings }: ConfigTabProps) {
             />
           </div>
           <div className="space-y-2">
-            <Label>Número do WhatsApp (Admin)</Label>
+            <Label htmlFor="whatsapp-number">Número do WhatsApp (Admin)</Label>
             <Input
+              id="whatsapp-number"
               value={settings.whatsappNumber}
               onChange={(e) =>
                 setSettings({
@@ -51,9 +53,12 @@ export function ConfigTab({ settings, setSettings }: ConfigTabProps) {
             />
           </div>
           <div className="space-y-2 md:col-span-2">
-            <Label>Link do Grupo WhatsApp (Pós-Venda)</Label>
+            <Label htmlFor="whatsapp-group-link">
+              Link do Grupo WhatsApp (Pós-Venda)
+            </Label>
             <div className="flex gap-2">
               <Input
+                id="whatsapp-group-link"
                 value={settings.whatsappGroupLink || ""}
                 onChange={(e) =>
                   setSettings({
@@ -64,6 +69,7 @@ export function ConfigTab({ settings, setSettings }: ConfigTabProps) {
                 placeholder="https://chat.whatsapp.com/..."
               />
               <Button
+                aria-label="Testar link do grupo WhatsApp"
                 variant="secondary"
                 onClick={() =>
                   window.open(settings.whatsappGroupLink, "_blank")
