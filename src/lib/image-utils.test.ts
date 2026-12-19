@@ -17,6 +17,14 @@ describe("ImageUtils: getDynamicPlaceholder", () => {
     expect(result).toContain("text=Custom%20Text");
   });
 
+  it("should use default text for whitespace-only input", () => {
+    expect(getDynamicPlaceholder("   ")).toContain("text=Sem%20imagem");
+  });
+
+  it("should trim text before encoding it", () => {
+    expect(getDynamicPlaceholder("  Test Product  ")).toMatch(/text=Test%20Product$/);
+  });
+
   it("should use custom size when provided", () => {
     const result = getDynamicPlaceholder("Test", "600x600");
     expect(result).toContain("/600x600/");
@@ -84,6 +92,11 @@ describe("ImageUtils: getProductImage", () => {
   it("should use custom name in placeholder", () => {
     const result = getProductImage(null, "Custom Product Name");
     expect(result).toContain("text=Custom%20Product%20Name");
+  });
+
+  it("should trim surrounding whitespace from image URLs", () => {
+    const imageUrl = "https://example.com/image.jpg";
+    expect(getProductImage(`  ${imageUrl}  `)).toBe(imageUrl);
   });
 
   it("should not trim valid URLs", () => {
