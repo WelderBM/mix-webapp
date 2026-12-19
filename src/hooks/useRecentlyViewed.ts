@@ -26,9 +26,14 @@ function safeParseIds(raw: string | null): string[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((id): id is string => typeof id === "string")
-      : [];
+    if (!Array.isArray(parsed)) return [];
+    const ids = new Set<string>();
+    for (const id of parsed) {
+      if (typeof id !== "string" || id.length === 0) continue;
+      ids.add(id);
+      if (ids.size === MAX_RECENTLY_VIEWED) break;
+    }
+    return Array.from(ids);
   } catch {
     return [];
   }
