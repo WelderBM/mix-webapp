@@ -30,6 +30,7 @@ export default function GlobalError({
     <html lang="pt-BR">
       <body>
         <div
+          role="alert"
           style={{
             display: "flex",
             minHeight: "100vh",
@@ -50,6 +51,7 @@ export default function GlobalError({
             página.
           </p>
           <button
+            type="button"
             onClick={() => window.location.reload()}
             style={{
               marginTop: "0.5rem",
