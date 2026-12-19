@@ -18,10 +18,13 @@ const isCustomBalloon = (p: Product) =>
 
 export function CustomBalloonShelf() {
   // Só a subcategoria, não o catálogo inteiro (#399).
-  const products = useSubcategoryProducts(CUSTOM_BALLOON_SUBCATEGORY, isCustomBalloon);
+  const { products, loading } = useSubcategoryProducts(CUSTOM_BALLOON_SUBCATEGORY, isCustomBalloon);
 
   // Grade de produtos: 12 por vez (#451).
   const page = useShowMore(products, PAGE_PRODUCTS, products.length);
+  if (loading) {
+    return <span role="status" className="sr-only">Carregando balões personalizados…</span>;
+  }
   if (products.length === 0) return null;
   return (
     <section aria-labelledby="baloes-personalizados" className="p-4 sm:p-8 border-t">

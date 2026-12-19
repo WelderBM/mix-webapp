@@ -211,10 +211,10 @@ export function useRibbonProducts(): { products: Product[]; loading: boolean } {
 export function useSubcategoryProducts(
   subcategory: string,
   matches: (p: Product) => boolean
-): Product[] {
+): { products: Product[]; loading: boolean } {
   const allProducts = useProductStore((s) => s.allProducts);
   const hasCatalog = allProducts.length > 0;
-  const [loaded, setLoaded] = useState<Product[]>([]);
+  const [loaded, setLoaded] = useState<{ key: string; products: Product[] } | null>(null);
 
   useEffect(() => {
     if (hasCatalog) return;
@@ -223,13 +223,18 @@ export function useSubcategoryProducts(
       toProducts(
         await getDocs(query(collection(db, "products"), where("subcategory", "==", subcategory)))
       ))()
-      .then((products) => alive && setLoaded(products))
-      .catch((error) => console.error("Erro ao buscar a subcategoria:", error));
+      .then((products) => alive && setLoaded({ key: subcategory, products }))
+      .catch((error) => {
+        console.error("Erro ao buscar a subcategoria:", error);
+        if (alive) setLoaded({ key: subcategory, products: [] });
+      });
     return () => {
       alive = false;
     };
   }, [hasCatalog, subcategory]);
 
   const fromStore = useMemo(() => allProducts.filter(matches), [allProducts, matches]);
-  return hasCatalog ? fromStore : loaded;
+  if (hasCatalog) return { products: fromStore, loading: false };
+  const ready = loaded != null && loaded.key === subcategory;
+  return { products: ready ? loaded.products : [], loading: !ready };
 }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
+import { getDocs } from "firebase/firestore";
 import type { KitRecipe, Product } from "@/types";
 
 // Store: catálogo trocável por teste; fetchProducts espionado.
@@ -142,14 +143,24 @@ describe("useSubcategoryProducts (#399, /baloes)", () => {
       p({ id: "b2", subcategory: "Balões personalizados", disabled: true }),
     ];
     const { result } = renderHook(() => useSubcategoryProducts("Balões personalizados", isCustom));
-    await waitFor(() => expect(result.current.map((x) => x.id)).toEqual(["b1"]));
+    expect(result.current).toEqual({ products: [], loading: true });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.products.map((x) => x.id)).toEqual(["b1"]);
     expect(whereMock).toHaveBeenCalledWith("subcategory", "==", "Balões personalizados");
+  });
+
+  it("encerra o carregamento com lista vazia se a leitura falhar", async () => {
+    vi.mocked(getDocs).mockRejectedValueOnce(new Error("leitura falhou"));
+    const { result } = renderHook(() => useSubcategoryProducts("Balões personalizados", isCustom));
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current).toEqual({ products: [], loading: false }));
   });
 
   it("catálogo carregado: filtra a store e não lê nada", () => {
     store.allProducts = [p({ id: "b1", subcategory: "Balões personalizados" }), p({ id: "x" })];
     const { result } = renderHook(() => useSubcategoryProducts("Balões personalizados", isCustom));
-    expect(result.current.map((x) => x.id)).toEqual(["b1"]);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.products.map((x) => x.id)).toEqual(["b1"]);
     expect(whereMock).not.toHaveBeenCalled();
   });
 });
