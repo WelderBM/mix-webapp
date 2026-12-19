@@ -103,6 +103,8 @@ export async function generateMetadata({
   return {
     title: product.name,
     description,
+    // O metadataBase do layout completa a URL sem os parâmetros de consulta (#1019).
+    alternates: { canonical: `/produto/${id}` },
     // Desativado some da loja e do sitemap; o link direto ainda abre, mas o
     // Google não indexa (#400).
     ...(product.disabled === true ? { robots: { index: false, follow: true } } : {}),
