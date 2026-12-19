@@ -49,18 +49,19 @@ describe("BaloesBoaVistaPage", () => {
   });
 
   it("usa o WhatsApp configurado em settings/general e cai no padrão quando ausente (#597)", async () => {
+    const linkName = "Falar no WhatsApp (abre em nova aba)";
     mockGetStoreWhatsAppNumber.mockResolvedValueOnce("+55 (95) 99999-0000");
     const customJsx = await BaloesBoaVistaPage();
     const { unmount } = render(customJsx);
     expect(
-      screen.getByRole("link", { name: /Falar no WhatsApp/i }).getAttribute("href")
+      screen.getByRole("link", { name: linkName }).getAttribute("href")
     ).toMatch(/^https:\/\/wa\.me\/5595999990000\?/);
     unmount();
 
     const fallbackJsx = await BaloesBoaVistaPage();
     render(fallbackJsx);
     expect(
-      screen.getByRole("link", { name: /Falar no WhatsApp/i }).getAttribute("href")
+      screen.getByRole("link", { name: linkName }).getAttribute("href")
     ).toMatch(new RegExp(`^https://wa\\.me/${DEFAULT_STORE_WHATSAPP}\\?`));
   });
 

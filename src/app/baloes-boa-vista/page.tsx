@@ -67,6 +67,7 @@ export default async function BaloesBoaVistaPage() {
                 className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
               >
                 <Phone className="mr-2 h-5 w-5" /> Falar no WhatsApp
+                <span className="sr-only"> (abre em nova aba)</span>
               </Button>
             </Link>
           </div>
