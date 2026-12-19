@@ -21,6 +21,7 @@ export function FloatingWhatsApp() {
     >
       <MessageCircle className="size-5 lg:size-7" aria-hidden="true" />
       <span className="lg:sr-only">Falar com a Mix no WhatsApp</span>
+      <span className="sr-only"> (abre em nova aba)</span>
     </a>
   );
 }
