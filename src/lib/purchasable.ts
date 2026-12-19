@@ -9,8 +9,8 @@
 // - Produto pai esgotado bloqueia todas as variações.
 // - Produto com variações exige uma variação escolhida; se todas estão
 //   esgotadas, o produto inteiro conta como esgotado.
-// - Sem preço efetivo (variação primeiro, depois o produto) bloqueia. Preço 0
-//   é preço válido.
+// - Preço efetivo (variação primeiro, depois o produto) ausente, não finito
+//   ou negativo bloqueia. Preço 0 é válido.
 // - Kit pronto (ASSEMBLED_KIT) fica fora: o preço e as peças dele são
 //   conferidos no próprio montador.
 import type { Product, ProductVariant } from "@/types/product";
@@ -51,7 +51,9 @@ export function getPurchaseBlock(
   }
 
   const price = variant?.price ?? getEffectiveUnitPrice(product);
-  if (price == null) return "price_unavailable";
+  if (price == null || !Number.isFinite(price) || price < 0) {
+    return "price_unavailable";
+  }
   return null;
 }
 
