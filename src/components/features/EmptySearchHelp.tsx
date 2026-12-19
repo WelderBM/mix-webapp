@@ -88,7 +88,7 @@ export function EmptySearchHelp({
   const names = found?.term === term ? found.names : [];
 
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-8 text-center">
+    <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-3 py-8 text-center">
       {names.length > 0 ? (
         <>
           <p className="text-sm text-slate-700">
