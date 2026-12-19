@@ -43,3 +43,34 @@ describe("SectionProductShelf (#451)", () => {
     expect(screen.getAllByTestId("card")).toHaveLength(15);
   });
 });
+
+describe("Acessibilidade da prateleira (#946)", () => {
+  const shelf = (title?: string) => (
+    <SectionProductShelf
+      preResolved
+      allProducts={prods}
+      section={{ id: "s", title, type: "product_shelf", width: "full", isActive: true, source: { mode: "category", categoryId: "fitas" } } as never}
+    />
+  );
+
+  it("associa cada região ao título da própria prateleira", () => {
+    render(<>{shelf("Fitas")}{shelf("Laços")}</>);
+    for (const name of ["Fitas", "Laços"]) {
+      const heading = screen.getByRole("heading", { level: 2, name });
+      const region = screen.getByRole("region", { name });
+      expect(region.getAttribute("aria-labelledby")).toBe(heading.id);
+    }
+  });
+
+  it("inclui o título no nome acessível de 'Ver todos'", () => {
+    render(shelf("Fitas"));
+    expect(screen.getByRole("link", { name: "Ver todos os produtos de Fitas" })).toBeTruthy();
+  });
+
+  it("sem título, omite o cabeçalho e a região e mantém o texto do link como nome", () => {
+    render(shelf());
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.getByRole("link", { name: /Ver todos/ }).hasAttribute("aria-label")).toBe(false);
+  });
+});
