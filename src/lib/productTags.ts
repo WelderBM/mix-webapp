@@ -27,6 +27,8 @@ export type SystemTag = (typeof SYSTEM_TAGS)[number];
 export const NOVIDADES_THRESHOLD_DAYS = 30;
 const NOVIDADES_THRESHOLD_MS = NOVIDADES_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
 
+const finiteMillis = (ms: number): number | null => Number.isFinite(ms) ? ms : null;
+
 // `createdAt` pode chegar como `Timestamp` do Firestore (leitura real via
 // onSnapshot/getDocs — tem `.toMillis()`), `Date` (testes/serialização), ou
 // `number` (epoch ms, defensivo). Qualquer outro formato — incluindo
@@ -40,23 +42,20 @@ const NOVIDADES_THRESHOLD_MS = NOVIDADES_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
 // conversão, formato antigo de produção).
 export const toEpochMillis = (value: unknown): number | null => {
   if (value == null) return null;
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const t = Date.parse(value);
-    return Number.isNaN(t) ? null : t;
-  }
+  if (value instanceof Date) return finiteMillis(value.getTime());
+  if (typeof value === "number") return finiteMillis(value);
+  if (typeof value === "string") return finiteMillis(Date.parse(value));
   if (
     typeof value === "object" &&
     typeof (value as { toMillis?: unknown }).toMillis === "function"
   ) {
-    return (value as { toMillis: () => number }).toMillis();
+    return finiteMillis((value as { toMillis: () => number }).toMillis());
   }
   if (
     typeof value === "object" &&
     typeof (value as { seconds?: unknown }).seconds === "number"
   ) {
-    return (value as { seconds: number }).seconds * 1000;
+    return finiteMillis((value as { seconds: number }).seconds * 1000);
   }
   return null;
 };
