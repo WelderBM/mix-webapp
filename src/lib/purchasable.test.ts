@@ -41,8 +41,22 @@ describe("getPurchaseBlock — item 5", () => {
   });
 
   it("preço 0 é preço válido; sem preço efetivo bloqueia", () => {
-    expect(getPurchaseBlock(product({ price: 0 }))).toBeNull();
+    expect(isPurchasable(product({ price: 0 }))).toBe(true);
     expect(getPurchaseBlock(product({ price: undefined }))).toBe("price_unavailable");
+  });
+
+  it.each([NaN, Infinity, -Infinity, -1])("bloqueia produto com preço %s", (price) => {
+    expect(getPurchaseBlock(product({ price }))).toBe("price_unavailable");
+  });
+
+  it.each([NaN, Infinity, -Infinity, -1])("bloqueia variação com preço %s", (price) => {
+    const v = variant({ price });
+    expect(getPurchaseBlock(product({ variants: [v] }), v)).toBe("price_unavailable");
+  });
+
+  it("variação com preço 0 é comprável mesmo sem preço no produto pai", () => {
+    const v = variant({ price: 0 });
+    expect(isPurchasable(product({ price: undefined, variants: [v] }), v)).toBe(true);
   });
 
   it("variação esgotada bloqueia; variação em estoque libera, com preço próprio", () => {
