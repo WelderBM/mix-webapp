@@ -25,6 +25,7 @@ function ChipRow({
     <button
       key={key || "todos"}
       type="button"
+      aria-label={`${text} (${count}), ${label}`}
       aria-pressed={value === key}
       onClick={() => onChange(key)}
       className={cn(
