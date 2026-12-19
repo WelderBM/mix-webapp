@@ -11,5 +11,6 @@ describe("Progress", () => {
     expect(barra).toHaveAttribute("aria-valuenow", "40");
     expect(barra).toHaveAttribute("aria-valuemin", "0");
     expect(barra).toHaveAttribute("aria-valuemax", "100");
+    expect(barra.firstElementChild).toHaveClass("motion-reduce:transition-none");
   });
 });
