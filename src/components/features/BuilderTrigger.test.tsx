@@ -35,6 +35,13 @@ describe("BuilderTrigger", () => {
     expect(openKitBuilderMock).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the kit builder when the accessible button is clicked", () => {
+    render(<BuilderTrigger />);
+    const card = screen.getByRole("button", { name: /Monte seu Kit/ });
+    fireEvent.click(card);
+    expect(openKitBuilderMock).toHaveBeenCalledTimes(1);
+  });
+
   it("calls openKitBuilder again on a second click (no debounce/lock)", () => {
     render(<BuilderTrigger />);
     const card = screen.getByText("Monte seu Kit");
