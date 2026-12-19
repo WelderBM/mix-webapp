@@ -1,0 +1,68 @@
+name: mami/eventos
+
+# Eventos GitHub sem polling nem webhook externo (autorizado pelo Welder, 2026-12-12).
+# So registra metadados allowlisted em summary + artefato: sem secrets novos,
+# sem comentario, sem ping no dono, sem executar codigo de PR/fork.
+# Cobertura: issues/issue_comment/pull_request_review/check_run rodam o workflow
+# da branch padrao (dev) — so registram depois do merge em dev. pull_request roda
+# da branch do PR. Guard de recursao usa o nome real do check_run, que e o nome
+# do job (registrar), nao o nome do workflow (mami/eventos).
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled, assigned, unassigned]
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request:
+    types: [opened, synchronize, reopened, closed, ready_for_review, converted_to_draft, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  check_run:
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: mami-eventos-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number || github.event.check_run.id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  registrar:
+    name: registrar
+    # Fork e o proprio check nunca disparam registro confiavel (fail-closed).
+    if: >-
+      github.repository == 'WelderBM/mix-webapp' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'pull_request_review' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'check_run' || github.event.check_run.name != 'registrar')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # Script de dev confiavel; no PR que o introduz, do merge commit do proprio PR
+      # (fork ja bloqueado acima; nunca pull_request_target).
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || 'dev' }}
+          persist-credentials: false
+      - name: Registrar evento (fail-closed)
+        env:
+          MAMI_EVENTO: ${{ github.event_name }}
+          MAMI_ACAO: ${{ github.event.action }}
+          MAMI_REPOSITORIO: ${{ github.repository }}
+          MAMI_ATOR: ${{ github.actor }}
+          MAMI_ATOR_DISPARO: ${{ github.triggering_actor }}
+          MAMI_NUMERO: ${{ github.event.issue.number || github.event.pull_request.number || '' }}
+          MAMI_SHA: ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha || github.sha }}
+          MAMI_REPO_CABECA: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          MAMI_CONCLUSAO: ${{ github.event.check_run.conclusion || '' }}
+          MAMI_NOME_CHECK: ${{ github.event.check_run.name || '' }}
+          MAMI_RUN_ID: ${{ github.run_id }}
+        run: node scripts/mami/eventos.mjs
+      - name: Guardar registro do evento
+        uses: actions/upload-artifact@v4
+        with:
+          name: mami-evento-${{ github.run_id }}
+          path: mami-evento.json
+          retention-days: 14
+          if-no-files-found: error

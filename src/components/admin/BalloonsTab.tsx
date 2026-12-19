@@ -11,6 +11,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ImageUploadModal } from "@/components/admin/ImageUploadModal";
 import { BalloonCatalogFromNoturno } from "@/components/admin/BalloonCatalogFromNoturno";
 import { BalloonPackagePhotos } from "@/components/admin/BalloonPackagePhotos";
+import { BalloonSizeMigration, type ProductsLoadStatus } from "@/components/admin/BalloonSizeMigration";
+import type { Product } from "@/types";
 import {
   Plus,
   Trash2,
@@ -31,11 +33,18 @@ import { toast } from "sonner";
 interface BalloonsTabProps {
   balloonConfig: BalloonConfig;
   setBalloonConfig: Dispatch<SetStateAction<BalloonConfig>>;
+  // Produtos publicados, para completar o tamanho dos balões (#455).
+  allProducts?: Product[];
+  allProductsStatus?: ProductsLoadStatus;
 }
+
+const NO_PRODUCTS: Product[] = [];
 
 export function BalloonsTab({
   balloonConfig,
   setBalloonConfig,
+  allProducts = NO_PRODUCTS,
+  allProductsStatus = "loading",
 }: BalloonsTabProps) {
   const [balloonTab, setBalloonTab] = useState<"edition" | "visual">(
     "visual"
@@ -129,7 +138,7 @@ export function BalloonsTab({
   return (
     <div className="space-y-4">
       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+        <div className="flex flex-col md:flex-row md:flex-wrap justify-between items-start md:items-center gap-4 mb-8">
           <div>
             <h2 className="text-2xl font-black text-slate-800">Balões</h2>
             <p className="text-sm text-slate-500">
@@ -150,6 +159,7 @@ export function BalloonsTab({
             config={balloonConfig}
             onApply={(next) => setBalloonConfig(next)}
           />
+          <BalloonSizeMigration products={allProducts} productsStatus={allProductsStatus} />
 
           <div className="flex bg-slate-100 p-1 rounded-xl w-full md:w-auto">
             <button

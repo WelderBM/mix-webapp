@@ -7,7 +7,9 @@ vistoria fecha depois de validar em produção.
 
 Closes #N
 
-**Agente:** Claude | ChatGPT
+**Agente:** <família + sessão/modelo>
+
+**Revisor-chefe:** <agente, não Russell nem implementador (#675); PR em draft até o veredito no head exato>
 
 ## Registro do teste entre agentes (#482, até 13/12/2026)
 

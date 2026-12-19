@@ -22,17 +22,17 @@ export function NaturaBanner({ onClick }: NaturaBannerProps) {
         </div>
 
         <h3 className="text-2xl font-serif font-bold text-slate-900 mb-2 tracking-tight">
-          Universo Natura
+          Produtos Natura na Mix
         </h3>
 
         <p className="text-slate-500 text-sm max-w-[260px] mx-auto leading-relaxed font-medium">
-          Perfumaria, corpo e banho. Essência do Brasil.
+          Perfumaria, corpo e banho — consulte a disponibilidade atual.
         </p>
 
         {/* UNIFICADO: Botão Preto */}
         <div className="mt-6 inline-flex items-center gap-2 text-slate-900 text-xs font-bold uppercase tracking-widest border-b border-slate-300 pb-1 group-hover:border-slate-900 transition-all">
           <Sparkles size={12} />
-          <span>Explorar Coleção</span>
+          <span>Consultar disponibilidade</span>
         </div>
       </div>
     </div>

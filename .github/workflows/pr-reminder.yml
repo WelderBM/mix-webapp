@@ -1,9 +1,10 @@
 name: Lembrete de PRs aguardando você
 
-# Todo dia às 8h de Boa Vista (12h UTC): se houver PR aberto com a label
-# "precisa-de-voce", atualiza a issue fixa "📋 PRs aguardando você" e
-# menciona o dono (gera notificação no GitHub/e-mail/celular). Sem pendência,
-# não notifica ninguém.
+# Às 8h de Boa Vista, atualiza a issue fixa. Só menciona o dono
+# quando muda o conjunto de PRs e ainda existe pendência.
+concurrency:
+  group: pr-reminder
+  cancel-in-progress: false
 
 on:
   schedule:
@@ -26,18 +27,28 @@ jobs:
       - name: Atualizar lembrete
         run: |
           set -euo pipefail
-          LIST=$(gh pr list --state open --label precisa-de-voce \
-            --json number,title,url,updatedAt \
-            --jq 'sort_by(.updatedAt) | .[] | "- [ ] #\(.number) — \(.title) (parado desde \(.updatedAt[0:10]))"')
+          PRS=$(gh api --paginate --slurp "repos/$GH_REPO/issues?state=open&labels=precisa-de-voce&per_page=100" |
+            jq -c '[.[][] | select(.pull_request)] | unique_by(.number)')
+          CURRENT=$(jq -c 'map(.number) | unique' <<<"$PRS")
+          COUNT=$(jq 'length' <<<"$CURRENT")
+          LIST=$(jq -r 'sort_by(.updated_at)[] |
+            "- [ ] #\(.number) — \(.title | gsub("@"; "＠") | gsub("[\r\n]"; " ")) (parado desde \(.updated_at[0:10]))"' <<<"$PRS")
 
-          ISSUE=$(gh issue list --state open --label lembrete --search "in:title \"$TITLE\"" \
-            --json number --jq '.[0].number // empty')
-
+          FIXED=$(gh api --paginate --slurp "repos/$GH_REPO/issues?state=open&labels=lembrete&per_page=100" |
+            jq -c --arg title "$TITLE" '[.[][] | select(.pull_request == null and .title == $title)] | first // {}')
+          ISSUE=$(jq -r '.number // empty' <<<"$FIXED")
+          PREVIOUS=$(jq -c '
+            (.body // "") as $body |
+            ([$body | capture("^<!-- pr-set:(?<ids>\\[[0-9,]*\\]) -->\\r?$"; "g")
+              | .ids | fromjson?] | last) //
+            ([$body | capture("^- \\[[ xX]\\] #(?<id>[0-9]+) "; "g") | .id | tonumber] | unique)
+          ' <<<"$FIXED")
           if [ -z "$LIST" ]; then
             BODY="Nenhum PR aguardando você. ✅ (atualizado em $(date -u +%F))"
           else
             BODY=$(printf 'PRs com a label `precisa-de-voce` (atualizado em %s):\n\n%s\n' "$(date -u +%F)" "$LIST")
           fi
+          BODY=$(printf '%s\n\n<!-- pr-set:%s -->' "$BODY" "$CURRENT")
 
           if [ -z "$ISSUE" ]; then
             ISSUE=$(gh issue create --title "$TITLE" --label lembrete --body "$BODY" | grep -oE '[0-9]+$')
@@ -46,8 +57,6 @@ jobs:
             gh issue edit "$ISSUE" --body "$BODY"
           fi
 
-          # Só menciona (= notifica) quando há pendência.
-          if [ -n "$LIST" ]; then
-            COUNT=$(printf '%s\n' "$LIST" | wc -l | tr -d ' ')
+          if [ "$COUNT" -gt 0 ] && [ "$CURRENT" != "$PREVIOUS" ]; then
             gh issue comment "$ISSUE" --body "@$OWNER bom dia — $COUNT PR(s) aguardando você. Lista atualizada acima."
           fi

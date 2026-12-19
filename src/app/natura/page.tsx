@@ -1,6 +1,8 @@
-import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
+import { SITE_URL } from "@/lib/siteUrl";
+import { STORE_ADDRESS } from "@/lib/storeAddress";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
+import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import {
   collection,
@@ -18,6 +20,7 @@ import { resolveShelves, type ShelfProducts } from "@/lib/shelves";
 import { SectionRenderer } from "@/components/sections/SectionRenderer";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { ThirdPartyBrandNotice } from "@/components/layout/ThirdPartyBrandNotice";
 import {
   Leaf,
   Sparkles,
@@ -38,7 +41,7 @@ export const metadata: Metadata = {
   title:
     "Natura em Boa Vista RR | Perfumes, Cosméticos e Maquiagem",
   description:
-    `Procurando produtos Natura em Boa Vista - Roraima? A Mix Novidades tem perfumes, cosméticos, maquiagem e kits exclusivos com entrega rápida no bairro ${STORE_ADDRESS.neighborhood}. Compre online!`,
+    `Produtos Natura na Mix Novidades, em Boa Vista - Roraima: consulte a disponibilidade atual de perfumes, cosméticos e maquiagem. Preço, estoque e condições de retirada ou entrega são confirmados no atendimento pelo WhatsApp.`,
   keywords: [
     "natura boa vista rr",
     "perfumes natura boa vista",
@@ -47,7 +50,7 @@ export const metadata: Metadata = {
     "kaiak natura",
     "ekos natura boa vista",
     "tododia natura",
-    "consultoria natura doutor silvio botelho",
+    "produtos natura doutor silvio botelho",
   ],
   alternates: {
     // Relativo: o metadataBase do layout completa com o domínio certo (#400).
@@ -117,54 +120,65 @@ async function getNaturaData(): Promise<{
 }
 
 export default async function NaturaPage() {
-  const { settings, shelves } = await getNaturaData();
+  const [{ settings, shelves }, whatsappNumber] = await Promise.all([
+    getNaturaData(),
+    getStoreWhatsAppNumber(),
+  ]);
 
   const activeSections = settings.sections?.filter((s) => s.isActive) || [];
+  const whatsappUrl = storeWhatsAppUrl(
+    whatsappNumber,
+    pageHelloText(`${SITE_URL}/natura`)
+  );
 
   return (
     <main className="bg-slate-50 min-h-screen">
       {/* HERO SECTION */}
-      <section className="relative py-20 bg-slate-900 overflow-hidden">
-        <Image
-          src="https://images.unsplash.com/photo-1596462502278-27bfdc403348?q=80&w=2000&auto=format&fit=crop"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-center opacity-15"
-        />
-        <div className="absolute inset-0 bg-linear-to-t from-slate-900 via-slate-900/80 to-transparent" />
-
+      <section className="relative py-20 bg-brand-soft border-b border-brand/10 overflow-hidden">
         <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
-          <span className="inline-block px-3 py-1 rounded-full bg-green-500/20 text-green-300 text-sm font-bold border border-green-500/30 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-            🌿 Produtos Originais Natura
+          <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+            🌿 Produtos Natura — consulte a disponibilidade
           </span>
-          <h1 className="text-4xl md:text-6xl font-black text-white mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
+          <h1 className="text-4xl md:text-6xl font-black text-[#6B0F1A] mb-6 leading-tight motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
             Natura em Boa Vista <br />
-            <span className="text-transparent bg-clip-text bg-linear-to-r from-green-400 to-emerald-400">
+            <span className="text-[#E3141E]">
               Beleza e Bem-Estar
             </span>
           </h1>
-          <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
-            Encontre perfumes, cosméticos, maquiagem e kits exclusivos Natura no
-            bairro {STORE_ADDRESS.neighborhood}. Consultoria especializada e entrega
-            rápida!
+          <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+            A Mix Novidades, no bairro {STORE_ADDRESS.neighborhood}, pode ter
+            perfumes, cosméticos e maquiagem Natura conforme o estoque do
+            momento. Disponibilidade, preço e condições de retirada ou entrega
+            são confirmados no atendimento pelo WhatsApp.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-6 duration-700 delay-300">
-            <Button asChild className="h-14 px-8 text-lg font-bold rounded-full bg-green-700 hover:bg-green-800 shadow-xl shadow-green-900/50 transition-all hover:scale-105">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+            <Button asChild className="h-14 px-8 text-lg font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-xl transition-all hover:scale-105">
               <a href="#produtos">Ver Produtos Natura</a>
             </Button>
             <Button
               asChild
               variant="outline"
-              className="h-14 px-8 text-lg font-bold rounded-full text-white border-white/20 hover:bg-white/10 hover:border-white transition-all bg-transparent"
+              className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
             >
-              <Link href="https://wa.me/5595984244194" target="_blank" rel="noopener noreferrer">
+              <Link href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                 <Phone className="mr-2 h-5 w-5" /> Falar no WhatsApp
               </Link>
             </Button>
           </div>
+        </div>
+      </section>
+
+      <section className="bg-white border-b border-slate-200">
+        <div className="container mx-auto px-4 py-6 max-w-4xl">
+          <ThirdPartyBrandNotice />
+          <p className="mt-3 text-sm text-slate-600">
+            Saiba mais sobre a loja na página{" "}
+            <Link href="/sobre" className="font-semibold text-[#B30F1F] underline">
+              Sobre a Mix Novidades
+            </Link>
+            .
+          </p>
         </div>
       </section>
 
@@ -174,24 +188,24 @@ export default async function NaturaPage() {
           <div className="grid md:grid-cols-2 gap-12 items-center">
             <div className="space-y-6">
               <h2 className="text-3xl font-black text-slate-800">
-                Por que escolher Natura na Mix Novidades?
+                Como comprar Natura na Mix Novidades?
               </h2>
               <div className="space-y-4">
                 <FeatureItem
-                  title="Produtos 100% Originais"
-                  desc="Trabalhamos exclusivamente com produtos originais Natura. Garantia de qualidade e autenticidade em todos os itens."
+                  title="Disponibilidade confirmada no atendimento"
+                  desc="A vitrine desta página pode não refletir todo o estoque da loja física. Antes de fechar o pedido, confirmamos pelo WhatsApp se o item procurado está disponível."
                 />
                 <FeatureItem
-                  title="Consultoria Especializada"
-                  desc="Nossa equipe conhece profundamente a linha Natura e pode te ajudar a escolher os produtos ideais para você."
+                  title="Atendimento na loja"
+                  desc="Nossa equipe pode ajudar você a comparar as opções que estiverem em estoque no momento da consulta."
                 />
                 <FeatureItem
-                  title="Entrega Rápida em Boa Vista"
-                  desc={`Localização privilegiada no bairro ${STORE_ADDRESS.neighborhood}, com opções de entrega rápida para toda Boa Vista.`}
+                  title="Retirada ou entrega combinadas"
+                  desc={`Nossa loja física fica no bairro ${STORE_ADDRESS.neighborhood}. Prazos, taxas e condições de retirada ou entrega são informados e confirmados no atendimento pelo WhatsApp.`}
                 />
                 <FeatureItem
-                  title="Variedade Completa"
-                  desc="Perfumes, cosméticos, maquiagem, produtos para cabelo e corpo. Tudo da Natura em um só lugar."
+                  title="Consulte o estoque atual"
+                  desc="Perfumes, cosméticos, maquiagem e itens para cabelo e corpo podem entrar e sair de estoque. Consulte a disponibilidade antes de ir à loja."
                 />
               </div>
             </div>
@@ -199,16 +213,16 @@ export default async function NaturaPage() {
             <div className="relative h-[500px] rounded-3xl overflow-hidden shadow-2xl group border-4 border-white">
               <SafeImage
                 src="/loja-fachada.webp"
-                alt="Mix Novidades - Consultoria Natura em Boa Vista"
+                alt="Fachada da loja física Mix Novidades em Boa Vista"
                 name="Fachada Mix Novidades"
                 fill
                 sizes="(min-width: 768px) 50vw, 100vw"
                 className="object-cover transition-transform duration-700 hover:scale-105"
               />
-              <div className="absolute inset-0 bg-linear-to-t from-slate-900/80 via-transparent to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-[#6B0F1A]/60 pointer-events-none" />
               <div className="absolute bottom-6 left-6 text-white z-10">
                 <p className="font-bold text-lg flex items-center gap-2">
-                  <MapPin size={18} className="text-green-400" /> Mix Novidades
+                  <MapPin size={18} className="text-[#FDECEC]" /> Mix Novidades
                 </p>
                 <p className="text-sm opacity-90 pl-6">
                   {STORE_ADDRESS.street}
@@ -225,11 +239,11 @@ export default async function NaturaPage() {
         <div className="container mx-auto px-4">
           <div className="text-center mb-12">
             <h2 className="text-3xl md:text-4xl font-black text-slate-800 mb-4">
-              Principais Linhas Natura em Boa Vista
+              Linhas Natura que você pode consultar
             </h2>
             <p className="text-slate-600 max-w-2xl mx-auto">
-              Descubra as fragrâncias e produtos que conquistaram o Brasil e
-              estão disponíveis na Mix Novidades
+              Conheça algumas linhas da marca e consulte pelo WhatsApp quais
+              itens estão em estoque na Mix Novidades no momento.
             </p>
           </div>
 
@@ -237,26 +251,26 @@ export default async function NaturaPage() {
             <ProductLineCard
               icon={<Wind className="w-8 h-8" />}
               name="Kaiak"
-              desc="Perfumes masculinos e femininos com fragrâncias marcantes e duradouras"
-              color="blue"
+              desc="Perfumes masculinos e femininos em diferentes famílias olfativas"
+              tone="brand"
             />
             <ProductLineCard
               icon={<Leaf className="w-8 h-8" />}
               name="Ekos"
-              desc="Cosméticos naturais com ingredientes da biodiversidade brasileira"
-              color="green"
+              desc="Cosméticos para corpo e cabelo com ativos da biodiversidade brasileira"
+              tone="neutral"
             />
             <ProductLineCard
               icon={<Droplet className="w-8 h-8" />}
               name="Tododia"
               desc="Hidratantes e sabonetes líquidos para cuidado diário da pele"
-              color="purple"
+              tone="soft"
             />
             <ProductLineCard
               icon={<Flower2 className="w-8 h-8" />}
               name="Chronos"
-              desc="Linha anti-idade com tecnologia avançada para rejuvenescimento"
-              color="pink"
+              desc="Linha de cuidados faciais voltada para diferentes rotinas e fases da pele"
+              tone="wine"
             />
           </div>
         </div>
@@ -267,11 +281,11 @@ export default async function NaturaPage() {
         <div className="container mx-auto px-4">
           <div className="text-center mb-12">
             <h2 className="text-3xl md:text-4xl font-black text-slate-800 mb-4">
-              Nossos Produtos Natura
+              Vitrine Natura da Mix Novidades
             </h2>
             <p className="text-slate-600 max-w-2xl mx-auto">
-              Navegue pelas nossas vitrines especialmente organizadas para você
-              encontrar exatamente o que precisa
+              Os itens publicados aqui dependem do estoque atual. Se não
+              encontrar o que procura, consulte a loja pelo WhatsApp.
             </p>
           </div>
 
@@ -288,68 +302,83 @@ export default async function NaturaPage() {
               ))}
             </div>
           ) : (
-            <div className="text-center py-20 bg-white rounded-2xl shadow-sm">
-              <Leaf className="w-16 h-16 mx-auto mb-4 text-green-300" />
+            <div className="text-center py-20 px-6 bg-white rounded-2xl shadow-sm">
+              <Leaf className="w-16 h-16 mx-auto mb-4 text-brand/40" aria-hidden="true" />
               <h3 className="text-2xl font-bold text-slate-700 mb-2">
-                Em breve, novos produtos! 🌿
+                Nenhum produto publicado nesta vitrine no momento
               </h3>
-              <p className="text-slate-500">
-                Estamos organizando nossa vitrine Natura. Volte em breve!
+              <p className="text-slate-500 max-w-xl mx-auto mb-6">
+                Isso não significa que a loja física esteja sem itens Natura:
+                consulte a disponibilidade atual pelo WhatsApp antes de fazer
+                o pedido.
               </p>
+              <Button
+                asChild
+                className="h-12 px-6 text-base font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-sm transition-all"
+              >
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Phone className="size-5" aria-hidden="true" /> Falar no WhatsApp
+                </a>
+              </Button>
             </div>
           )}
         </div>
       </section>
 
       {/* SEO TEXT BLOCK - NATURA INFO */}
-      <section className="py-16 bg-linear-to-br from-green-50 to-emerald-50">
+      <section className="py-16 bg-brand-soft">
         <div className="container mx-auto px-4 max-w-4xl">
           <article className="prose prose-lg max-w-none">
             <h2 className="text-3xl font-black text-slate-800 mb-6 flex items-center gap-3">
-              <Leaf className="text-green-600" size={32} />
-              Natura em Boa Vista: Beleza Sustentável e Brasileira
+              <Leaf className="shrink-0 text-brand" size={32} />
+              Natura em Boa Vista: Perfumes, Cosméticos e Cuidados
             </h2>
 
             <p className="text-slate-700 leading-relaxed mb-4">
-              A <strong>Natura</strong> é uma das marcas de cosméticos mais
-              amadas do Brasil, conhecida por sua filosofia de{" "}
-              <strong>beleza sustentável</strong> e produtos de alta qualidade.
-              Na <strong>Mix Novidades em Boa Vista - RR</strong>, você encontra
-              toda a linha Natura com atendimento personalizado e entrega rápida
-              no bairro <strong>{STORE_ADDRESS.neighborhood}</strong>.
+              A <strong>Natura</strong> é uma marca brasileira de perfumaria,
+              cosméticos e cuidados pessoais. Na{" "}
+              <strong>Mix Novidades em Boa Vista - RR</strong>, no bairro{" "}
+              <strong>{STORE_ADDRESS.neighborhood}</strong>, a disponibilidade
+              de itens Natura varia conforme o estoque da loja. Consulte pelo
+              WhatsApp o produto procurado, o preço atual e as condições de
+              retirada ou entrega antes de fechar o pedido.
             </p>
 
             <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4">
-              Perfumes Natura: Fragrâncias Inesquecíveis
+              Perfumes Natura
             </h3>
             <p className="text-slate-700 leading-relaxed mb-4">
-              Os <strong>perfumes Natura</strong> são referência em qualidade e
-              durabilidade. Linhas como <strong>Kaiak</strong>,{" "}
+              A perfumaria da marca inclui linhas como <strong>Kaiak</strong>,{" "}
               <strong>Luna</strong>, <strong>Homem</strong> e{" "}
-              <strong>Essencial</strong> oferecem opções para todos os gostos,
-              desde fragrâncias amadeiradas até florais delicados. Cada perfume
-              Natura conta uma história e marca presença.
+              <strong>Essencial</strong>, com opções entre fragrâncias
+              amadeiradas, frescas e florais. Os modelos disponíveis na Mix
+              Novidades variam conforme o estoque.
             </p>
 
             <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4">
               Cosméticos e Cuidados com a Pele
             </h3>
             <p className="text-slate-700 leading-relaxed mb-4">
-              A linha <strong>Ekos</strong> traz o melhor da{" "}
-              <strong>biodiversidade brasileira</strong> em produtos para cabelo
-              e corpo. <strong>Tododia</strong> oferece hidratação intensa com
-              fragrâncias incríveis. Já <strong>Chronos</strong> é a escolha
-              perfeita para quem busca tratamento anti-idade com tecnologia de
-              ponta.
+              A linha <strong>Ekos</strong> reúne produtos para cabelo e corpo
+              com ativos da <strong>biodiversidade brasileira</strong>.{" "}
+              <strong>Tododia</strong> conta com hidratantes, sabonetes e itens
+              de cuidado diário em diversas fragrâncias. Já{" "}
+              <strong>Chronos</strong> é voltada para rotinas de cuidados
+              faciais.
             </p>
 
             <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4">
-              Maquiagem Natura: Beleza com Propósito
+              Maquiagem Natura
             </h3>
             <p className="text-slate-700 leading-relaxed">
-              A linha <strong>Una</strong> de maquiagem Natura oferece produtos
-              veganos e de alta performance. Batons, bases, sombras e muito mais
-              para realçar sua beleza natural com qualidade profissional.
+              A linha <strong>Una</strong> reúne itens de maquiagem como batons,
+              bases e sombras, com opções veganas no portfólio da marca. Para
+              saber quais tonalidades e produtos estão disponíveis na loja,
+              consulte nossa equipe pelo WhatsApp.
             </p>
           </article>
         </div>
@@ -365,62 +394,37 @@ export default async function NaturaPage() {
           <div className="grid gap-6">
             <FaqItem
               q="Onde comprar produtos Natura em Boa Vista?"
-              a={`Na Mix Novidades você encontra a linha completa de produtos Natura com consultoria especializada. Nossa loja fica no bairro ${STORE_ADDRESS.neighborhood}, com fácil acesso e estacionamento.`}
+              a={`Na Mix Novidades, no bairro ${STORE_ADDRESS.neighborhood}, você pode consultar quais produtos Natura estão em estoque no momento. A disponibilidade varia e é confirmada no atendimento pelo WhatsApp.`}
             />
             <FaqItem
-              q="Os produtos Natura da Mix Novidades são originais?"
-              a="Sim! Trabalhamos exclusivamente com produtos 100% originais Natura, garantindo qualidade, segurança e todos os benefícios da marca."
+              q="Como confirmo informações sobre um produto Natura?"
+              a="Consulte a loja pelo WhatsApp informando o item procurado. Disponibilidade, preço e demais informações do produto são confirmados no atendimento antes da compra."
             />
             <FaqItem
               q="Posso fazer pedidos online e retirar na loja?"
-              a="Sim! Você pode ver nossos produtos no site, fazer seu pedido via WhatsApp e retirar na loja ou solicitar entrega em Boa Vista."
+              a="Você pode montar seu pedido pelo site e concluir pelo WhatsApp. Retirada na loja ou entrega, quando disponível, têm prazos e condições confirmados no atendimento."
             />
             <FaqItem
               q="Quais linhas Natura vocês têm disponíveis?"
-              a="Temos Kaiak, Ekos, Tododia, Chronos, Plant, Faces, perfumes masculinos e femininos, além de produtos para cabelo, corpo e maquiagem."
+              a="A disponibilidade de linhas como Kaiak, Ekos, Tododia e Chronos varia conforme o estoque. Consulte pelo WhatsApp quais itens estão disponíveis no momento."
             />
             <FaqItem
               q="Natura tem produtos veganos?"
-              a="Sim! A Natura possui diversas linhas veganas, incluindo a linha Una de maquiagem e vários produtos da linha Plant. Consulte nossa equipe para mais informações."
+              a="A Natura possui linhas com propostas veganas. Como a disponibilidade na loja varia, consulte nossa equipe sobre os itens em estoque e as informações de cada produto."
             />
-          </div>
-        </div>
-      </section>
-
-      {/* MAPA / LOCALIZAÇÃO */}
-      <section className="py-20 bg-slate-50">
-        <div className="container mx-auto px-4 text-center">
-          <h2 className="text-3xl font-black text-slate-800 mb-2">
-            Venha nos visitar
-          </h2>
-          <p className="text-slate-500 mb-8">
-            {STORE_ADDRESS_LINE}
-          </p>
-
-          <div className="max-w-5xl mx-auto h-96 rounded-3xl overflow-hidden shadow-xl border border-slate-200 bg-slate-200 relative">
-            <iframe
-              title="Mapa: localização da Mix Novidades em Boa Vista"
-              src="https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=15&ie=UTF8&iwloc=&output=embed"
-              width="100%"
-              height="100%"
-              style={{ border: 0 }}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="grayscale hover:grayscale-0 transition-all duration-700 block"
-            ></iframe>
           </div>
         </div>
       </section>
 
       {/* FOOTER CTA */}
-      <section className="py-16 bg-green-900 text-white text-center">
+      <section className="py-16 bg-[#FDECEC] text-[#6B0F1A] text-center">
         <div className="container mx-auto px-4">
           <h2 className="text-3xl md:text-4xl font-black mb-6">
-            Descubra a beleza Natura
+            Consulte a disponibilidade atual
           </h2>
-          <Button asChild className="h-16 px-10 text-xl font-bold bg-white text-green-900 hover:bg-slate-100 rounded-full shadow-lg hover:scale-105 transition-all">
+          <Button asChild className="h-16 px-10 text-xl font-bold bg-[#E3141E] text-white hover:bg-[#B30F1F] rounded-full shadow-lg hover:scale-105 transition-all">
             <a href="#produtos">
-              Ver Todos os Produtos <ArrowRight className="ml-2" />
+              Ver a vitrine <ArrowRight className="ml-2" />
             </a>
           </Button>
         </div>
@@ -432,8 +436,8 @@ export default async function NaturaPage() {
 function FeatureItem({ title, desc }: { title: string; desc: string }) {
   return (
     <div className="flex gap-4 p-4 rounded-xl hover:bg-white hover:shadow-md transition-all border border-transparent hover:border-slate-100">
-      <div className="bg-green-100 p-3 rounded-lg h-fit text-green-600">
-        <Star className="fill-green-600" size={20} />
+      <div className="bg-[#FDECEC] p-3 rounded-lg h-fit text-[#E3141E]">
+        <Star className="fill-[#E3141E]" size={20} />
       </div>
       <div>
         <h3 className="font-bold text-slate-800 mb-1">{title}</h3>
@@ -447,24 +451,25 @@ function ProductLineCard({
   icon,
   name,
   desc,
-  color,
+  tone,
 }: {
   icon: React.ReactNode;
   name: string;
   desc: string;
-  color: "blue" | "green" | "purple" | "pink";
+  tone: "brand" | "soft" | "wine" | "neutral";
 }) {
-  const colorClasses = {
-    blue: "bg-blue-50 text-blue-600 border-blue-200 hover:border-blue-400",
-    green: "bg-green-50 text-green-600 border-green-200 hover:border-green-400",
-    purple:
-      "bg-purple-50 text-purple-600 border-purple-200 hover:border-purple-400",
-    pink: "bg-pink-50 text-pink-600 border-pink-200 hover:border-pink-400",
+  const toneClasses = {
+    brand:
+      "bg-brand-soft text-brand-secondary border-brand/25 hover:border-brand/50",
+    neutral:
+      "bg-stone-50 text-brand-accent border-stone-200 hover:border-brand-accent/40",
+    soft: "bg-white text-brand-secondary border-brand/20 hover:border-brand/45",
+    wine: "bg-slate-50 text-brand-accent border-brand-accent/20 hover:border-brand-accent/45",
   };
 
   return (
     <div
-      className={`p-6 rounded-2xl border-2 transition-all hover:shadow-lg hover:scale-105 ${colorClasses[color]}`}
+      className={`p-6 rounded-2xl border-2 transition-all hover:shadow-lg hover:scale-105 ${toneClasses[tone]}`}
     >
       <div className="mb-4">{icon}</div>
       <h3 className="text-xl font-black mb-2">{name}</h3>
@@ -475,9 +480,9 @@ function ProductLineCard({
 
 function FaqItem({ q, a }: { q: string; a: string }) {
   return (
-    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-green-200 transition-colors">
+    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-[#E3141E]/20 transition-colors">
       <h3 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
-        <span className="text-green-600">?</span> {q}
+        <span className="text-[#B30F1F]">?</span> {q}
       </h3>
       <p className="text-slate-600 pl-5">{a}</p>
     </div>

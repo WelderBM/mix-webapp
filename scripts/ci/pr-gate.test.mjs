@@ -12,7 +12,7 @@ const ok = (o = {}) => ({
 
 describe("evaluateGate", () => {
   it("PR pequeno, limpo, verde, para dev → merge automático com aprovação", () => {
-    expect(evaluateGate(ok())).toEqual({ autoMerge: true, review: "approve", reasons: [] });
+    expect(evaluateGate(ok())).toEqual({ autoMerge: true, review: "approve", reasons: [], needsOwner: false, ownerReasons: [] });
   });
 
   it("achado importante segura o merge e não aprova", () => {
@@ -36,6 +36,17 @@ describe("evaluateGate", () => {
     const r = evaluateGate(ok({ base: "master" }));
     expect(r.autoMerge).toBe(false);
     expect(r.review).toBe("approve");
+    expect(r.needsOwner).toBe(true);
+  });
+
+  it("achado e CI vermelho bloqueiam sem chamar o dono", () => {
+    expect(evaluateGate(ok({ verdict: { bloqueantes: 0, importantes: 1 } })).needsOwner).toBe(false);
+    expect(evaluateGate(ok({ ciConclusion: "failure" })).needsOwner).toBe(false);
+  });
+
+  it("workflow e falha de merge chamam o dono", () => {
+    expect(evaluateGate(ok({ files: [{ path: ".github/workflows/ci.yml", additions: 1, deletions: 0 }] })).needsOwner).toBe(true);
+    expect(evaluateGate(ok({ mergeFailed: true })).needsOwner).toBe(true);
   });
 
   it("CI vermelho ou pendente segura", () => {
@@ -95,7 +106,7 @@ describe("tela sensível (#479)", () => {
 
   it("mudança só visual de até 10 linhas no carrinho entra sozinha", () => {
     const r = evaluateGate(ok({ verdict: visual, files: [cart(MAX_SENSITIVE_SCREEN_LINES)] }));
-    expect(r).toEqual({ autoMerge: true, review: "approve", reasons: [] });
+    expect(r).toEqual({ autoMerge: true, review: "approve", reasons: [], needsOwner: false, ownerReasons: [] });
   });
 
   it("sem soVisual, ou com false, segura", () => {

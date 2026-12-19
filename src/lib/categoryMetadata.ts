@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { storefrontShareImage } from "@/lib/storefrontShareImage";
 import type { Category } from "@/types";
 
 // Título, descrição e canônico de /categoria/{id} (vistoria de SEO, 27/11).
@@ -9,6 +10,10 @@ export function categoryMetadata(category: Pick<Category, "id" | "name">): Metad
     title,
     description,
     alternates: { canonical: `/categoria/${category.id}` },
-    openGraph: { title: `${title} | Mix Novidades`, description },
+    openGraph: {
+      title: `${title} | Mix Novidades`,
+      description,
+      images: [storefrontShareImage],
+    },
   };
 }

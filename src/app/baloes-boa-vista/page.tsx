@@ -1,15 +1,19 @@
-import { STORE_ADDRESS, STORE_ADDRESS_LINE } from "@/lib/storeAddress";
+import { SITE_URL } from "@/lib/siteUrl";
+import { STORE_ADDRESS } from "@/lib/storeAddress";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
+import { getStoreWhatsAppNumber } from "@/lib/storeWhatsAppServer";
 import { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MapPin, Phone, CheckCircle, Star, ArrowRight } from "lucide-react";
 import { SafeImage } from "@/components/ui/SafeImage";
 
+export const revalidate = 600;
+
 export const metadata: Metadata = {
   title: "Balões em Boa Vista RR | Decoração de Festas",
   description:
-    "Procurando balões em Boa Vista - Roraima? A Mix Novidades tem a maior variedade de cores e modelos da São Roque, Metalizados e muito mais. Faça seu orçamento online!",
+    "Procurando balões em Boa Vista - Roraima? Na Mix Novidades você consulta opções de cores e modelos como São Roque e metalizados conforme o estoque, com disponibilidade e preço confirmados no WhatsApp.",
   keywords: [
     "balões boa vista rr",
     "artigos de festa boa vista",
@@ -23,47 +27,44 @@ export const metadata: Metadata = {
   },
 };
 
-export default function BaloesBoaVistaPage() {
+export default async function BaloesBoaVistaPage() {
+  const whatsappNumber = await getStoreWhatsAppNumber();
+  const whatsappUrl = storeWhatsAppUrl(
+    whatsappNumber,
+    pageHelloText(`${SITE_URL}/baloes-boa-vista`)
+  );
+
   return (
     <main className="bg-slate-50 min-h-screen">
       {/* HERO SECTION */}
-      <section className="relative py-20 bg-slate-900 overflow-hidden">
-        <Image
-          src="https://images.unsplash.com/photo-1530103862676-de3c9da59af7?q=80&w=2000&auto=format&fit=crop"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-center opacity-20"
-        />
-        <div className="absolute inset-0 bg-linear-to-t from-slate-900 via-slate-900/80 to-transparent" />
-
+      <section className="relative py-20 bg-brand-soft border-b border-brand/10 overflow-hidden">
         <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
-          <span className="inline-block px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-sm font-bold border border-purple-500/30 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <span className="inline-block px-3 py-1 rounded-full bg-white text-[#B30F1F] text-sm font-bold border border-[#E3141E]/20 mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
             🎈 Sua festa começa aqui
           </span>
-          <h1 className="text-4xl md:text-6xl font-black text-white mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
-            A Maior Variedade de <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">
+          <h1 className="text-4xl md:text-6xl font-black text-[#6B0F1A] mb-6 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
+            Opções de <br />
+            <span className="text-[#E3141E]">
               Balões em Boa Vista
             </span>
           </h1>
-          <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
-            Encontre balões São Roque, metalizados, candy colors e tudo para sua
-            decoração no bairro {STORE_ADDRESS.neighborhood}. Simule seu pedido online e
-            retire na loja!
+          <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
+            Na Mix Novidades, no bairro {STORE_ADDRESS.neighborhood}, você pode
+            consultar balões São Roque, metalizados e candy colors conforme o
+            estoque do momento. Monte sua solicitação online e confirme
+            disponibilidade, preço e retirada pelo WhatsApp.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-6 duration-700 delay-300">
             <Link href="/baloes">
-              <Button className="h-14 px-8 text-lg font-bold rounded-full bg-purple-600 hover:bg-purple-700 shadow-xl shadow-purple-900/50 transition-all hover:scale-105">
+              <Button className="h-14 px-8 text-lg font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-xl transition-all hover:scale-105">
                 Fazer Orçamento Online
               </Button>
             </Link>
-            <Link href="https://wa.me/5595984244194" target="_blank">
+            <Link href={whatsappUrl} target="_blank" rel="noopener noreferrer">
               <Button
                 variant="outline"
-                className="h-14 px-8 text-lg font-bold rounded-full text-white border-white/20 hover:bg-white/10 hover:border-white transition-all bg-transparent"
+                className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
               >
                 <Phone className="mr-2 h-5 w-5" /> Falar no WhatsApp
               </Button>
@@ -82,20 +83,20 @@ export default function BaloesBoaVistaPage() {
               </h2>
               <div className="space-y-4">
                 <FeatureItem
-                  title="Catálogo Completo São Roque"
-                  desc="Trabalhamos com a linha completa: Lisos, Cintilantes, Metálicos e Candy Colors. Todas as cores e tamanhos."
+                  title="Opções de balões conforme estoque"
+                  desc="Trabalhamos com opções como lisos, cintilantes, metálicos e candy colors, conforme as cores e tamanhos em estoque no momento."
                 />
                 <FeatureItem
-                  title="Orçamento Digital Inteligente"
-                  desc="Não perca tempo esperando. Monte seu pacote de balões no nosso site e veja o preço na hora."
+                  title="Solicitação de orçamento online"
+                  desc="Escolha referências de cores e tamanhos pelo site para agilizar a consulta com nossa equipe no WhatsApp."
                 />
                 <FeatureItem
                   title="Localização Acessível"
-                  desc={`Estamos no bairro ${STORE_ADDRESS.neighborhood}, fácil de chegar e estacionar.`}
+                  desc={`Nossa loja física fica no bairro ${STORE_ADDRESS.neighborhood}, em Boa Vista.`}
                 />
                 <FeatureItem
-                  title="Preços Competitivos"
-                  desc="Os melhores preços de Boa Vista para decoradores e festas particulares."
+                  title="Preço confirmado no orçamento"
+                  desc="Monte seu orçamento pelo site e confirme disponibilidade e preço final no atendimento pelo WhatsApp."
                 />
               </div>
             </div>
@@ -109,10 +110,10 @@ export default function BaloesBoaVistaPage() {
                 sizes="(min-width: 768px) 50vw, 100vw"
                 className="object-cover transition-transform duration-700 hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-[#6B0F1A]/60 pointer-events-none" />
               <div className="absolute bottom-6 left-6 text-white z-10">
                 <p className="font-bold text-lg flex items-center gap-2">
-                  <MapPin size={18} className="text-purple-400" /> Mix Novidades
+                  <MapPin size={18} className="text-[#FDECEC]" /> Mix Novidades
                 </p>
                 <p className="text-sm opacity-90 pl-6">
                   {STORE_ADDRESS.street}
@@ -133,54 +134,29 @@ export default function BaloesBoaVistaPage() {
 
           <div className="grid gap-6">
             <FaqItem
-              q="Onde comprar balões baratos em Boa Vista?"
-              a={`Na Mix Novidades você encontra balões a partir de preços acessíveis com a qualidade São Roque. Nossa loja fica no bairro ${STORE_ADDRESS.neighborhood}.`}
+              q="Onde encontrar balões em Boa Vista?"
+              a={`A Mix Novidades fica no bairro ${STORE_ADDRESS.neighborhood}. Você pode consultar as opções de balões, incluindo linhas como São Roque, e confirmar disponibilidade e preços atualizados pelo WhatsApp.`}
             />
             <FaqItem
               q="Quais marcas de balão vocês trabalham?"
-              a="Somos especialistas na marca São Roque e Pic Pic, garantindo durabilidade e cores vivas para sua decoração profissional ou festa em casa."
+              a="Trabalhamos com balões de marcas como São Roque e Pic Pic, conforme o estoque. Consulte pelo WhatsApp as cores e tamanhos disponíveis para a sua festa."
             />
             <FaqItem
-              q="Posso fazer o pedido pelo site e retirar na loja?"
-              a="Sim! Nossa ferramenta de orçamento online permite que você escolha as cores e quantidades exatas. Ao finalizar, enviamos o pedido para separação via WhatsApp."
+              q="Posso montar o orçamento pelo site e retirar na loja?"
+              a="Você pode indicar cores e quantidades desejadas na página de balões e enviar a solicitação pelo WhatsApp. Nossa equipe confirma a disponibilidade em estoque, o valor final e as condições de retirada na loja."
             />
-          </div>
-        </div>
-      </section>
-
-      {/* MAPA / LOCALIZAÇÃO */}
-      <section className="py-20 bg-slate-50">
-        <div className="container mx-auto px-4 text-center">
-          <h2 className="text-3xl font-black text-slate-800 mb-2">
-            Venha nos visitar
-          </h2>
-          <p className="text-slate-500 mb-8">
-            {STORE_ADDRESS_LINE}
-          </p>
-
-          <div className="max-w-5xl mx-auto h-96 rounded-3xl overflow-hidden shadow-xl border border-slate-200 bg-slate-200 relative">
-            <iframe
-              title="Mapa: localização da Mix Novidades em Boa Vista"
-              src="https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=15&ie=UTF8&iwloc=&output=embed"
-              width="100%"
-              height="100%"
-              style={{ border: 0 }}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="grayscale hover:grayscale-0 transition-all duration-700 block"
-            ></iframe>
           </div>
         </div>
       </section>
 
       {/* FOOTER CTA */}
-      <section className="py-16 bg-purple-900 text-white text-center">
+      <section className="py-16 bg-[#FDECEC] text-[#6B0F1A] text-center">
         <div className="container mx-auto px-4">
           <h2 className="text-3xl md:text-4xl font-black mb-6">
             Pronto para começar sua festa?
           </h2>
           <Link href="/baloes">
-            <Button className="h-16 px-10 text-xl font-bold bg-white text-purple-900 hover:bg-slate-100 rounded-full shadow-lg hover:scale-105 transition-all">
+            <Button className="h-16 px-10 text-xl font-bold bg-[#E3141E] text-white hover:bg-[#B30F1F] rounded-full shadow-lg hover:scale-105 transition-all">
               Ver Catálogo de Balões <ArrowRight className="ml-2" />
             </Button>
           </Link>
@@ -193,8 +169,8 @@ export default function BaloesBoaVistaPage() {
 function FeatureItem({ title, desc }: { title: string; desc: string }) {
   return (
     <div className="flex gap-4 p-4 rounded-xl hover:bg-white hover:shadow-md transition-all border border-transparent hover:border-slate-100">
-      <div className="bg-purple-100 p-3 rounded-lg h-fit text-purple-600">
-        <Star className="fill-purple-600" size={20} />
+      <div className="bg-[#FDECEC] p-3 rounded-lg h-fit text-[#E3141E]">
+        <Star className="fill-[#E3141E]" size={20} />
       </div>
       <div>
         <h3 className="font-bold text-slate-800 mb-1">{title}</h3>
@@ -206,9 +182,9 @@ function FeatureItem({ title, desc }: { title: string; desc: string }) {
 
 function FaqItem({ q, a }: { q: string; a: string }) {
   return (
-    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-purple-200 transition-colors">
+    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl hover:border-[#E3141E]/20 transition-colors">
       <h3 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
-        <span className="text-purple-600">?</span> {q}
+        <span className="text-[#B30F1F]">?</span> {q}
       </h3>
       <p className="text-slate-600 pl-5">{a}</p>
     </div>

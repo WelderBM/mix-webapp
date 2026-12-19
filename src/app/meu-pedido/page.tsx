@@ -149,7 +149,7 @@ function OrderCode({ id }: { id: string }) {
         <p className="text-[10px] font-bold uppercase text-slate-500">Código do pedido</p>
         <p className="select-all break-all font-mono text-sm font-bold text-slate-800">{id}</p>
       </div>
-      <Button type="button" variant="ghost" onClick={copy} className="h-11 shrink-0 gap-1 text-purple-700">
+      <Button type="button" variant="ghost" onClick={copy} className="h-11 shrink-0 gap-1 border border-brand text-brand-secondary hover:bg-brand-soft hover:text-brand-secondary">
         <Copy size={16} aria-hidden="true" /> Copiar
       </Button>
     </div>
@@ -289,23 +289,24 @@ export function TrackOrderContent() {
             </p>
             <form onSubmit={handleSearch} className="flex gap-2">
               <Input
-                placeholder="Cole o código do pedido aqui..."
+                placeholder="Código do pedido"
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
                 aria-label="Código do pedido"
-                className="h-11 bg-slate-50 font-mono text-sm"
+                className="h-11 min-w-0 flex-1 bg-slate-50 font-mono text-sm"
               />
               <Button
                 type="submit"
                 disabled={loading}
                 aria-label="Buscar pedido"
-                className="bg-purple-600 hover:bg-purple-700 h-11 w-12 shrink-0 p-0"
+                className="bg-brand hover:bg-brand-secondary text-white h-11 shrink-0"
               >
                 {loading ? (
                   <Loader2 className="animate-spin" />
                 ) : (
                   <Search size={18} />
                 )}
+                Buscar
               </Button>
             </form>
             {error && (
@@ -313,6 +314,34 @@ export function TrackOrderContent() {
                 {error}
               </div>
             )}
+            <section
+              aria-labelledby="onde-esta-o-codigo"
+              className="mt-5 border-t border-slate-200 pt-4"
+            >
+              <h3 id="onde-esta-o-codigo" className="font-semibold text-slate-900">
+                Onde encontro o código?
+              </h3>
+              <p className="mt-1 text-sm text-slate-700">
+                Abra a conversa com a Mix Novidades no WhatsApp e procure
+                &quot;Acompanhe seu pedido&quot;. O código está depois de &quot;ID -&quot;.
+              </p>
+              <figure className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <figcaption className="mb-1 text-xs font-semibold text-slate-600">
+                  Exemplo fictício da mensagem
+                </figcaption>
+                <p className="text-sm text-slate-800">
+                  Acompanhe seu pedido (ID -{" "}
+                  <code className="rounded bg-slate-200 px-1 font-bold text-slate-900">
+                    EXEMPLO123
+                  </code>
+                  ): [link do pedido]
+                </p>
+              </figure>
+              <p className="mt-3 text-sm text-slate-700">
+                Use o seu código, não o do exemplo. Se não recebeu a mensagem,
+                peça o link do pedido à loja pelo WhatsApp.
+              </p>
+            </section>
           </div>
         )}
 
@@ -372,7 +401,7 @@ export function TrackOrderContent() {
                   <p className="text-xs text-slate-400 font-bold uppercase">
                     Total
                   </p>
-                  <p className="text-lg font-black text-green-600">
+                  <p className="text-lg font-black text-brand-secondary">
                     {formatCurrency(order.total)}
                   </p>
                 </div>
@@ -382,7 +411,7 @@ export function TrackOrderContent() {
             {/* Itens List */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
               <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                <Package size={18} className="text-purple-600" /> Itens do
+                <Package size={18} className="text-brand" /> Itens do
                 Pedido
               </h3>
               <div className="space-y-4">
@@ -438,9 +467,9 @@ export function TrackOrderContent() {
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
               <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
                 {order.deliveryMethod === "delivery" ? (
-                  <Bike size={18} className="text-purple-600" />
+                  <Bike size={18} className="text-brand" />
                 ) : (
-                  <Store size={18} className="text-purple-600" />
+                  <Store size={18} className="text-brand" />
                 )}
                 {order.deliveryMethod === "delivery" ? "Entrega" : "Retirada"}
               </h3>
@@ -472,7 +501,7 @@ export function TrackOrderContent() {
             <Button
               variant="outline"
               onClick={clearTracking}
-              className="w-full text-slate-400 hover:text-red-500"
+              className="w-full border-brand text-brand-secondary hover:bg-brand-soft hover:text-brand-secondary"
             >
               Não é seu pedido? Rastrear outro
             </Button>

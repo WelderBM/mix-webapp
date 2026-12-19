@@ -1,12 +1,11 @@
 import { useMemo } from "react";
 import { StoreSettings } from "@/types";
+import { resolveStorefrontColors } from "@/lib/storefront-theme";
 import { hexToRgb, getContrastColor, adjustColor } from "@/lib/utils";
 
 export const useThemeStyles = (settings: StoreSettings) => {
   return useMemo(() => {
-    const primary = settings.theme?.primaryColor || "#7c3aed";
-    const secondary =
-      settings.theme?.secondaryColor || adjustColor(primary, -30);
+    const { primary, secondary } = resolveStorefrontColors(settings.theme);
 
     const bannerKitColor = primary;
     const bannerRibbonColor = adjustColor(primary, 40);

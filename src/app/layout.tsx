@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Poppins } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import Navbar from "@/components/layout/Navbar";
@@ -15,10 +15,15 @@ import { CartSidebar } from "@/components/features/CartSidebar";
 import { KitBuilderModalLoader } from "@/components/features/KitBuilderModalLoader";
 import OrganizationJsonLd from "@/components/seo/OrganizationJsonLd";
 import { SITE_URL } from "@/lib/siteUrl";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { PrivacyTelemetry } from "@/components/layout/PrivacyTelemetry";
 
 const inter = Inter({ subsets: ["latin"] });
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  display: "swap",
+  variable: "--mix-font-store",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -27,7 +32,7 @@ export const metadata: Metadata = {
     template: "%s | Mix Novidades",
   },
   description:
-    "Sua loja completa de fitas, balões personalizados, kits de presentes e produtos Natura em Boa Vista - RR. Encomende online e receba em casa!",
+    "Mix Novidades em Boa Vista - RR: fitas, balões, presentes e utilidades. Monte seu pedido pelo site e confirme disponibilidade, preço e condições de retirada ou entrega pelo WhatsApp.",
   keywords: [
     "Mix Novidades",
     "Fitas",
@@ -56,7 +61,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Mix Novidades | Presentes e Festas",
     description: "Encomende fitas, balões e presentes online em Boa Vista.",
-    creator: "@mixnovidades",
+    creator: "@lojamixnovidades",
   },
   robots: {
     index: true,
@@ -80,7 +85,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" className={poppins.variable}>
       {/* suppressHydrationWarning={true}
         Impede que extensões do navegador (como ColorZilla/Grammarly) quebram o app 
         ao injetar atributos no body antes do React carregar.
@@ -108,8 +113,8 @@ export default function RootLayout({
           />
           <OrganizationJsonLd />
         </ThemeProvider>
-        <Analytics />
-        <SpeedInsights />
+        {/* Analytics + SpeedInsights com scrub do ID do pedido (#636) */}
+        <PrivacyTelemetry />
       </body>
     </html>
   );

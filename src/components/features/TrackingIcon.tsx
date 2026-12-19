@@ -53,17 +53,17 @@ export function TrackingIcon() {
         <PackageSearch className="h-5 w-5" aria-hidden="true" />
         {hint && (
           <span className="absolute right-1.5 top-1.5 flex h-2.5 w-2.5" aria-hidden="true">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-400 opacity-75 motion-reduce:animate-none" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-purple-600" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand opacity-75 motion-reduce:animate-none" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand" />
           </span>
         )}
       </Link>
       {hint && bubble && (
         <div
           role="status"
-          className="absolute right-0 top-full z-50 mt-2 w-48 rounded-xl bg-purple-700 py-2 pl-3 pr-9 text-xs font-semibold text-white shadow-lg animate-in fade-in slide-in-from-top-2 duration-500 motion-reduce:animate-none"
+          className="absolute right-0 top-full z-50 mt-2 w-48 rounded-xl bg-brand-secondary py-2 pl-3 pr-9 text-xs font-semibold text-white shadow-lg animate-in fade-in slide-in-from-top-2 duration-500 motion-reduce:animate-none"
         >
-          <span className="absolute -top-1.5 right-4 h-3 w-3 rotate-45 bg-purple-700" aria-hidden="true" />
+          <span className="absolute -top-1.5 right-4 h-3 w-3 rotate-45 bg-brand-secondary" aria-hidden="true" />
           Seu pedido fica aqui. Toque no ícone para acompanhar.
           <button
             type="button"

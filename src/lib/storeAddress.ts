@@ -25,6 +25,18 @@ export const STORE_MAPS_URL = `https://maps.google.com/?q=${encodeURIComponent(
   `${STORE_ADDRESS.street}, ${STORE_ADDRESS.neighborhood}, ${STORE_ADDRESS.city} - ${STORE_ADDRESS.region}, ${STORE_ADDRESS.postalCode}`
 )}`;
 
+export const STORE_MAPS_EMBED_QUERY = `Mix Novidades ${STORE_ADDRESS.city}`;
+
+export function storeMapsEmbedUrl(zoom = 15): string {
+  const safeZoom =
+    typeof zoom === "number" && Number.isFinite(zoom)
+      ? Math.min(21, Math.max(1, Math.round(zoom)))
+      : 15;
+  return `https://maps.google.com/maps?q=${encodeURIComponent(
+    STORE_MAPS_EMBED_QUERY
+  )}&t=&z=${safeZoom}&ie=UTF8&iwloc=&output=embed`;
+}
+
 export function postalAddressJsonLd() {
   return {
     "@type": "PostalAddress",

@@ -84,7 +84,7 @@ export function AdminLogin() {
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
       <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-sm border border-slate-200">
         <div className="flex flex-col items-center mb-6">
-          <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center text-purple-600 mb-4">
+          <div className="w-12 h-12 bg-brand-soft rounded-full flex items-center justify-center text-brand-secondary mb-4">
             <Lock size={24} />
           </div>
           <h1 className="text-2xl font-bold text-slate-800">Acesso Admin</h1>
@@ -118,7 +118,7 @@ export function AdminLogin() {
           </div>
 
           <Button
-            className="w-full h-12 text-base font-bold bg-purple-600 hover:bg-purple-700 transition-colors"
+            className="w-full h-12 text-base font-bold bg-brand hover:bg-brand-secondary transition-colors"
             disabled={isLoading || isGoogleLoading}
           >
             {isLoading ? (

@@ -86,34 +86,30 @@ Escreva, na conversa que vai encerrar:
 
 Eu faço:
 1. Confiro o estado de cada PR (aberto, mergeado, esperando você).
-2. Gravo na memória as decisões novas que valem para o futuro.
-3. Escrevo um **resumo de passagem** curto: o que está pronto, o que está
-   pendente, o que espera resposta sua.
-4. Te devolvo a **primeira mensagem pronta** para colar na conversa nova.
+2. Anoto as decisões novas suas na issue **e** no `docs/decisoes.md`.
+3. Deixo uma **passagem curta na própria issue**, no formato do `AGENTS.md`
+   §7, item 7: o estado atual (com o link do PR ou commit), o próximo passo
+   ou o que está travando, o que já foi conferido e o que falta verificar.
+4. Te devolvo o **link da issue**.
 
 ### Passo 2 — Abra a conversa nova
 
 - No mesmo terminal: `/clear`
-- Ou em outro terminal: `claude`
+- Ou em outro terminal: `claude` (ou abra uma conversa nova no Codex ou no Antigravity)
 
-### Passo 3 — Cole a primeira mensagem
+### Passo 3 — Mande o link da issue
 
-Ela segue este modelo:
+Não precisa colar resumo nem contexto: a passagem já está na issue, e eu
+(ou outro agente) leio de lá. A primeira mensagem é só o link e o pedido:
 
 ```
-Contexto: <assunto> — continuação da conversa de <data>.
-Estado: <PRs e situação em 1–3 linhas>.
-Pendente comigo: <decisões que eu ainda devo>.
-Próximo passo: <o que você quer agora>.
+<link da issue> — continue daqui.
 ```
 
 Exemplo:
 
 ```
-Contexto: balões — continuação de 23/10.
-Estado: #280 (UX depois do merge) esperando meu merge; resto no dev.
-Pendente comigo: foil preto/candy/75cm entram no montador? desativar os 3 balões de teste?
-Próximo passo: rodar o token-optimizer e depois seguir o plano (etapa 2: meu teste ponta a ponta).
+https://github.com/WelderBM/mix-webapp/issues/564 — continue daqui.
 ```
 
 ---
@@ -144,7 +140,7 @@ Ruins (deixe em sequência):
 
 1. **Um assunto por conversa.**
 2. **Trocou o assunto, fechou o bloco ou a conversa foi resumida → troque.**
-3. **Para trocar:** "fecha a conversa" → `/clear` → cole a mensagem pronta.
+3. **Para trocar:** "fecha a conversa" → `/clear` → mande o link da issue.
 4. **Mesmo assunto, só ficou longa:** `/compact`.
 5. **Em paralelo:** só assuntos que não mexem nos mesmos arquivos.
 
@@ -161,13 +157,13 @@ fechar assim: ver `docs/sessoes/2026-10-23-baloes-e-fluxo.md`.
 
 | Lugar | O que vai lá | Quem lê | Exemplo |
 |---|---|---|---|
-| **Issue** (GitHub) | Trabalho a fazer: bug, melhoria, achado de revisão que vale corrigir. Tem dono, pode ter marco e fecha quando resolvido | Você, eu, qualquer agente, o revisor do CI | "Cartão de marca sem imagem", "nome da loja diferente entre telas" |
+| **Issue** (GitHub) | Trabalho a fazer: bug, melhoria, achado de revisão que vale corrigir. Tem dono, pode ter marco e fecha quando resolvido. Também guarda a **passagem**: onde a tarefa parou e o próximo passo (`AGENTS.md` §7, item 7) | Você, eu, qualquer agente, o revisor do CI; quem retoma a tarefa começa por ela | "Cartão de marca sem imagem", "nome da loja diferente entre telas" |
 | **PR** (descrição e comentários) | Por que uma mudança foi feita, como testar, o que a revisão achou | Quem for entender aquele código depois | Corpo do #275 explicando a marca da casa |
-| **`docs/decisoes.md`** | Toda decisão do dono, de qualquer conversa ou agente: data, origem, issue e o que substitui. A mais nova em cima | Todo agente, ao começar (Claude, Claude Code, ChatGPT/Codex) | "O site vai ter política de trocas (29/11, #480)" |
-| **`docs/sessoes/`** | Fim de conversa: estado, pendências, perguntas abertas, decisões do dia (que também vão para `docs/decisoes.md`) | A próxima conversa (e você) | Este documento de 23/10 |
+| **`docs/decisoes.md`** | Toda decisão do dono, de qualquer conversa ou agente: data, origem, issue e o que substitui. A mais nova em cima | Todo agente, ao começar (Claude, Claude Code, ChatGPT/Codex, Gemini/Antigravity) | "O site vai ter política de trocas (29/11, #480)" |
+| **`docs/sessoes/`** | Só no fim de um bloco ou loop: resumo com links para as issues e PRs. O estado de cada tarefa fica na passagem da issue | Você, e um agente quando precisar ver o bloco inteiro | O documento de 23/10 |
 | **`docs/planos/`** | Plano de várias etapas ou vários PRs | Você e eu durante o trabalho | Plano dos próximos passos |
 | **`docs/fluxo/`** e **`docs/*.md`** | Como trabalhamos e conhecimento do domínio que dura | Qualquer agente | Este guia, mapa de skills, diagnóstico de fitas |
-| **`docs/claude-lessons.md`** | Lição técnica: armadilha que já custou tempo | Todo agente, antes de mexer | Arquivo CRLF inflando o diff |
+| **`docs/claude-lessons.md`** | Lição técnica: armadilha que já custou tempo | Qualquer agente, quando a tarefa tocar no assunto | Arquivo CRLF inflando o diff |
 | **`CLAUDE.md` / `AGENTS.md`** | Regra fixa do projeto, curta (é lida em toda mensagem) | Todo agente, sempre | "PR vai para dev, master só o dono" |
 | **Comentário no código** | O porquê de um trecho que parece estranho | Quem abre o arquivo | "foil não se divide por marca (dono, 23/10)" |
 | **Minha memória** (`MEMORY.md`, no seu computador) | Suas preferências e decisões sobre **como trabalhar** comigo; não vai para o GitHub | Só eu, neste computador | "trabalha sozinho (Nevalo)", "um assunto por conversa" |
@@ -179,7 +175,12 @@ fechar assim: ver `docs/sessoes/2026-10-23-baloes-e-fluxo.md`.
 4. **Explica uma linha específica?** → comentário no código.
 5. **É uma decisão do dono sobre o projeto?** → issue **e** `docs/decisoes.md`.
 6. **É sobre como você gosta que eu trabalhe?** → minha memória.
-7. **É o estado de hoje** (pendências, perguntas)? → `docs/sessoes/`. O que nele for trabalho a fazer vira issue.
+7. **É onde uma tarefa parou** (estado, próximo passo, bloqueio)? → passagem
+   curta na própria issue (`AGENTS.md` §7, item 7). Fechou um bloco ou loop? →
+   resumo com links em `docs/sessoes/`. O que for trabalho a fazer vira issue.
+
+**Ao começar**, cada agente lê o que o `AGENTS.md` §6 manda (abertura em dois
+níveis); o resto desta tabela, só quando a tarefa pedir.
 
 **Cuidado:** não duplicar. Uma informação mora em um lugar; os outros apontam
 para ele (ex.: a sessão cita a issue pelo número).

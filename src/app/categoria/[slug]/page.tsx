@@ -103,7 +103,7 @@ function CategoriaContent() {
     <main className="min-h-screen bg-slate-50 pb-20">
       <StoreHeader compact />
 
-      <div className="max-w-6xl mx-auto px-0 sm:px-4 -mt-4 relative z-10">
+      <div className="max-w-6xl mx-auto px-0 sm:px-4 mt-2 md:-mt-4 relative z-10">
         <div className="bg-white sm:rounded-3xl shadow-sm border-t sm:border border-slate-100 overflow-hidden min-h-[400px]">
           <div className="p-6 sm:p-8 border-b bg-linear-to-r from-slate-50 to-white">
             <BackButton
@@ -132,8 +132,8 @@ function CategoriaContent() {
                     // no mobile).
                     "min-h-11 min-w-11 flex items-center justify-center text-xs font-bold rounded-full px-3 py-1.5 border transition-colors",
                     !activeSubcategory
-                      ? "bg-purple-600 border-purple-600 text-white"
-                      : "bg-white border-slate-200 text-slate-600 hover:border-purple-300"
+                      ? "bg-[#E3141E] border-[#E3141E] text-white"
+                      : "bg-white border-slate-200 text-slate-600 hover:border-[#E3141E]/50"
                   )}
                 >
                   Todas
@@ -145,8 +145,8 @@ function CategoriaContent() {
                     className={cn(
                       "min-h-11 min-w-11 flex items-center justify-center text-xs font-bold rounded-full px-3 py-1.5 border transition-colors",
                       activeSubcategory?.id === sub.id
-                        ? "bg-purple-600 border-purple-600 text-white"
-                        : "bg-white border-slate-200 text-slate-600 hover:border-purple-300"
+                        ? "bg-[#E3141E] border-[#E3141E] text-white"
+                        : "bg-white border-slate-200 text-slate-600 hover:border-[#E3141E]/50"
                     )}
                   >
                     {sub.name}

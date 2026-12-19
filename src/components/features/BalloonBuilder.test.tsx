@@ -200,12 +200,41 @@ describe("BalloonBuilder", () => {
     expect(screen.getByAltText("Pacote Riberball")).toBeTruthy(); // foto do pacote do tipo
     // Foto que não carrega cai na arte desenhada (#282).
     const foto = screen.getByAltText("Pacote Riberball") as HTMLImageElement;
+    // #651/#666: enquanto a foto não chega, o espaço reservado tem cara de
+    // foto — a arte desenhada (data URL, instantânea) pulsando, sem texto
+    // "Carregando imagem…" com cara de erro; a foto da marca é o conteúdo
+    // principal, sem lazy e com prioridade alta de download.
+    const placeholders = screen.getAllByTestId("foto-marca-placeholder");
+    expect(placeholders).toHaveLength(1);
+    expect(placeholders[0].tagName).toBe("IMG");
+    expect((placeholders[0] as HTMLImageElement).src).toContain("data:image/svg+xml");
+    expect(screen.queryByText(/Carregando imagem/)).toBeNull();
+    expect(foto.getAttribute("loading")).toBe("eager");
+    expect(foto.getAttribute("fetchpriority")).toBe("high");
+    // Arte provisória que falha some sem quebrar o cartão: fica o fundo
+    // rosa e a foto continua a caminho (revisão cruzada do PR #668).
+    fireEvent.error(placeholders[0]);
+    expect(screen.queryAllByTestId("foto-marca-placeholder")).toHaveLength(0);
+    expect(screen.getByAltText("Pacote Riberball")).toBe(foto);
+    fireEvent.load(foto);
+    expect(screen.queryAllByTestId("foto-marca-placeholder")).toHaveLength(0);
     fireEvent.error(foto);
     expect(foto.src).not.toContain("exemplo/riberball.png");
+    // Falha dupla (foto e arte): volta o placeholder com a inicial, sem
+    // área vazia nem imagem quebrada.
+    fireEvent.error(foto);
+    expect(screen.getAllByTestId("foto-marca-placeholder")).toHaveLength(1);
     expect(screen.queryByText("Gate")).toBeNull(); // foil não é dividido por marca
-    expect(screen.getByText("★ Mais pedida")).toBeTruthy();
+    const preferredBadge = screen.getByText("★ Mais pedida");
+    expect(preferredBadge).toBeTruthy();
+    // Contraste AA no cartão destacado (#669, #687): text-slate-600 sobre
+    // bg-[#FDECEC]/60 (7,03:1), sem regredir para text-slate-500 (4,41:1).
+    const preferredSubtitle = preferredBadge.closest("button")?.querySelector("p");
+    expect(preferredSubtitle?.className).toContain("text-slate-600");
+    expect(preferredSubtitle?.className).not.toContain("text-slate-500");
 
-    fireEvent.click(screen.getByAltText("Pacote Riberball"));
+    // Depois da falha dupla a arte é decorativa (alt vazio): clica no cartão.
+    fireEvent.click(screen.getByRole("button", { name: /Riberball/ }));
     // Um tamanho só: a etapa do tamanho aparece mesmo assim (relatório
     // 27/10); depois, a cor com a marca no título.
     fireEvent.click(await screen.findByRole("button", { name: /7"/ }));

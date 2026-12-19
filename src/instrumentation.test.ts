@@ -79,6 +79,37 @@ describe("instrumentation.register", () => {
     expect(sentryInit).not.toHaveBeenCalled();
   });
 
+
+  it.each(["nodejs", "edge"])(
+    "sendDefaultPii false e hooks redigem o ID do pedido em %s (#636)",
+    async (runtime) => {
+      vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://example.ingest.sentry.io/123");
+      vi.stubEnv("NEXT_RUNTIME", runtime);
+
+      const { register } = await import("./instrumentation");
+      await register();
+
+      const options = sentryInit.mock.calls[0][0];
+      expect(options.sendDefaultPii).toBe(false);
+      const orderId = "p5txGy0a2KViaz7iPq76";
+      for (const hook of [
+        options.beforeSend,
+        options.beforeSendTransaction,
+        options.beforeBreadcrumb,
+        options.beforeSendSpan,
+      ]) {
+        expect(hook).toBeTypeOf("function");
+        const scrubbed = hook({
+          request: {
+            url: `/meu-pedido?id=${orderId}`,
+            query_string: `id=${orderId}`,
+          },
+        });
+        expect(JSON.stringify(scrubbed)).not.toContain(orderId);
+      }
+    }
+  );
+
   it("exporta onRequestError apontando pra Sentry.captureRequestError", async () => {
     const instrumentation = await import("./instrumentation");
     expect(instrumentation.onRequestError).toBe(captureRequestError);

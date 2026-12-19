@@ -1,9 +1,21 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import {
+  ORDER_TRACKING_HEADERS,
+  ORDER_TRACKING_HEADER_SOURCES,
+} from "./src/lib/privacyScrub";
 
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
+  // #636: /meu-pedido carrega o ID do pedido na URL (chave do rastreio
+  // sem login) — fora dos buscadores e sem Referer pra fora.
+  async headers() {
+    return ORDER_TRACKING_HEADER_SOURCES.map((source) => ({
+      source,
+      headers: ORDER_TRACKING_HEADERS.map((header) => ({ ...header })),
+    }));
+  },
   // Permite testar o dev server pelo celular na mesma rede (ex: pra
   // validar o gesto nativo de "voltar" em vez de só no navegador do PC).
   allowedDevOrigins: ["192.168.1.28"],
@@ -23,7 +35,6 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "placehold.co" },
       { protocol: "https", hostname: "firebasestorage.googleapis.com" }, // Para o futuro
-      { protocol: "https", hostname: "images.unsplash.com" },
     ],
   },
 };
@@ -38,6 +49,8 @@ export default withSentryConfig(nextConfig, {
   project: process.env.SENTRY_PROJECT,
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: true,
+  // O CI valida o build sem enviar telemetria do plugin; o SDK em runtime não muda.
+  telemetry: process.env.GITHUB_ACTIONS !== "true",
   widenClientFileUpload: true,
   sourcemaps: {
     disable: !process.env.SENTRY_AUTH_TOKEN,

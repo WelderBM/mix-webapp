@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Sua loja de presentes, fitas, balões e utilidades em Boa Vista.",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#7c3aed",
+    background_color: "#FFFFFF",
+    theme_color: "#E3141E",
     icons: [
       {
         src: "/icon-192x192.png",

@@ -142,7 +142,7 @@ export function ConfigTab({ settings, setSettings }: ConfigTabProps) {
               <input
                 id="transition-enabled"
                 type="checkbox"
-                className="size-5 accent-purple-700"
+                className="size-5 accent-brand-secondary"
                 checked={settings.transitionBanner?.enabled === true}
                 onChange={(e) =>
                   setSettings({

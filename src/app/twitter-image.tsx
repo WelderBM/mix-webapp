@@ -1,9 +1,16 @@
-import OpengraphImage from "./opengraph-image";
+import {
+  renderStorefrontShareImage,
+  storefrontShareImageAlt,
+  storefrontShareImageContentType,
+  storefrontShareImageSize,
+} from "@/lib/storefrontShareImageRenderer";
 
-// Mesma capa para o cartão do X. Os campos ficam escritos aqui (não
-// reexportados) porque o Next lê esses valores direto do arquivo.
-export const alt = "Mix Novidades: fitas, balões e presentes em Boa Vista";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+export const alt = storefrontShareImageAlt;
 
-export default OpengraphImage;
+export const size = storefrontShareImageSize;
+
+export const contentType = storefrontShareImageContentType;
+
+export default async function Image() {
+  return renderStorefrontShareImage();
+}

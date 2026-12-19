@@ -147,6 +147,86 @@ function groupPhoto(g: BrandGroup): string | undefined {
   return (withPhoto.find((t) => baseTypeId(t.id) === "simples") ?? withPhoto[0])?.imageUrl;
 }
 
+// Imagem do cartão da marca (#651, #666): a foto do pacote só começa a
+// baixar depois que a config chega do Firestore, então em rede lenta (ou
+// print cedo no celular) o cartão ficava com o texto "Carregando imagem…",
+// com cara de erro. Área 4/3 com fundo rosa Mix (#FDECEC) reservada desde o
+// início e, enquanto a foto real não chega, a arte do tipo (SVG em data
+// URL, instantânea) ocupa o espaço com cara de foto — sem texto de
+// carregamento; a foto entra por cima com fade e prioridade alta de
+// download: é o conteúdo principal da tela. Sem foto cadastrada, a arte é
+// a imagem final — nenhuma foto inventada.
+function BrandCardImage({
+  photo,
+  label,
+  fallback,
+}: {
+  photo?: string;
+  label: string;
+  fallback: string;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Arte do espaço reservado também falhou: some, fica só o fundo rosa.
+  const [artFailed, setArtFailed] = useState(false);
+  // Foto e arte falharam: fica a inicial da marca, sem área vazia.
+  const [unavailable, setUnavailable] = useState(false);
+  const showPhoto = Boolean(photo) && !failed;
+  return (
+    <div className="relative aspect-[4/3] bg-[#FDECEC] rounded-xl mb-3 flex items-center justify-center overflow-hidden">
+      {showPhoto && !loaded && !artFailed && (
+        <img
+          data-testid="foto-marca-placeholder"
+          src={fallback}
+          alt=""
+          aria-hidden="true"
+          onError={() => setArtFailed(true)}
+          className="absolute inset-0 h-full w-full object-contain p-3 animate-pulse"
+        />
+      )}
+      {unavailable && (
+        <div
+          data-testid="foto-marca-placeholder"
+          aria-hidden="true"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-2"
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-lg font-bold text-[#B30F1F]">
+            {label.trim().charAt(0) || "M"}
+          </span>
+          <span className="text-[11px] font-semibold text-[#B30F1F]">
+            {label}
+          </span>
+        </div>
+      )}
+      <img
+        src={showPhoto ? photo : fallback}
+        alt={showPhoto ? `Pacote ${label}` : ""}
+        loading="eager"
+        fetchPriority={showPhoto ? "high" : "auto"}
+        decoding="async"
+        ref={(img) => {
+          // Foto já em cache: o onLoad pode ter passado antes da hidratação.
+          if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+        }}
+        onLoad={() => setLoaded(true)}
+        onError={() => {
+          // Foto salva que não carrega mais cai na arte do tipo (#282).
+          if (showPhoto) {
+            setFailed(true);
+            setLoaded(false);
+          } else {
+            setUnavailable(true);
+          }
+        }}
+        className={cn(
+          "relative w-full h-full object-contain p-3 group-hover:scale-105 transition duration-500",
+          loaded && !unavailable ? "opacity-100" : "opacity-0"
+        )}
+      />
+    </div>
+  );
+}
+
 export function BalloonBuilder() {
   const { addItem, openCart } = useCartStore();
 
@@ -366,7 +446,7 @@ export function BalloonBuilder() {
   if (loading) {
     return (
       <div className="flex justify-center items-center py-20">
-        <Loader2 className="animate-spin text-purple-600" size={40} />
+        <Loader2 className="animate-spin text-[#B30F1F]" size={40} />
       </div>
     );
   }
@@ -406,7 +486,7 @@ export function BalloonBuilder() {
             key={s}
             className={cn(
               "h-2 rounded-full transition-all",
-              s <= step ? "bg-purple-600 w-16" : "bg-slate-200 w-8"
+              s <= step ? "bg-[#E3141E] w-16" : "bg-slate-200 w-8"
             )}
           />
         ))}
@@ -431,38 +511,29 @@ export function BalloonBuilder() {
                     if (g.types.length === 1) handleSelectType(g.types[0].id);
                   }}
                   className={cn(
-                    "group relative w-[calc(50%-0.5rem)] md:w-48 bg-white border-2 rounded-2xl p-4 hover:border-purple-500 hover:shadow-lg transition-all",
-                    g.preferred ? "border-purple-300" : "border-slate-200"
+                    "group relative w-[calc(50%-0.5rem)] md:w-48 border-2 rounded-2xl p-4 hover:border-[#E3141E] hover:shadow-lg transition-all",
+                    // Mais pedida com fundo rosa Mix: selecionada/destaque
+                    // não fica um cartão quase todo branco (#651).
+                    g.preferred ? "border-[#E3141E] bg-[#FDECEC]/60" : "border-slate-200 bg-white"
                   )}
                 >
                   {g.preferred && (
-                    <span className="absolute top-2 left-2 z-10 rounded-full bg-purple-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                    <span className="absolute top-2 left-2 z-10 rounded-full bg-[#E3141E] px-2 py-0.5 text-[11px] font-bold text-white">
                       ★ Mais pedida
                     </span>
                   )}
-                  <div className="aspect-square bg-white rounded-xl mb-3 flex items-center justify-center overflow-hidden">
-                    {/* Foto do pacote do tipo principal da marca (admin › Balões ›
-                        Fotos dos pacotes); sem foto, a arte do tipo. */}
-                    {groupPhoto(g) ? (
-                      <img
-                        src={groupPhoto(g)}
-                        alt={`Pacote ${g.label}`}
-                        loading="lazy"
-                        onError={fallbackOnError(balloonTypeImage(g.types[0].id))}
-                        className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <img
-                        src={balloonTypeImage(g.types[0].id)}
-                        alt=""
-                        className="w-full h-full object-contain p-2 group-hover:scale-110 transition-transform duration-500"
-                      />
-                    )}
-                  </div>
-                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-purple-600 transition-colors">
+                  {/* Foto do pacote do tipo principal da marca (admin › Balões ›
+                      Fotos dos pacotes); sem foto, a arte do tipo. */}
+                  <BrandCardImage
+                    key={`${g.types[0].id}:${groupPhoto(g) ?? ""}`}
+                    photo={groupPhoto(g)}
+                    label={g.label}
+                    fallback={balloonTypeImage(g.types[0].id)}
+                  />
+                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-[#B30F1F] transition-colors">
                     {g.label}
                   </h4>
-                  <p className="text-xs text-slate-500 text-center mt-1 line-clamp-2">
+                  <p className="text-xs text-slate-600 text-center mt-1 line-clamp-2">
                     {/* Marca com muitos tipos: a contagem cabe; a lista cortava (#284). */}
                     {g.types.length > 2
                       ? `${g.types.length} tipos`
@@ -494,7 +565,7 @@ export function BalloonBuilder() {
                 <button
                   key={type.id}
                   onClick={() => handleSelectType(type.id)}
-                  className="group relative bg-white border-2 border-slate-200 rounded-2xl p-4 hover:border-purple-500 hover:shadow-lg transition-all"
+                  className="group relative bg-white border-2 border-slate-200 rounded-2xl p-4 hover:border-[#E3141E] hover:shadow-lg transition-all"
                 >
                   <div className="aspect-square bg-slate-50 rounded-xl mb-3 flex items-center justify-center overflow-hidden relative">
                     {/* Prioridade: Imagem específica do tipo > Placeholder global > Ícone padrão */}
@@ -522,7 +593,7 @@ export function BalloonBuilder() {
                       />
                     )}
                   </div>
-                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-purple-600 transition-colors">
+                  <h4 className="font-bold text-sm text-center text-slate-800 group-hover:text-[#B30F1F] transition-colors">
                     {type.name}
                   </h4>
                   <p className="text-xs text-slate-500 text-center mt-1">
@@ -563,7 +634,7 @@ export function BalloonBuilder() {
                   <button
                     key={size.size}
                     onClick={() => handleSelectSize(size)}
-                    className="bg-white border-2 border-slate-200 rounded-xl p-6 hover:border-purple-500 hover:shadow-lg transition-all group"
+                    className="bg-white border-2 border-slate-200 rounded-xl p-6 hover:border-[#E3141E] hover:shadow-lg transition-all group"
                   >
                     <div className="mb-3 flex h-28 items-end justify-center">
                       <img
@@ -623,7 +694,7 @@ export function BalloonBuilder() {
                     className="group flex flex-col items-center gap-2"
                   >
                     {/* O balão na cor (no foil, a letra), não só um quadrado (#321). */}
-                    <div className="w-full aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 group-hover:border-purple-500 transition-colors relative overflow-hidden">
+                    <div className="w-full aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 group-hover:border-[#E3141E] transition-colors relative overflow-hidden">
                       {/* eslint-disable-next-line @next/next/no-img-element -- SVG gerado no navegador */}
                       <img
                         src={colorArt(selectedType.id, colorName, isFoil ? "A" : undefined)}
@@ -662,7 +733,7 @@ export function BalloonBuilder() {
               <ArrowLeft size={16} className="mr-2" /> Voltar
             </Button>
 
-            <div className="bg-white rounded-2xl p-4 sm:p-8 shadow-lg border-2 border-purple-200">
+            <div className="bg-white rounded-2xl p-4 sm:p-8 shadow-lg border-2 border-[#E3141E]">
               <div className="text-center mb-6">
                 {/* Prévia: o balão na cor; no foil, o que a cliente digitou (#321). */}
                 {/* Foil: uma linha por palavra, como fica montado na festa (#342). */}
@@ -717,7 +788,7 @@ export function BalloonBuilder() {
                     autoComplete="off"
                     placeholder="Ex.: ANA ou FELIZ 15 ANOS"
                     className={cn(
-                      "h-12 w-full rounded-xl border-2 border-slate-200 px-4 text-center font-black outline-none focus:border-purple-500",
+                      "h-12 w-full rounded-xl border-2 border-slate-200 px-4 text-center font-black outline-none focus:border-[#E3141E]",
                       // A fonte diminui para o texto inteiro caber no campo.
                       characters.length > 24
                         ? "text-sm tracking-normal"
@@ -767,7 +838,7 @@ export function BalloonBuilder() {
                           className={cn(
                             "h-11 min-w-11 rounded-lg border text-lg font-black transition-colors",
                             has
-                              ? "border-slate-200 bg-white text-slate-800 hover:border-purple-500 disabled:opacity-40"
+                              ? "border-slate-200 bg-white text-slate-800 hover:border-[#E3141E] disabled:opacity-40"
                               : "border-slate-100 bg-slate-50 text-slate-300 line-through"
                           )}
                         >
@@ -780,7 +851,7 @@ export function BalloonBuilder() {
                     type="button"
                     disabled={!pieces || characters.endsWith(" ")}
                     onClick={() => setCharacters((t) => foilCharacters(t + " "))}
-                    className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:border-purple-500 disabled:opacity-40"
+                    className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:border-[#E3141E] disabled:opacity-40"
                   >
                     Espaço (nova palavra)
                   </button>
@@ -793,7 +864,7 @@ export function BalloonBuilder() {
                           setFoilBlocked("");
                           setCharacters((t) => t.slice(0, -1));
                         }}
-                        className="min-h-11 px-3 font-bold text-purple-700"
+                        className="min-h-11 px-3 font-bold text-[#B30F1F]"
                       >
                         Apagar último
                       </button>
@@ -834,7 +905,7 @@ export function BalloonBuilder() {
                 >
                   <Minus size={20} />
                 </Button>
-                <div className="text-4xl font-black text-purple-600 w-20 text-center">
+                <div className="text-4xl font-black text-[#B30F1F] w-20 text-center">
                   {quantity}
                 </div>
                 <Button
@@ -862,7 +933,7 @@ export function BalloonBuilder() {
               <Button
                 onClick={handleAddToCart}
                 disabled={isFoil && (!characters || foilShort.length > 0)}
-                className="w-full h-14 px-8 text-lg font-bold bg-purple-600 hover:bg-purple-700 rounded-full"
+                className="w-full h-14 px-8 text-lg font-bold bg-[#E3141E] hover:bg-[#B30F1F] rounded-full"
               >
                 <ShoppingCart className="mr-2" size={20} />
                 Adicionar ao Carrinho

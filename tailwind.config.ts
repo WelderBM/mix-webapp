@@ -54,6 +54,7 @@ const config: Config = {
           DEFAULT: "var(--brand-primary)",
           secondary: "var(--brand-secondary)",
           accent: "var(--brand-accent)",
+          soft: "var(--brand-soft)",
         },
         // Paleta de celebração inspirada no logo real da loja (confete/fogos).
         // Uso: badges de "novidade", tags de promoção, acentos sazonais —

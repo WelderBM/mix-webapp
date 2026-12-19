@@ -1,0 +1,67 @@
+name: F4 auditoria Firestore (somente leitura)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 12 * * 1"
+permissions:
+  contents: read
+  issues: write
+jobs:
+  auditar:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ambiente: staging
+            projeto: mix-webapp-staging
+          - ambiente: producao
+            projeto: mix-webapp
+    env:
+      SERVICE_ACCOUNT: ${{ matrix.ambiente == 'producao' && secrets.FIREBASE_RULES_SA_PRODUCTION || secrets.FIREBASE_RULES_SA_STAGING }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar só firebase-admin (isolado, sem lock do repo)
+        run: |
+          mkdir -p "$RUNNER_TEMP/f4-deps"
+          cd "$RUNNER_TEMP/f4-deps"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund "firebase-admin@^13.10.0"
+      - name: Auditar ${{ matrix.ambiente }} (somente leitura)
+        id: f4
+        env:
+          EXPECTED_PROJECT_ID: ${{ matrix.projeto }}
+          OFFICIAL_WHATSAPP_NUMBER: "5595984244194"
+          FIREBASE_ADMIN_MODULE: ${{ runner.temp }}/f4-deps/node_modules/firebase-admin/lib/index.js
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then echo "secret ausente" >&2; exit 1; fi
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          chmod 600 "$RUNNER_TEMP/sa.json"
+          set +e
+          FIREBASE_SERVICE_ACCOUNT_PATH="$RUNNER_TEMP/sa.json" node scripts/f4-auditoria-firestore.mjs --confirm-project="$EXPECTED_PROJECT_ID" --out="relatorio-f4-${{ matrix.ambiente }}.json" | tee "resumo-f4-${{ matrix.ambiente }}.txt"
+          code=${PIPESTATUS[0]}
+          rm -f "$RUNNER_TEMP/sa.json"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          cat "resumo-f4-${{ matrix.ambiente }}.txt" >> "$GITHUB_STEP_SUMMARY" || true
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-f4-${{ matrix.ambiente }}
+          path: |
+            relatorio-f4-${{ matrix.ambiente }}.json
+            resumo-f4-${{ matrix.ambiente }}.txt
+          retention-days: 30
+      - name: Avisar só se bloqueante
+        if: steps.f4.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --title "F4 bloqueante em ${{ matrix.ambiente }}" --body "Auditoria F4 somente leitura achou bloqueante. Relatorio no artefato da execucao ${{ github.run_id }}." --label autonomo
+      - name: Falhar se erro de guarda/conexão
+        if: steps.f4.outputs.code == '1'
+        run: exit 1

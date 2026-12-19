@@ -13,6 +13,7 @@ import { ProductCard } from "@/components/features/ProductCard";
 import { BackButton } from "@/components/ui/BackButton";
 import { cn } from "@/lib/utils";
 import { getEffectiveUnitPrice, getEffectiveUnitLabel } from "@/lib/ribbon-pricing";
+import { isMarkedOutOfStock } from "@/lib/purchasable";
 import { useRecentlyViewed } from "@/hooks/useRecentlyViewed";
 import { useProductNeighbors } from "@/hooks/useCatalogQueries";
 import { StockNote } from "@/components/features/StockNote";
@@ -407,7 +408,11 @@ export default function ProductPageClient({
     ? selectedVariant?.price ?? getEffectiveUnitPrice(product)
     : null;
   const priceUnavailable = effectivePrice == null;
-  const isActionBlocked = isSelectionMissing || priceUnavailable;
+  // Produto pai esgotado bloqueia a compra de qualquer variação (item 5).
+  // `undefined` (produto legado sem o campo) continua vendável.
+  const productOutOfStock = isMarkedOutOfStock(product);
+  const isActionBlocked =
+    productOutOfStock || isSelectionMissing || priceUnavailable;
 
   const handleAddToCart = () => {
     if (!product) return;
@@ -431,8 +436,8 @@ export default function ProductPageClient({
         : undefined,
       selectedImageUrl: selectedImage || undefined,
     };
-    addItem(item);
-    openCart();
+    // Só abre o carrinho se o item entrou de fato (addItem recusa indisponível).
+    if (addItem(item)) openCart();
   };
 
   const details = (
@@ -479,7 +484,7 @@ export default function ProductPageClient({
               )}
             </div>
 
-            <div className="text-3xl font-bold text-purple-600 mt-4">
+            <div className="text-3xl font-bold text-brand-secondary mt-4">
               {effectivePrice != null ? (
                 <>
                   R$ {effectivePrice.toFixed(2)}
@@ -530,7 +535,7 @@ export default function ProductPageClient({
                               className={cn(
                                 "px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all",
                                 isSelected
-                                  ? "border-purple-600 bg-purple-50 text-purple-700"
+                                  ? "border-brand bg-brand-soft text-brand-accent"
                                   : "border-slate-200 hover:border-slate-300 text-slate-600"
                               )}
                             >
@@ -567,7 +572,7 @@ export default function ProductPageClient({
                             className={cn(
                               "px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all",
                               isSelected
-                                ? "border-purple-600 bg-purple-50 text-purple-700"
+                                ? "border-brand bg-brand-soft text-brand-accent"
                                 : "border-slate-200 hover:border-slate-300 text-slate-600",
                               outOfStock &&
                                 "opacity-40 line-through decoration-slate-400"
@@ -594,11 +599,13 @@ export default function ProductPageClient({
               {" "}
               {/* Relative for absolute alerts */}
               {/* Alert Message */}
-              {showError && isSelectionMissing && (
+              {showError && (productOutOfStock || isSelectionMissing) && (
                 <div className="absolute -top-12 left-0 w-full z-50 animate-in fade-in slide-in-from-bottom-2 duration-300">
                   <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg text-sm font-medium border border-red-100 flex items-center gap-2 shadow-sm">
                     <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                    {variantOutOfStock
+                    {productOutOfStock
+                      ? "Este produto está esgotado no momento."
+                      : variantOutOfStock
                       ? "Essa opção está esgotada. Escolha outra."
                       : combinationUnavailable
                       ? "Essa combinação não está disponível. Escolha outra opção."
@@ -624,7 +631,9 @@ export default function ProductPageClient({
                 <ShoppingCart
                   className={cn(isActionBlocked ? "opacity-50" : "")}
                 />
-                {priceUnavailable
+                {productOutOfStock
+                  ? "Esgotado no Momento"
+                  : priceUnavailable
                   ? "Preço Indisponível"
                   : variantOutOfStock
                   ? "Esgotado Nessa Opção"
@@ -640,7 +649,7 @@ export default function ProductPageClient({
               <StockNote
                 checkedAt={stockCheckedAt}
                 freshDays={stockFreshDays}
-                soldOut={product.inStock === false || variantOutOfStock}
+                soldOut={productOutOfStock || variantOutOfStock}
                 question={productQuestionText(
                   product.name,
                   `${SITE_URL}/produto/${product.id}`

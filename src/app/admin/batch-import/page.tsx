@@ -356,7 +356,7 @@ export default function BatchImportPage() {
           </button>
           <div>
             <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-              <Package size={22} className="text-purple-600" />
+              <Package size={22} className="text-brand" />
               Importação em Lote
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -413,8 +413,8 @@ export default function BatchImportPage() {
               onClick={() => fileInputRef.current?.click()}
               className={`rounded-2xl border-2 border-dashed p-12 flex flex-col items-center justify-center cursor-pointer transition-all ${
                 isDragging
-                  ? "border-purple-400 bg-purple-50"
-                  : "border-slate-300 hover:border-purple-300 hover:bg-slate-50 bg-white"
+                  ? "border-brand bg-brand-soft"
+                  : "border-slate-300 hover:border-brand hover:bg-slate-50 bg-white"
               }`}
             >
               <input
@@ -427,7 +427,7 @@ export default function BatchImportPage() {
               <FileJson
                 size={48}
                 className={`mb-4 ${
-                  isDragging ? "text-purple-500" : "text-slate-300"
+                  isDragging ? "text-brand" : "text-slate-300"
                 }`}
               />
               <p className="text-slate-700 font-semibold text-lg">
@@ -469,7 +469,7 @@ export default function BatchImportPage() {
                     onChange={(e) => setJsonPaste(e.target.value)}
                     placeholder='{"batchVersion":"1.0","items":[...]}'
                     rows={8}
-                    className="w-full text-xs font-mono border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-purple-500 resize-y"
+                    className="w-full text-xs font-mono border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-brand resize-y"
                   />
                   <Button
                     onClick={() => parseAndAnalyze(jsonPaste)}
@@ -488,7 +488,7 @@ export default function BatchImportPage() {
         {/* ── ANÁLISE EM ANDAMENTO ── */}
         {loadingAnalysis && (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 flex flex-col items-center">
-            <Loader2 size={40} className="animate-spin text-purple-500 mb-4" />
+            <Loader2 size={40} className="animate-spin text-brand mb-4" />
             <p className="font-medium text-slate-700">
               Analisando arquivo e comparando com o Firestore...
             </p>

@@ -1,14 +1,17 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { StoreSettings } from "@/types";
 import { useSettingsStore } from "@/store/settingsStore";
+import { resolveStorefrontColors } from "@/lib/storefront-theme";
 
 interface ThemeSettings {
   primaryColor: string;
   secondaryColor?: string;
+  activeTheme?: StoreSettings["theme"]["activeTheme"];
 }
 
 const ThemeContext = createContext<ThemeSettings | null>(null);
@@ -19,12 +22,27 @@ const ThemeContext = createContext<ThemeSettings | null>(null);
 // vez de abrir um segundo onSnapshot redundante no mesmo doc.
 const SettingsContext = createContext<StoreSettings | null>(null);
 
+// Rotas do admin (src/app/admin/layout.tsx, marcadas com data-mix-admin) não
+// recebem os tokens de marca configurados na loja (#539): lá valem só os
+// padrões de globals.css. Checagem por pathname porque o efeito abaixo roda
+// depois do commit de cada navegação client-side, sem depender de quando o
+// marcador entra ou sai do DOM.
+function isAdminPath(pathname: string | null) {
+  return pathname === "/admin" || !!pathname?.startsWith("/admin/");
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeSettings>({
     primaryColor: "#1d11889e",
     secondaryColor: "#459cff",
   });
   const [settings, setSettings] = useState<StoreSettings | null>(null);
+  // Tema bruto do Firestore para as variáveis CSS. undefined = snapshot ainda
+  // não chegou: não mexe nas variáveis (mesmo comportamento de antes).
+  const [cssTheme, setCssTheme] = useState<ThemeSettings | null | undefined>(
+    undefined
+  );
+  const pathname = usePathname();
 
   useEffect(() => {
     // Escuta mudanças no Admin em tempo real
@@ -37,21 +55,27 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         useSettingsStore.getState().applySettings(data);
         if (data.theme) {
           setTheme(data.theme);
-          updateCssVariables(data.theme);
         }
+        setCssTheme(data.theme ?? null);
       }
     });
     return () => unsub();
   }, []);
 
-  const updateCssVariables = (theme: ThemeSettings) => {
+  // Reaplica a cada snapshot e a cada navegação: entra no admin → remove os
+  // tokens inline (valem os padrões do globals.css); volta pra loja → reaplica.
+  useEffect(() => {
+    if (cssTheme === undefined) return;
     const root = document.documentElement;
-    // Injeta a cor escolhida como variável CSS
-    root.style.setProperty("--brand-primary", theme.primaryColor);
-    if (theme.secondaryColor) {
-      root.style.setProperty("--brand-secondary", theme.secondaryColor);
+    if (isAdminPath(pathname)) {
+      root.style.removeProperty("--brand-primary");
+      root.style.removeProperty("--brand-secondary");
+      return;
     }
-  };
+    const { primary, secondary } = resolveStorefrontColors(cssTheme);
+    root.style.setProperty("--brand-primary", primary);
+    root.style.setProperty("--brand-secondary", secondary);
+  }, [cssTheme, pathname]);
 
   return (
     <ThemeContext.Provider value={theme}>

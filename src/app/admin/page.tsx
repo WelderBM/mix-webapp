@@ -62,6 +62,7 @@ import { NaturaTab } from "@/components/admin/NaturaTab";
 import { ProductsTab } from "@/components/admin/ProductsTab";
 import { SectionsTab } from "@/components/admin/SectionsTab";
 import { BalloonsTab } from "@/components/admin/BalloonsTab";
+import { nextProductsLoadStatus, type ProductsLoadStatus } from "@/lib/balloonSizePlan";
 import { RibbonsTab } from "@/components/admin/RibbonsTab";
 import { ConfigTab } from "@/components/admin/ConfigTab";
 import { NoturnoImportBanner } from "@/components/admin/NoturnoImportBanner";
@@ -152,6 +153,10 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
   };
 
   const [allProducts, setAllProducts] = useState<Product[]>([]);
+  // Prontidão da lista para a migração dos balões (#603): "ready" só com
+  // confirmação do servidor; cache (parcial) fica "loading"; erro do listener
+  // bloqueia a gravação até recarregar.
+  const [allProductsStatus, setAllProductsStatus] = useState<ProductsLoadStatus>("loading");
 
   const [settings, setSettings] = useState<StoreSettings>({
     id: "general",
@@ -217,10 +222,24 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
     // Buscar Produtos
     const unsubProd = onSnapshot(
       query(collection(db, "products"), orderBy("name")),
-      (s) =>
-        setAllProducts(
-          s.docs.map((d) => ({ id: d.id, ...d.data() } as Product))
-        )
+      // Metadados ligados para saber quando a lista veio do servidor: o
+      // primeiro snapshot pode sair do cache com só parte dos produtos e a
+      // confirmação do servidor pode chegar sem nenhuma mudança de documento.
+      { includeMetadataChanges: true },
+      (s) => {
+        // Mudança só de metadados não troca a lista (mesmo comportamento de antes).
+        if (s.docChanges().length > 0) {
+          setAllProducts(
+            s.docs.map((d) => ({ id: d.id, ...d.data() } as Product))
+          );
+        }
+        // Cache ou escrita local pendente: ainda não é a lista do servidor.
+        setAllProductsStatus((prev) => nextProductsLoadStatus(prev, s.metadata));
+      },
+      (err) => {
+        console.error(err);
+        setAllProductsStatus("error");
+      }
     );
 
     // settings/general é lido pelo ThemeProvider (aplica o tema em toda a
@@ -338,14 +357,14 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-7xl mx-auto space-y-4 md:space-y-6">
         {/* Só depois da leitura real: antes disso `settings` ainda não tem o
             período salvo e o aviso piscaria com o padrão (revisão do #428). */}
         {settingsLoaded && (
           <NoturnoImportBanner periodDays={settings.noturnoImport?.periodDays} />
         )}
         {/* HEADER */}
-        <div className="flex flex-col md:flex-row justify-between items-center bg-white p-6 rounded-xl shadow-sm gap-4">
+        <div className="flex flex-col md:flex-row justify-between items-center bg-white p-4 md:p-6 rounded-xl shadow-sm gap-3 md:gap-4">
           <div>
             {/* Mesmo padrão de título/subtítulo de /admin/lancamento (#409). */}
             <h1 className="text-xl font-bold text-slate-800 md:text-2xl">Painel Mix Novidades</h1>
@@ -357,7 +376,7 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
                 botão media quase 0px no axe (target-size, #357). */}
             <Button
               asChild
-              className="h-12 w-full gap-2 bg-purple-600 text-base hover:bg-purple-700 md:h-11 md:w-auto md:text-sm"
+              className="h-11 w-auto flex-1 gap-2 bg-purple-600 text-sm hover:bg-purple-700 md:flex-none"
             >
               <Link href="/admin/lancamento">
                 <ClipboardList size={18} /> Lançar produtos
@@ -402,12 +421,14 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
                   aria-label="Mais opções"
                   // slate-400 ficava quase invisível (2,6:1; ícone pede 3:1) — #384
-                  className="size-11 text-slate-600"
+                  className="h-11 gap-1.5 px-2.5 has-[>svg]:px-2.5 text-slate-600 sm:gap-2 sm:px-3 sm:has-[>svg]:px-3"
                 >
-                  <MoreHorizontal size={18} />
+                  <MoreHorizontal size={18} aria-hidden="true" />
+                  <span>
+                    Mais<span className="hidden sm:inline"> opções</span>
+                  </span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -482,6 +503,8 @@ function AdminPageContent({ currentUser }: { currentUser: User }) {
               <BalloonsTab
                 balloonConfig={balloonConfig}
                 setBalloonConfig={setBalloonConfig}
+                allProducts={allProducts}
+                allProductsStatus={allProductsStatus}
               />
             </TabsContent>
 

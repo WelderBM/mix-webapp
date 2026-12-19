@@ -77,7 +77,8 @@ Claude (chat do app e Claude Code), ChatGPT (chat e Codex) e Gemini (Antigravity
 1. **Reserva antes de começar.** Comentário na issue com o termo abaixo **e** a etiqueta neutra `reservada`. Início e Previsão sempre com data e hora (Boa Vista):
    ```
    Reserva
-   Agente: Claude | ChatGPT | Gemini
+   Agente: <família + sessão/modelo, ex.: Claude Code, Codex, agy Gemini>
+   Revisor-chefe: <agente> (não Russell nem implementador, #675)
    Início: DD/MM/AAAA HH:MM
    Escopo: arquivos ou telas que vou alterar
    Previsão: DD/MM/AAAA HH:MM

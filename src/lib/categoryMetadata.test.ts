@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { categoryMetadata } from "./categoryMetadata";
+import { storefrontShareImage } from "./storefrontShareImage";
 import { categoryEntries } from "./sitemapEntries";
 
 describe("SEO das categorias (27/11)", () => {
@@ -8,6 +9,7 @@ describe("SEO das categorias (27/11)", () => {
     expect(m.title).toBe("Fitas em Boa Vista");
     expect(m.alternates?.canonical).toBe("/categoria/fitas");
     expect(String(m.description)).toContain("Boa Vista");
+    expect(m.openGraph?.images).toEqual([storefrontShareImage]);
   });
   it("sitemap leva só as categorias ativas", () => {
     const out = categoryEntries(

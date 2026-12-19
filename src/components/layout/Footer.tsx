@@ -1,117 +1,168 @@
 "use client";
-import { STORE_ADDRESS, STORE_CITY_LINE } from "@/lib/storeAddress";
+import { usePathname } from "next/navigation";
+import { SITE_URL } from "@/lib/siteUrl";
+import {
+  STORE_ADDRESS,
+  STORE_CITY_LINE,
+  STORE_MAPS_URL,
+} from "@/lib/storeAddress";
+import { pageHelloText, storeWhatsAppUrl } from "@/lib/whatsapp";
 import {
   MapPin,
   Phone,
   Clock,
-  Instagram,
   Package,
   Scissors,
   Home,
   PartyPopper,
   Gift,
   Lock,
+  Info,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSettingsStore } from "@/store/settingsStore";
 import { STORE_HOURS_DISPLAY } from "@/lib/storeHours";
+import { ThirdPartyBrandNotice } from "@/components/layout/ThirdPartyBrandNotice";
+import { StoreMapEmbed } from "@/components/layout/StoreMapEmbed";
+import { STORE_CNPJ, STORE_LEGAL_NAME } from "@/lib/storeIdentity";
 
 export function Footer() {
+  const pathname = usePathname() ?? "/";
   const storeName = useSettingsStore((state) => state.settings.storeName);
-  const publicMapUrl =
-    "https://maps.google.com/maps?q=Mix%20Novidades%20Boa%20Vista&t=&z=15&ie=UTF8&iwloc=&output=embed";
+  const whatsappNumber = useSettingsStore(
+    (state) => state.settings.whatsappNumber
+  );
+  const whatsappUrl = storeWhatsAppUrl(
+    whatsappNumber,
+    pageHelloText(`${SITE_URL}${pathname}`)
+  );
 
   return (
-    <footer className="bg-slate-900 text-slate-300 py-12 border-t border-slate-800">
-      <div className="max-w-6xl mx-auto px-4 grid md:grid-cols-3 gap-12">
+    <footer className="bg-[#FDECEC] text-[#6B0F1A] py-12 border-t border-[#6B0F1A]/15">
+      <div className="max-w-6xl mx-auto px-4 grid min-w-0 [&>*]:min-w-0 md:grid-cols-3 gap-12">
         {/* Coluna 1: Sobre */}
         <div className="space-y-6">
           <div>
-            <h3 className="text-2xl font-bold text-white mb-2">
-              {storeName}
-            </h3>
-            <p className="text-slate-400 text-sm">
+            <Image
+              src="/brand/logo.svg"
+              alt={storeName}
+              width={172}
+              height={112}
+              className="h-auto w-[172px] max-w-full mb-3"
+            />
+            <p className="text-[#6B0F1A] text-sm">
               Sua loja de presentes, Natura e utilidades em Boa Vista.
             </p>
           </div>
 
-          {/* Links Rápidos (NOVO) */}
+          {/* Links Rápidos */}
           <div className="flex flex-col text-sm">
-            <h4 className="font-bold text-white uppercase text-xs tracking-wider mb-1">
+            <h3 className="font-bold text-[#6B0F1A] uppercase text-xs tracking-wider mb-1">
               Acesso Rápido
-            </h4>
+            </h3>
             <Link
               href="/"
-              className="hover:text-purple-400 flex min-h-11 items-center gap-2"
+              className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
-              <Home size={14} /> Início
+              <Home
+                size={14}
+                className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
+              />{" "}
+              Início
             </Link>
             <Link
               href="/fitas"
-              className="hover:text-purple-400 flex min-h-11 items-center gap-2"
+              className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
-              <Scissors size={14} /> Central de Fitas
+              <Scissors
+                size={14}
+                className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
+              />{" "}
+              Central de Fitas
             </Link>
             <Link
               href="/baloes"
-              className="hover:text-purple-400 flex min-h-11 items-center gap-2"
+              className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
-              <PartyPopper size={14} /> Orçamento de Balões
+              <PartyPopper
+                size={14}
+                className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
+              />{" "}
+              Orçamento de Balões
             </Link>
             <Link
               href="/fitas?aba=service" // Atalho direto
-              className="hover:text-purple-400 flex min-h-11 items-center gap-2"
+              className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
-              <Gift size={14} /> Criar Laço Personalizado
+              <Gift
+                size={14}
+                className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
+              />{" "}
+              Criar Laço Personalizado
             </Link>
             <Link
               href="/meu-pedido"
-              className="hover:text-purple-400 flex min-h-11 items-center gap-2"
+              className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
-              <Package size={14} /> Rastrear Pedido
+              <Package
+                size={14}
+                className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
+              />{" "}
+              Rastrear Pedido
+            </Link>
+            <Link
+              href="/sobre"
+              className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
+            >
+              <Info
+                size={14}
+                className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
+              />{" "}
+              Sobre a Mix Novidades
             </Link>
           </div>
         </div>
 
         {/* Coluna 2: Contato */}
         <div className="space-y-4">
-          <h3 className="text-lg font-bold text-white">Contato</h3>
+          <h3 className="text-lg font-bold text-[#6B0F1A]">Contato</h3>
           <a
-            href="https://maps.google.com/?q=Mix+Novidades+Boa+Vista"
+            href={STORE_MAPS_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-11 items-start gap-3 group cursor-pointer hover:text-white transition-colors"
+            className="flex min-h-11 items-start gap-3 group cursor-pointer text-[#6B0F1A] hover:text-[#B30F1F] transition-colors"
           >
-            <div className="bg-slate-800 p-2 rounded-lg group-hover:bg-purple-600 transition-colors">
-              <MapPin className="text-white shrink-0" size={20} />
+            <div className="bg-white border border-[#6B0F1A]/15 p-2 rounded-lg text-[#B30F1F] group-hover:bg-[#E3141E] group-hover:border-[#E3141E] group-hover:text-white transition-colors shadow-sm">
+              <MapPin className="shrink-0" size={20} />
             </div>
             <p className="text-sm leading-relaxed mt-1">
               {STORE_ADDRESS.street}
               <br />
               {STORE_ADDRESS.neighborhood}
               <br />
-              {STORE_CITY_LINE}
+              {STORE_CITY_LINE} — CEP {STORE_ADDRESS.postalCode}
             </p>
           </a>
           <a
-            href="https://wa.me/5595984244194"
+            href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-11 items-center gap-3 group cursor-pointer hover:text-white transition-colors"
+            className="flex min-h-11 items-center gap-3 group cursor-pointer text-[#6B0F1A] hover:text-green-800 transition-colors"
           >
-            <div className="bg-slate-800 p-2 rounded-lg group-hover:bg-green-600 transition-colors">
-              <Phone className="text-white shrink-0" size={20} />
+            <div className="bg-green-700 p-2 rounded-lg text-white group-hover:bg-green-800 transition-colors shadow-sm">
+              <Phone className="shrink-0" size={20} />
             </div>
             <p className="text-sm mt-1 font-medium">+55 95 98424-4194</p>
           </a>
-          <div className="flex items-start gap-3 hover:text-white transition-colors">
-            <div className="bg-slate-800 p-2 rounded-lg">
-              <Clock className="text-white shrink-0" size={20} />
+          <div className="flex items-start gap-3 text-[#6B0F1A]">
+            <div className="bg-white border border-[#6B0F1A]/15 p-2 rounded-lg text-[#B30F1F] shadow-sm">
+              <Clock className="shrink-0" size={20} />
             </div>
             <div className="text-sm mt-1">
               {STORE_HOURS_DISPLAY.map((row) => (
                 <p key={row.label}>
-                  <span className="font-semibold text-purple-400">
+                  <span className="font-semibold text-[#B30F1F]">
                     {row.label}:
                   </span>{" "}
                   {row.open} às {row.close}
@@ -122,29 +173,50 @@ export function Footer() {
         </div>
 
         {/* Coluna 3: Mapa */}
-        <div className="rounded-2xl overflow-hidden shadow-2xl border border-slate-700 h-64 md:h-full bg-slate-800 relative group">
-          <iframe
-            title="Mapa: localização da Mix Novidades em Boa Vista"
-            src={publicMapUrl}
-            width="100%"
-            height="100%"
-            style={{ border: 0 }}
-            allowFullScreen={true}
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            className="absolute inset-0 w-full h-full grayscale group-hover:grayscale-0 transition-all duration-700 opacity-80 group-hover:opacity-100"
-          ></iframe>
-          <div className="absolute bottom-4 left-4 bg-white/90 backdrop-blur text-slate-900 px-3 py-1 rounded-full text-xs font-bold shadow-lg pointer-events-none flex items-center gap-1">
-            📍 Mix Novidades
+        <div className="w-full min-w-0 max-w-full rounded-2xl overflow-hidden shadow-md border border-[#6B0F1A]/15 bg-white flex flex-col">
+          <StoreMapEmbed
+            zoom={16}
+            allowFullScreen
+            className="aspect-[4/3] w-full min-w-0 max-w-full sm:aspect-[16/10] md:aspect-auto md:min-h-64 md:flex-1"
+            overlay={
+              <div className="absolute top-3 left-3 z-20 bg-white/95 backdrop-blur text-[#6B0F1A] border border-[#6B0F1A]/15 px-3 py-1 rounded-full text-xs font-bold shadow-sm pointer-events-none flex items-center gap-1.5">
+                <MapPin size={14} className="text-[#B30F1F] shrink-0" />
+                <span>Mix Novidades</span>
+              </div>
+            }
+          />
+          <div className="p-4 bg-white border-t border-[#6B0F1A]/10 flex flex-col sm:flex-row md:flex-col lg:flex-row sm:items-center md:items-start lg:items-center justify-between gap-3">
+            <p className="text-xs text-[#6B0F1A] leading-relaxed">
+              <span className="font-semibold block">{STORE_ADDRESS.street}</span>
+              {STORE_ADDRESS.neighborhood} — {STORE_CITY_LINE}
+            </p>
+            <a
+              href={STORE_MAPS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#B30F1F] hover:bg-[#E3141E] text-white px-4 py-2 text-sm font-semibold transition-colors shadow-sm sm:w-auto md:w-full lg:w-auto"
+            >
+              <MapPin size={16} className="shrink-0" />
+              Como chegar
+            </a>
           </div>
         </div>
       </div>
-      <div className="border-t border-slate-800 mt-12 pt-8 text-center">
-        <p className="text-xs text-slate-400 flex justify-center items-center gap-2">
-          © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+      <div className="max-w-6xl mx-auto px-4 mt-12">
+        <ThirdPartyBrandNotice className="text-[#6B0F1A]/85" />
+      </div>
+      <div className="border-t border-[#6B0F1A]/15 mt-8 pt-8 px-4 text-center">
+        <p className="max-w-6xl mx-auto text-xs text-[#6B0F1A] flex flex-wrap justify-center items-center gap-x-2 gap-y-1">
+          <span>
+            © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+          </span>
+          <span>
+            {STORE_LEGAL_NAME} —{" "}
+            <span className="whitespace-nowrap">CNPJ: {STORE_CNPJ}.</span>
+          </span>
           <Link
             href="/admin"
-            className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center text-slate-500 hover:text-slate-300 transition-colors"
+            className="sm:ml-1 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[#6B0F1A]/75 hover:text-[#B30F1F] transition-colors"
             aria-label="Acesso Administrativo"
           >
             <Lock size={12} />
