@@ -29,6 +29,14 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear());
 
 describe("EmptySearchHelp (#477)", () => {
+  it("exibe o convite inicial e as sugestões na mesma região de status", async () => {
+    render(<EmptySearchHelp query="cetim azul" family="fita" />);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toMatch(/Não encontramos/);
+    await waitFor(() => expect(status.textContent).toMatch(/podemos verificar/));
+    expect(status.textContent).toContain("Fita cetim azul 22mm");
+  });
+
   it("com item parecido na fila: 'podemos verificar' e até 3 nomes só da família", async () => {
     render(<EmptySearchHelp query="cetim azul" family="fita" />);
     expect(await screen.findByText("Fita cetim azul 22mm")).toBeTruthy();
