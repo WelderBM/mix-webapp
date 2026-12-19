@@ -9,7 +9,7 @@ export function getDynamicPlaceholder(
   size: string = "400x400"
 ): string {
   // Garante que haja um texto
-  const cleanText = text || "Sem imagem";
+  const cleanText = text.trim() || "Sem imagem";
   // Cores: Fundo Cinza Claro (#f1f5f9) / Texto Cinza Escuro (#334155)
   // Adicionamos .png explicitamente se não estiver presente para evitar SVG em alguns casos do Next.js
   const baseUrl = `https://placehold.co/${size}/f1f5f9/334155.png`;
@@ -24,8 +24,9 @@ export function getProductImage(
   name: string = "Sem imagem"
 ): string {
   // 1. Se tiver imagem real (URL do Firebase ou Externa), usa ela
-  if (imageUrl && imageUrl.trim() !== "") {
-    return imageUrl;
+  const trimmedUrl = imageUrl?.trim();
+  if (trimmedUrl) {
+    return trimmedUrl;
   }
 
   // 2. Se não, retorna o placeholder dinâmico com o nome do tipo
