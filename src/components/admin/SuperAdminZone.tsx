@@ -144,6 +144,11 @@ export function SuperAdminZone() {
   return (
     <div className="bg-slate-900 text-slate-100 p-8 rounded-xl border border-slate-700 space-y-8">
       <div className="flex items-center gap-3 border-b border-slate-700 pb-4">
+        {isLoading && (
+          <span role="status" className="sr-only">
+            Processando…
+          </span>
+        )}
         <ShieldCheck className="text-blue-400" size={24} />
         <h2 className="text-xl font-bold tracking-tight">
           Segurança & Gestão de Acesso
@@ -174,6 +179,7 @@ export function SuperAdminZone() {
             <Button
               onClick={handleSaveDomain}
               disabled={isLoading}
+              aria-busy={isLoading}
               variant="secondary"
             >
               Salvar
@@ -202,6 +208,7 @@ export function SuperAdminZone() {
             <Button
               type="submit"
               disabled={isLoading}
+              aria-busy={isLoading}
               className="bg-purple-600 hover:bg-purple-700"
             >
               Autorizar
@@ -223,6 +230,7 @@ export function SuperAdminZone() {
           <Button
             onClick={handleMigrateCategories}
             disabled={isLoading}
+            aria-busy={isLoading}
             variant="secondary"
           >
             Rodar Migração
@@ -267,6 +275,7 @@ export function SuperAdminZone() {
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={`Remover acesso de ${staff.id}`}
                         onClick={() => requestDeleteStaff(staff.id)}
                         className="text-slate-500 hover:text-red-400 hover:bg-red-400/10 h-8 w-8"
                       >
