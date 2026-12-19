@@ -44,7 +44,7 @@ function Swatch({
         selected ? "border-primary bg-[#FDECEC] ring-2 ring-primary/20" : "border-slate-200 bg-white hover:border-primary/50"
       )}
     >
-      <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-slate-100 shadow-sm sm:h-14 sm:w-14">
+      <span aria-hidden="true" className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-slate-100 shadow-sm sm:h-14 sm:w-14">
         <SafeImage
           src={getProductImage(ribbon.imageUrl, ribbon.type)}
           alt=""
@@ -114,7 +114,7 @@ export function BowRibbonPicker({
             onQuery={setQuery}
           />
           {filtered.length === 0 && (
-            <p className="py-4 text-center text-sm text-slate-600">Nenhuma fita com esse filtro.</p>
+            <p role="status" className="py-4 text-center text-sm text-slate-600">Nenhuma fita com esse filtro.</p>
           )}
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
             {page.visible.map((r, i) => (
