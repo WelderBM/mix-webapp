@@ -33,4 +33,12 @@ describe("BowMetersInput (revisão do #437)", () => {
     expect(parseMeters("0")).toBeUndefined();
     expect(parseMeters("1.25")).toBe(1.25);
   });
+
+  it("oculta o sufixo m dos leitores de tela e mantém o rótulo do campo", () => {
+    const label = "Metros de fita do laço G";
+    render(<BowMetersInput label={label} onChange={vi.fn()} />);
+
+    expect(screen.getByText("m").getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByRole("textbox", { name: label })).toBe(screen.getByLabelText(label));
+  });
 });

@@ -43,7 +43,7 @@ export function BowMetersInput({
         }}
         className="pr-7 text-sm"
       />
-      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">m</span>
+      <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">m</span>
     </div>
   );
 }
