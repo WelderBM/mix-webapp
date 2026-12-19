@@ -60,3 +60,12 @@ describe("Badge — tons da marca", () => {
     }
   });
 });
+
+describe("Badge — movimento reduzido", () => {
+  it("mantém a transição e respeita prefers-reduced-motion com e sem tone", () => {
+    const { getByText } = render(<Badge>Padrão</Badge>);
+    for (const el of [getByText("Padrão"), badgeClasses("brand")]) {
+      expect(el).toHaveClass("transition-[color,box-shadow]", "motion-reduce:transition-none");
+    }
+  });
+});
