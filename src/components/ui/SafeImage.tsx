@@ -5,14 +5,15 @@ import Image, { ImageProps } from "next/image";
 import { getDynamicPlaceholder, getProductImage } from "@/lib/image-utils";
 import { ProductType } from "@/types";
 
-interface SafeImageProps extends Omit<ImageProps, "src"> {
+interface SafeImageProps extends Omit<ImageProps, "src" | "alt"> {
   src?: string | null;
+  alt?: string;
   name?: string;
 }
 
 export function SafeImage({
   src,
-  alt,
+  alt = "Imagem do produto",
   className,
   name,
   ...props
@@ -30,7 +31,7 @@ export function SafeImage({
     <Image
       {...props}
       src={imgSrc}
-      alt={alt || "Imagem do produto"}
+      alt={alt}
       className={className}
       onError={() => {
         if (!hasError) {
