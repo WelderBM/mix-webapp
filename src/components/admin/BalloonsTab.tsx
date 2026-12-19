@@ -510,6 +510,7 @@ export function BalloonsTab({
                             />
                           </div>
                           <button
+                            aria-label={`Remover tamanho ${size.size} do modelo ${type.name}`}
                             onClick={() => {
                               const newTypes = [...balloonConfig.types];
                               newTypes[typeIndex].sizes.splice(
@@ -521,7 +522,7 @@ export function BalloonsTab({
                                 types: newTypes,
                               });
                             }}
-                            className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-lg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                           >
                             <X size={12} />
                           </button>
@@ -657,6 +658,7 @@ export function BalloonsTab({
                               {name}
                             </span>
                             <button
+                              aria-label={`Remover cor ${name} do modelo ${type.name}`}
                               onClick={() => {
                                 const newTypes = [
                                   ...balloonConfig.types,
