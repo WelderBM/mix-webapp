@@ -51,7 +51,7 @@ export function GroupInvite() {
         aria-label="Fechar convite"
         className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center text-slate-400 hover:text-slate-600"
       >
-        <X size={18} />
+        <X size={18} aria-hidden="true" />
       </button>
       <div className="flex items-center gap-4 pr-8">
         {/* eslint-disable-next-line @next/next/no-img-element -- QR externo, tamanho fixo */}
@@ -67,6 +67,7 @@ export function GroupInvite() {
             onClick={() => window.open(link, "_blank", "noopener")}
           >
             Entrar no grupo
+            <span className="sr-only"> (abre em nova aba)</span>
           </Button>
         </div>
       </div>
