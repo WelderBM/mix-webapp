@@ -30,7 +30,7 @@ export function ShowMoreButton({
         <button
           type="button"
           onClick={onClick}
-          className="min-h-11 rounded-full border border-dashed border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-primary hover:text-primary"
+          className="min-h-11 rounded-full border border-dashed border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-primary hover:text-primary outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
         >
           Ver todas as {(total ?? remaining)} opções
         </button>
@@ -43,7 +43,7 @@ export function ShowMoreButton({
       <button
         type="button"
         onClick={onClick}
-        className="min-h-11 rounded-full border border-slate-300 bg-white px-6 text-sm font-semibold text-slate-700 hover:border-primary hover:text-primary"
+        className="min-h-11 rounded-full border border-slate-300 bg-white px-6 text-sm font-semibold text-slate-700 hover:border-primary hover:text-primary outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
       >
         Mostrar mais {Math.min(pageSize, remaining)}{" "}
         <span className="font-normal text-slate-500">(faltam {remaining})</span>
