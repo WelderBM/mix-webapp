@@ -293,6 +293,9 @@ describe("Navbar", () => {
         "nav-group-dropdown-Fitas & Laços"
       );
 
+      expect(trigger).toHaveAttribute("aria-haspopup", "true");
+      expect(dropdown.id).toMatch(/^[a-z0-9-]+$/);
+      expect(trigger).toHaveAttribute("aria-controls", dropdown.id);
       expect(trigger).toHaveAttribute("aria-expanded", "false");
       // Base classes always include the CSS hover variants
       // (`group-hover:opacity-100`); the click-driven state must add the
@@ -344,6 +347,9 @@ describe("Navbar", () => {
       const trigger = screen.getByTestId("loja-menu-trigger");
       const dropdown = screen.getByTestId("loja-menu-dropdown");
 
+      expect(trigger).toHaveAttribute("aria-haspopup", "true");
+      expect(dropdown.id).toMatch(/^[a-z0-9-]+$/);
+      expect(trigger).toHaveAttribute("aria-controls", dropdown.id);
       expect(trigger).toHaveAttribute("aria-expanded", "false");
 
       fireEvent.click(trigger);
