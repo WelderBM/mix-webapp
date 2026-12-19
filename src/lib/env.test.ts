@@ -41,6 +41,33 @@ describe("env", () => {
     );
   });
 
+  it("nomeia a env obrigatória que contém apenas espaços", async () => {
+    stubAllValid();
+    vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "   ");
+
+    await expect(import("./env")).rejects.toThrow(
+      "NEXT_PUBLIC_FIREBASE_PROJECT_ID"
+    );
+  });
+
+  it("apara espaços nas pontas dos valores do Firebase e do Sentry", async () => {
+    stubAllValid();
+    vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", " projeto ");
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", " dsn ");
+
+    const { env } = await import("./env");
+    expect(env.NEXT_PUBLIC_FIREBASE_PROJECT_ID).toBe("projeto");
+    expect(env.NEXT_PUBLIC_SENTRY_DSN).toBe("dsn");
+  });
+
+  it.each(["", "   "])("trata o DSN %j como ausente", async (dsn) => {
+    stubAllValid();
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", dsn);
+
+    const { env } = await import("./env");
+    expect(env.NEXT_PUBLIC_SENTRY_DSN).toBeUndefined();
+  });
+
   it("lança erro citando todas as envs faltantes de uma vez", async () => {
     stubAllValid();
     vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "");
