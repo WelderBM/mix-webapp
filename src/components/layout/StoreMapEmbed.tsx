@@ -94,6 +94,7 @@ export function StoreMapEmbed({
             className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-[#B30F1F] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#E3141E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E3141E] focus-visible:ring-offset-2"
           >
             Abrir no mapa
+            <span className="sr-only"> (abre em nova aba)</span>
           </a>
         </div>
       </div>
