@@ -81,6 +81,7 @@ const SENSITIVE_KEYS = new Set([
   "pedidoid",
   "userid",
   "cookie",
+  "setcookie",
   "authorization",
 ]);
 
@@ -100,6 +101,9 @@ function scrubQueryString(query: string): string {
 }
 
 function scrubValue(value: unknown, key: string | null, seen: WeakSet<object>): unknown {
+  if (typeof value === "number" || typeof value === "boolean") {
+    return key != null && SENSITIVE_KEYS.has(normalizeKey(key)) ? REDACTED : value;
+  }
   if (typeof value === "string") {
     if (key != null) {
       const normalized = normalizeKey(key);
