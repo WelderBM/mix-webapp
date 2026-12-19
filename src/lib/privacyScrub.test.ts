@@ -89,6 +89,25 @@ describe("scrubTelemetryEvent — Analytics/SpeedInsights beforeSend (#636)", ()
 });
 
 describe("scrubSentryEvent (#636)", () => {
+  it("redige o valor inteiro de Set-Cookie", () => {
+    const headers = { "Set-Cookie": "sessao=segredo; Path=/; HttpOnly" };
+    const event = scrubSentryEvent({ request: { headers } });
+    expect(event.request.headers["Set-Cookie"]).toBe(REDACTED);
+  });
+
+  it("redige id e orderId numéricos e preserva números não sensíveis", () => {
+    const extra = { id: 987654321, orderId: 123456, status: 200 };
+    expect(scrubSentryEvent({ extra }).extra).toEqual({
+      id: REDACTED, orderId: REDACTED, status: 200,
+    });
+  });
+
+  it("redige booleanos somente sob chaves sensíveis", () => {
+    expect(scrubSentryEvent({ id: false, novo: true })).toEqual({
+      id: REDACTED, novo: true,
+    });
+  });
+
   it("nenhuma string do evento contém o ID do pedido", () => {
     const event = {
       event_id: "sentry-event-id-preservado",
