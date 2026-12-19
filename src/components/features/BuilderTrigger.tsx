@@ -11,10 +11,11 @@ export function BuilderTrigger() {
   const SAMPLE_KIT_ID = "KIT001";
 
   return (
-    <div
+    <button
+      type="button"
       onClick={() => openKitBuilder()}
       // UNIFICADO: Fundo Neutro (Slate-50)
-      className="relative w-full h-full min-h-[180px] rounded-3xl overflow-hidden shadow-sm cursor-pointer group transition-all hover:shadow-xl hover:scale-[1.02] border border-slate-200 bg-slate-50"
+      className="relative w-full h-full min-h-[180px] rounded-3xl overflow-hidden shadow-sm text-left cursor-pointer group transition-all hover:shadow-xl hover:scale-[1.02] border border-slate-200 bg-slate-50"
     >
       <div className="absolute top-[-40%] right-[-20%] w-64 h-64 bg-white rounded-full opacity-80 blur-3xl group-hover:bg-[#FDECEC] transition-colors" />
       <div className="absolute bottom-[-20%] left-[-10%] w-40 h-40 bg-white rounded-full opacity-60 blur-2xl group-hover:bg-[#FDECEC] transition-colors" />
@@ -52,6 +53,6 @@ export function BuilderTrigger() {
       <div className="absolute bottom-6 right-6 text-slate-200 group-hover:text-[#E3141E]/50 transition-colors duration-500 rotate-[-10deg]">
         <Gift size={100} strokeWidth={1} />
       </div>
-    </div>
+    </button>
   );
 }
