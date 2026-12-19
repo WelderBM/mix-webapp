@@ -2,6 +2,8 @@ import { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    // Informa ao navegador o idioma dos textos exibidos na instalação.
+    lang: "pt-BR",
     name: "Mix Novidades WebApp",
     short_name: "Mix Novidades",
     description:
