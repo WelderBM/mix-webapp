@@ -59,7 +59,12 @@ export function BalloonSizeScale({ typeId, sizes }: { typeId: string; sizes: str
   return (
     <figure className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-3">
       {/* w-max + mx-auto: centraliza quando cabe e rola sem cortar a pessoa quando não cabe. */}
-      <div className="overflow-x-auto overflow-y-hidden">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Comparação de tamanhos de balão com uma pessoa de 1,70 m"
+        className="overflow-x-auto overflow-y-hidden focus-visible:outline-2 focus-visible:outline-[#B30F1F]"
+      >
         <div className="mx-auto flex w-max gap-2">
           <Column img={personSilhouetteImage()} px={HEIGHT} label="1,70 m" minHeight={h} />
           {items.map((it) => (
