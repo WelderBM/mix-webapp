@@ -16,13 +16,13 @@ import { Product } from "@/types/product";
 export function hasMeterPrice(
   product: Product
 ): product is Product & { price: number } {
-  return product.price != null && product.price > 0;
+  return product.price != null && Number.isFinite(product.price) && product.price > 0;
 }
 
 export function hasRollPrice(
   product: Product
 ): product is Product & { rollPrice: number } {
-  return product.rollPrice != null && product.rollPrice > 0;
+  return product.rollPrice != null && Number.isFinite(product.rollPrice) && product.rollPrice > 0;
 }
 
 // `null` = "não dá pra vender isso agora" (estado incompleto/inconsistente),
@@ -41,7 +41,8 @@ export function getEffectiveUnitPrice(product: Product): number | null {
     }
     return null;
   }
-  return product.price ?? null;
+  const { price } = product;
+  return price != null && Number.isFinite(price) && price >= 0 ? price : null;
 }
 
 // Rótulo de unidade coerente com o preço efetivo acima — um rolo fechado
@@ -96,7 +97,8 @@ export function toOptionalPositiveNumber(value: unknown): number | undefined {
 // sugestão, o lojista digita.
 export function suggestMeterPrice(product: Product): number | null {
   if (!hasRollPrice(product)) return null;
-  const totalMeters = product.ribbonInventory?.totalRollMeters || 0;
-  if (totalMeters <= 0) return null;
-  return Math.round((product.rollPrice / totalMeters) * 100) / 100;
+  const totalMeters = product.ribbonInventory?.totalRollMeters;
+  if (totalMeters == null || !Number.isFinite(totalMeters) || totalMeters <= 0) return null;
+  const suggested = Math.round((product.rollPrice / totalMeters) * 100) / 100;
+  return Number.isFinite(suggested) && suggested > 0 ? suggested : null;
 }
