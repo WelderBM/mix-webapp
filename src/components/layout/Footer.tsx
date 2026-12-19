@@ -66,6 +66,7 @@ export function Footer() {
               className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
               <Home
+                aria-hidden="true"
                 size={14}
                 className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
               />{" "}
@@ -76,6 +77,7 @@ export function Footer() {
               className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
               <Scissors
+                aria-hidden="true"
                 size={14}
                 className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
               />{" "}
@@ -86,6 +88,7 @@ export function Footer() {
               className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
               <PartyPopper
+                aria-hidden="true"
                 size={14}
                 className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
               />{" "}
@@ -96,6 +99,7 @@ export function Footer() {
               className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
               <Gift
+                aria-hidden="true"
                 size={14}
                 className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
               />{" "}
@@ -106,6 +110,7 @@ export function Footer() {
               className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
               <Package
+                aria-hidden="true"
                 size={14}
                 className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
               />{" "}
@@ -116,6 +121,7 @@ export function Footer() {
               className="group text-[#6B0F1A] hover:text-[#B30F1F] flex min-h-11 items-center gap-2 transition-colors"
             >
               <Info
+                aria-hidden="true"
                 size={14}
                 className="text-[#B30F1F] group-hover:text-[#E3141E] transition-colors"
               />{" "}
@@ -134,7 +140,7 @@ export function Footer() {
             className="flex min-h-11 items-start gap-3 group cursor-pointer text-[#6B0F1A] hover:text-[#B30F1F] transition-colors"
           >
             <div className="bg-white border border-[#6B0F1A]/15 p-2 rounded-lg text-[#B30F1F] group-hover:bg-[#E3141E] group-hover:border-[#E3141E] group-hover:text-white transition-colors shadow-sm">
-              <MapPin className="shrink-0" size={20} />
+              <MapPin aria-hidden="true" className="shrink-0" size={20} />
             </div>
             <p className="text-sm leading-relaxed mt-1">
               {STORE_ADDRESS.street}
@@ -143,6 +149,7 @@ export function Footer() {
               <br />
               {STORE_CITY_LINE} — CEP {STORE_ADDRESS.postalCode}
             </p>
+            <span className="sr-only"> (abre em nova aba)</span>
           </a>
           <a
             href={whatsappUrl}
@@ -151,13 +158,14 @@ export function Footer() {
             className="flex min-h-11 items-center gap-3 group cursor-pointer text-[#6B0F1A] hover:text-green-800 transition-colors"
           >
             <div className="bg-green-700 p-2 rounded-lg text-white group-hover:bg-green-800 transition-colors shadow-sm">
-              <Phone className="shrink-0" size={20} />
+              <Phone aria-hidden="true" className="shrink-0" size={20} />
             </div>
             <p className="text-sm mt-1 font-medium">+55 95 98424-4194</p>
+            <span className="sr-only"> (abre em nova aba)</span>
           </a>
           <div className="flex items-start gap-3 text-[#6B0F1A]">
             <div className="bg-white border border-[#6B0F1A]/15 p-2 rounded-lg text-[#B30F1F] shadow-sm">
-              <Clock className="shrink-0" size={20} />
+              <Clock aria-hidden="true" className="shrink-0" size={20} />
             </div>
             <div className="text-sm mt-1">
               {STORE_HOURS_DISPLAY.map((row) => (
@@ -180,7 +188,7 @@ export function Footer() {
             className="aspect-[4/3] w-full min-w-0 max-w-full sm:aspect-[16/10] md:aspect-auto md:min-h-64 md:flex-1"
             overlay={
               <div className="absolute top-3 left-3 z-20 bg-white/95 backdrop-blur text-[#6B0F1A] border border-[#6B0F1A]/15 px-3 py-1 rounded-full text-xs font-bold shadow-sm pointer-events-none flex items-center gap-1.5">
-                <MapPin size={14} className="text-[#B30F1F] shrink-0" />
+                <MapPin aria-hidden="true" size={14} className="text-[#B30F1F] shrink-0" />
                 <span>Mix Novidades</span>
               </div>
             }
@@ -196,8 +204,9 @@ export function Footer() {
               rel="noopener noreferrer"
               className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#B30F1F] hover:bg-[#E3141E] text-white px-4 py-2 text-sm font-semibold transition-colors shadow-sm sm:w-auto md:w-full lg:w-auto"
             >
-              <MapPin size={16} className="shrink-0" />
+              <MapPin aria-hidden="true" size={16} className="shrink-0" />
               Como chegar
+              <span className="sr-only"> (abre em nova aba)</span>
             </a>
           </div>
         </div>
@@ -219,7 +228,7 @@ export function Footer() {
             className="sm:ml-1 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[#6B0F1A]/75 hover:text-[#B30F1F] transition-colors"
             aria-label="Acesso Administrativo"
           >
-            <Lock size={12} />
+            <Lock aria-hidden="true" size={12} />
           </Link>
         </p>
       </div>
