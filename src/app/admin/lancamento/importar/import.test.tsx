@@ -42,6 +42,21 @@ it("consulta a fila sob demanda após reimportação, sem custo nem duplicação
   expect(getDocs).toHaveBeenCalledTimes(1);
 });
 
+it("permite focar as regiões roláveis de rejeitadas e alterações por código", () => {
+  const report = { source: "pdf" as const, parsed: 1, declaredTotal: 2, duplicates: 0,
+    rejected: [{ page: 2, line: 5, reason: "Código inválido" }] };
+  const incoming = analyzeNoturnoRows([{ ...source, stock: 0 }]);
+  const { writes } = mergeIntake(existing, incoming, !partial(report));
+  render(<Preview report={report} existing={existing} writes={writes} />);
+  fireEvent.click(screen.getByText(/Conferir alterações/));
+  for (const name of ["Linhas rejeitadas", "Alterações por código"]) {
+    const region = screen.getByRole("region", { name });
+    expect(region.tabIndex).toBe(0);
+    region.focus();
+    expect(region).toHaveFocus();
+  }
+});
+
 it("mostra divergência, página, motivo, diff formatado em pt-BR e acessibilidade sem remover ausentes", () => {
   const report = { source: "pdf" as const, parsed: 1, declaredTotal: 2, duplicates: 0,
     rejected: [{ page: 2, line: 5, reason: "Código inválido" }] };
