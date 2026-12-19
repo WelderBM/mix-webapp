@@ -5,7 +5,9 @@ export const DEFAULT_STORE_WHATSAPP = "5595984244194";
 
 export function storeWhatsAppUrl(number: string | null | undefined, text: string): string {
   const digits = (number ?? "").replace(/\D/g, "") || DEFAULT_STORE_WHATSAPP;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  // O wa.me exige o DDI do Brasil quando a loja salva só DDD e telefone.
+  const phone = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
 // Pergunta pronta do botão "Perguntar no WhatsApp": a atendente já sabe do
