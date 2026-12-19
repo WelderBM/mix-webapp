@@ -41,6 +41,8 @@ export function ImageUploadModal({
 }: ImageUploadModalProps) {
   const [isOpen, setIsOpen] = useState(false);
 
+  const itemSuffix = searchHint ? ` de ${searchHint}` : "";
+
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <div className={className}>
@@ -48,12 +50,13 @@ export function ImageUploadModal({
           <DialogTrigger asChild>
             <Button
               type="button"
+              aria-label={`Clique para subir arquivos${itemSuffix}`}
               variant="outline"
               className="w-full h-16 border-dashed border-2 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 transition-all text-slate-500 font-bold gap-3"
               disabled={disabled}
             >
               <div className="w-10 h-10 rounded-full bg-white shadow-sm border flex items-center justify-center text-purple-600">
-                <Plus size={20} />
+                <Plus aria-hidden="true" size={20} />
               </div>
               <div className="text-left">
                 <p className="text-sm">Clique para subir arquivos</p>
@@ -68,13 +71,13 @@ export function ImageUploadModal({
               {value ? (
                 <SafeImage
                   src={value}
-                  alt="Preview"
+                  alt={`Imagem atual${itemSuffix}`}
                   fill
                   sizes="48px"
                   className="object-cover"
                 />
               ) : (
-                <ImageIcon size={20} className="text-slate-300" />
+                <ImageIcon aria-hidden="true" size={20} className="text-slate-300" />
               )}
             </div>
             
@@ -83,11 +86,12 @@ export function ImageUploadModal({
                 <Button
                   type="button"
                   variant="outline"
+                  aria-label={`${value ? "Trocar" : "Escolher"} imagem${itemSuffix}`}
                   size="sm"
                   disabled={disabled}
                   className="h-8 text-[11px] font-black uppercase gap-2 text-slate-700 hover:bg-slate-100 border-slate-300 shadow-sm"
                 >
-                  <Pencil size={12} className="text-purple-600" />
+                  <Pencil aria-hidden="true" size={12} className="text-purple-600" />
                   {value ? "Trocar" : "Escolher"}
                 </Button>
               </DialogTrigger>
@@ -95,11 +99,12 @@ export function ImageUploadModal({
               {value && onChange && (
                 <button
                   type="button"
+                  aria-label={`Remover imagem${itemSuffix}`}
                   onClick={() => onChange("")}
                   disabled={disabled}
                   className="text-[9px] text-red-500 hover:text-red-600 flex items-center gap-1 font-black uppercase transition-all ml-1"
                 >
-                  <Trash2 size={10} /> Remover imagem
+                  <Trash2 aria-hidden="true" size={10} /> Remover imagem
                 </button>
               )}
             </div>
@@ -111,7 +116,7 @@ export function ImageUploadModal({
         <DialogHeader>
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center text-purple-600">
-              <ImageIcon size={18} />
+              <ImageIcon aria-hidden="true" size={18} />
             </div>
             <DialogTitle className="text-xl font-bold text-slate-800">
               {multiple ? "Subir Galeria" : "Escolher Imagem"}
