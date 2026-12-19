@@ -32,6 +32,17 @@ describe("TrackingIcon (relatório 27/10)", () => {
     fireEvent.click(link);
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it("depois da compra: mantém o botão de fechar fora da região viva do aviso", () => {
+    render(<TrackingIcon />);
+    act(() => rememberOrder("abc123"));
+    const status = screen.getByRole("status");
+    const button = screen.getByRole("button", { name: "Fechar aviso" });
+    expect(status.textContent).toBe("Seu pedido fica aqui. Toque no ícone para acompanhar.");
+    expect(status.contains(button)).toBe(false);
+    fireEvent.click(button);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });
 
 describe("GroupInvite", () => {
