@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { STORE_HOURS, STORE_HOURS_DISPLAY } from "@/lib/storeHours";
 
 export function StoreStatusBadge() {
+  const tooltipId = useId();
   const [status, setStatus] = useState<{
     isOpen: boolean;
     text: string;
@@ -127,16 +128,22 @@ export function StoreStatusBadge() {
 
   return (
     <div
+      tabIndex={0}
+      aria-describedby={tooltipId}
       className={cn(
         "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-help group relative",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current",
         status.colorClass
       )}
     >
-      <Clock size={14} />
+      <Clock size={14} aria-hidden="true" />
       <span>{status.text}</span>
 
-      {/* Tooltip com horários completos ao passar o mouse */}
-      <div className="absolute top-full left-0 mt-2 w-48 bg-slate-900 p-3 rounded-xl shadow-xl border border-slate-800 opacity-0 group-hover:opacity-100 invisible group-hover:visible transition-all z-50 text-slate-300 font-normal pointer-events-none">
+      <div
+        id={tooltipId}
+        role="tooltip"
+        className="absolute top-full left-0 mt-2 w-48 bg-slate-900 p-3 rounded-xl shadow-xl border border-slate-800 opacity-0 group-hover:opacity-100 invisible group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50 text-slate-300 font-normal pointer-events-none"
+      >
         <p className="text-[10px] uppercase font-bold text-slate-400 mb-2">
           Horário de Funcionamento
         </p>
