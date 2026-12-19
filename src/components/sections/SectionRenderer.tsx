@@ -40,8 +40,10 @@ const SectionCustomBanner = dynamic(
 );
 
 // Componente simples de Loading para evitar "pulos" na tela
-const SectionSkeleton = () => (
-  <div className="w-full h-48 bg-slate-100 animate-pulse rounded-lg my-4" />
+export const SectionSkeleton = () => (
+  <div role="status" className="w-full h-48 bg-slate-100 animate-pulse rounded-lg my-4">
+    <span className="sr-only">Carregando seção…</span>
+  </div>
 );
 
 const SectionBannerBalloon = dynamic(
