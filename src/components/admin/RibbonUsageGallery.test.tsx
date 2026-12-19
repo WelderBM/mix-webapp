@@ -46,6 +46,35 @@ describe("RibbonUsageGallery", () => {
     await waitFor(() => expect(set).toHaveBeenCalledWith("settings/ribbonUsagePhotos", { photos: [other] }));
   });
 
+  it("anuncia o salvamento e desabilita remover e publicar durante a remoção", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    runTransaction.mockReturnValueOnce(gate);
+
+    render(<RibbonUsageGallery />);
+    fireEvent.click(screen.getByRole("button", { name: "Fotos de uso" }));
+    const remove = screen.getByRole("button", { name: "Remover foto: Laço para presente" });
+    const publish = screen.getByRole("button", { name: "Publicar foto" });
+    const expectIdle = () => {
+      expect(remove.getAttribute("aria-busy")).toBe("false");
+      expect(publish.getAttribute("aria-busy")).toBe("false");
+      expect(screen.queryByRole("status")).toBeNull();
+    };
+
+    try {
+      expectIdle();
+      fireEvent.click(remove);
+      for (const button of [remove, publish]) {
+        expect(button.getAttribute("aria-busy")).toBe("true");
+        expect(button.hasAttribute("disabled")).toBe(true);
+      }
+      expect(screen.getByRole("status").textContent).toBe("Salvando…");
+    } finally {
+      release();
+    }
+    await waitFor(expectIdle);
+  });
+
   it("publica foto com descrição e marcas sem sobrescrever a galeria", async () => {
     render(<RibbonUsageGallery />);
     fireEvent.click(screen.getByRole("button", { name: "Fotos de uso" }));
