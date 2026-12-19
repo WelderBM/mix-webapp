@@ -13,6 +13,18 @@ vi.mock("@/components/features/ProductPageClient", () => ({
 }));
 
 describe("capa de compartilhamento de produto", () => {
+  it("define a URL canônica relativa para um produto existente", async () => {
+    vi.mocked(getDoc).mockResolvedValueOnce({
+      id: "fita-azul",
+      exists: () => true,
+      data: () => ({ name: "Fita azul", price: 12 }),
+    } as unknown as Awaited<ReturnType<typeof getDoc>>);
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ id: "fita-azul" }) });
+
+    expect(metadata.alternates?.canonical).toBe("/produto/fita-azul");
+  });
+
   it("prioriza a foto de capa sobre a primeira imagem", async () => {
     vi.mocked(getDoc).mockResolvedValueOnce({
       id: "com-capa",
