@@ -94,6 +94,7 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
               <span>
                 {STORE_ADDRESS.neighborhood}, {STORE_CITY_LINE}
               </span>
+              <span className="sr-only"> (abre em nova aba)</span>
             </a>
             <StoreStatusBadge />
           </div>
@@ -108,6 +109,7 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
               >
                 <MessageCircle size={18} className="shrink-0" aria-hidden="true" />
                 Chamar no WhatsApp
+                <span className="sr-only"> (abre em nova aba)</span>
               </a>
               <a
                 href="#vitrines"
