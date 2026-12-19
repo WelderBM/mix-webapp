@@ -451,8 +451,8 @@ describe("OrdersTab — item do pedido abre produto do item (issue #73)", () => 
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
-    // Fecha pelo "X" do próprio Dialog (Radix, texto sr-only "Close").
-    const closeButtons = screen.getAllByRole("button", { name: /close/i });
+    // Fecha pelo "X" do próprio Dialog (Radix, texto sr-only "Fechar").
+    const closeButtons = screen.getAllByRole("button", { name: /fechar/i });
     fireEvent.click(closeButtons[0]);
 
     expect(backMock).toHaveBeenCalledTimes(1);
@@ -485,7 +485,7 @@ describe("OrdersTab — item do pedido abre produto do item (issue #73)", () => 
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
-    const closeButtons = screen.getAllByRole("button", { name: /close/i });
+    const closeButtons = screen.getAllByRole("button", { name: /fechar/i });
     fireEvent.click(closeButtons[0]);
 
     expect(backMock).not.toHaveBeenCalled();
