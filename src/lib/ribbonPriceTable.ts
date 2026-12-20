@@ -41,6 +41,14 @@ export const RIBBON_PRICE_TABLE: Record<string, RibbonPriceTier[]> = {
 export const ribbonSizeKey = (widthMm: number | null | undefined, meters: number | null | undefined) =>
   widthMm && meters ? `${widthMm}x${meters}` : null;
 
+function normalizeFinish(finish: string): string {
+  const normalized = finish.trim().toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+  // Nome antigo em LEGACY_SUBCATEGORY_RENAMES (ribbonSubcategory.ts).
+  return normalized === "nacorado" ? "nacarado" : normalized;
+}
+
 export function ribbonPriceTier(
   widthMm: number | null | undefined,
   meters: number | null | undefined,
@@ -49,9 +57,9 @@ export function ribbonPriceTier(
   const size = ribbonSizeKey(widthMm, meters);
   const tiers = size ? RIBBON_PRICE_TABLE[size] : undefined;
   if (!tiers) return null;
-  const f = finish ?? "";
+  const normalized = normalizeFinish(finish ?? "");
   return (
-    tiers.find((t) => t.finishes !== "resto" && t.finishes.includes(f)) ??
+    tiers.find((t) => t.finishes !== "resto" && t.finishes.some((name) => normalizeFinish(name) === normalized)) ??
     tiers.find((t) => t.finishes === "resto") ??
     null
   );
