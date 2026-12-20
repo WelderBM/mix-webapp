@@ -16,7 +16,7 @@ export function isPerMeterCartItem(item: CartItem): boolean {
 // Quantos itens o cliente vê no ícone do carrinho: fita por metro conta 1
 // (não 2,5), balão conta conjuntos, o resto conta unidades.
 export function getCartItemCount(item: CartItem): number {
-  if (isPerMeterCartItem(item)) return 1;
+  if (isPerMeterCartItem(item) || !Number.isFinite(item.quantity)) return 1;
   return Math.max(1, Math.round(item.quantity));
 }
 
@@ -38,7 +38,10 @@ export function describeCartAddition(item: CartItem): string {
 // de fita (rolo fechado vs aberto) em vez de ler `.price` cru. `null`
 // propaga "não dá pra vender isso" — nunca é convertido em 0 aqui.
 export function getCartItemUnitPrice(item: CartItem): number | null {
-  if (item.selectedVariant?.price != null) return item.selectedVariant.price;
+  const price = item.selectedVariant?.price;
+  if (price != null) {
+    return Number.isFinite(price) && price >= 0 ? price : null;
+  }
   if (item.product) return getEffectiveUnitPrice(item.product);
   return null;
 }
