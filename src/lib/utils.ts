@@ -46,10 +46,13 @@ export function getContrastColor(hexColor: string): string {
  * @returns      Nova cor em formato #RRGGBB
  */
 export function adjustColor(color: string, amount: number): string {
-  const clamp = (v: number) => Math.min(255, Math.max(0, v));
-  const hex = color.replace("#", "");
-  const r = clamp(parseInt(hex.substring(0, 2), 16) + amount);
-  const g = clamp(parseInt(hex.substring(2, 4), 16) + amount);
-  const b = clamp(parseInt(hex.substring(4, 6), 16) + amount);
-  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+  const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(color);
+  if (!match) return "#000000";
+
+  const delta = Number.isFinite(amount) ? amount : 0;
+  const adjustChannel = (hex: string) => {
+    const value = Math.round(parseInt(hex, 16) + delta);
+    return Math.min(255, Math.max(0, value)).toString(16).padStart(2, "0");
+  };
+  return "#" + match.slice(1).map(adjustChannel).join("");
 }
