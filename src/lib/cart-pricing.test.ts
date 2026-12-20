@@ -83,6 +83,18 @@ describe("getCartItemTotal", () => {
     expect(getCartItemTotal(item)).toBe(120);
   });
 
+  it.each([NaN, Infinity, -5])("rejects variant price %s without using the product price", (price) => {
+    const item: CartItem = {
+      cartId: "c1",
+      type: "SIMPLE",
+      quantity: 2,
+      product: makeSimpleProduct(),
+      selectedVariant: { id: "v1", type: "Cor", name: "Azul", price, inStock: true },
+    };
+    expect(getCartItemUnitPrice(item)).toBeNull();
+    expect(() => getCartItemTotal(item)).toThrow(/sem preço efetivo/);
+  });
+
   it("honors a selectedVariant price of exactly 0 instead of falling back to product price", () => {
     const item: CartItem = {
       cartId: "c1",
@@ -102,6 +114,7 @@ describe("getCartItemTotal", () => {
     };
     expect(getCartItemUnitPrice(item)).toBe(0);
     expect(getCartItemTotal(item)).toBe(0);
+    expect(getCartItemTotalOrNull(item)).toBe(0);
   });
 
   it("CUSTOM_KIT/CUSTOM_RIBBON/CUSTOM_BALLOON use kitTotalAmount x quantity, not unit price x quantity", () => {
@@ -430,6 +443,16 @@ describe("contagem do ícone do carrinho (#340)", () => {
   it("fita por metro conta 1 item, não a metragem", () => {
     expect(isPerMeterCartItem(meter(2.5))).toBe(true);
     expect(getCartItemCount(meter(2.5))).toBe(1);
+  });
+
+  it.each([NaN, Infinity])("quantidade %s conta 1 item", (quantity) => {
+    const item: CartItem = {
+      cartId: "c1",
+      type: "SIMPLE",
+      product: makeSimpleProduct(),
+      quantity,
+    };
+    expect(getCartItemCount(item)).toBe(1);
   });
 
   it("rolo fechado e laço contam unidades", () => {
