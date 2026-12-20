@@ -26,4 +26,7 @@ export function clampMeters(value: number, max?: number | null): number {
   return Math.max(MIN_METERS, Math.round(v * 100) / 100);
 }
 
-export const formatMeters = (m: number) => String(m).replace(".", ",");
+export const formatMeters = (m: number) => {
+  const v = Number.isFinite(m) ? m : MIN_METERS;
+  return String(Math.round(v * 100) / 100).replace(".", ",");
+};

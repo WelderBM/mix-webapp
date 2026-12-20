@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { clampMeters, stepMeters } from "./meters";
+import { clampMeters, formatMeters, stepMeters } from "./meters";
+
+describe("formatMeters", () => {
+  it("usa vírgula e omite zeros desnecessários", () => {
+    expect(formatMeters(2)).toBe("2");
+    expect(formatMeters(1.5)).toBe("1,5");
+    expect(formatMeters(0.75)).toBe("0,75");
+    expect(formatMeters(0.5)).toBe("0,5");
+  });
+
+  it("arredonda a duas casas e elimina resíduos de ponto flutuante", () => {
+    expect(formatMeters(1.236)).toBe("1,24");
+    expect(formatMeters(0.1 + 0.2)).toBe("0,3");
+  });
+
+  it("usa a metragem mínima para valores não finitos", () => {
+    expect(formatMeters(NaN)).toBe("0,5");
+    expect(formatMeters(Infinity)).toBe("0,5");
+    expect(formatMeters(-Infinity)).toBe("0,5");
+  });
+});
 
 describe("stepMeters", () => {
   it("anda de 0,5 em 0,5", () => {
