@@ -23,8 +23,10 @@ export const STORE_HOURS: Record<number, DayHours> = {
 };
 
 export function formatHour(value: number): string {
-  const h = Math.floor(value);
-  const m = Math.round((value % 1) * 60);
+  // Arredonda o total pra que 60 minutos virem uma hora a mais.
+  const totalMinutes = Math.round(value * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
