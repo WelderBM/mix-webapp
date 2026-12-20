@@ -47,12 +47,14 @@ describe("SuperAdminZone", () => {
     const buttons = ["Salvar", "Autorizar", "Rodar Migração"].map((name) =>
       screen.getByRole("button", { name }),
     );
+    const status = screen.getByRole("status");
     function expectIdle() {
       for (const button of buttons) {
         expect(button).toHaveAttribute("aria-busy", "false");
         expect(button).toBeEnabled();
       }
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toBe(status);
+      expect(status.textContent).toBe("");
     }
 
     expectIdle();
@@ -68,8 +70,8 @@ describe("SuperAdminZone", () => {
         expect(button).toHaveAttribute("aria-busy", "true");
         expect(button).toBeDisabled();
       }
-      const status = screen.getByRole("status");
-      expect(status).toHaveTextContent("Processando…");
+      expect(screen.getByRole("status")).toBe(status);
+      expect(status.textContent).toBe("Processando…");
       expect(status).toHaveClass("sr-only");
     } finally {
       await act(async () => {

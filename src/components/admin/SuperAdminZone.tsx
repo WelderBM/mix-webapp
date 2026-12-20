@@ -144,11 +144,9 @@ export function SuperAdminZone() {
   return (
     <div className="bg-slate-900 text-slate-100 p-8 rounded-xl border border-slate-700 space-y-8">
       <div className="flex items-center gap-3 border-b border-slate-700 pb-4">
-        {isLoading && (
-          <span role="status" className="sr-only">
-            Processando…
-          </span>
-        )}
+        <span role="status" className="sr-only">
+          {isLoading ? "Processando…" : ""}
+        </span>
         <ShieldCheck className="text-blue-400" size={24} />
         <h2 className="text-xl font-bold tracking-tight">
           Segurança & Gestão de Acesso
