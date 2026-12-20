@@ -24,6 +24,18 @@ describe("ribbonStock (#415)", () => {
     expect(out).toEqual({ pm: 2.4 });
   });
 
+  it("ignora quantidade infinita na fita por metro", () => {
+    expect(ribbonMetersByProduct([item({ product: aberto as never, quantity: Infinity })])).toEqual({});
+  });
+
+  it.each([Infinity, 0, NaN])("trata quantidade %s no laço", (quantity) => {
+    const bow = item({
+      type: "CUSTOM_RIBBON", product: aberto as never, quantity,
+      customizations: { style: "Bola", size: "G", metersUsed: 1.2 },
+    });
+    expect(ribbonMetersByProduct([bow])).toEqual(quantity === Infinity ? {} : { pm: 1.2 });
+  });
+
   it("soma o mesmo produto em itens diferentes", () => {
     const out = ribbonMetersByProduct([
       item({ product: aberto as never, quantity: 1 }),
@@ -37,6 +49,17 @@ describe("ribbonStock (#415)", () => {
     expect(statusConsumesRibbon("delivered")).toBe(true);
     expect(statusConsumesRibbon("preparing")).toBe(false);
     expect(statusConsumesRibbon("cancelled")).toBe(false);
+  });
+
+  it.each([
+    [NaN, 50, -2, 0],
+    [Infinity, 50, 3, 3],
+    [40, 50, NaN, 40],
+    [40, NaN, Infinity, 40],
+    [60, 50, -Infinity, 50],
+    [Number.MAX_VALUE, Infinity, Number.MAX_VALUE, Number.MAX_VALUE],
+  ])("nextRemaining(%s, %s, %s) retorna %s", (remaining, total, delta, expected) => {
+    expect(nextRemaining(remaining, total, delta)).toBe(expected);
   });
 
   it("metragem nunca negativa e estorno não passa do total", () => {
