@@ -201,7 +201,6 @@ const Navbar = () => {
                     type="button"
                     data-testid={`nav-group-trigger-${cat.label}`}
                     aria-expanded={openGroup === cat.label}
-                    aria-haspopup="true"
                     aria-controls={cat.dropdownId}
                     onClick={() =>
                       setOpenGroup((current) =>
@@ -278,7 +277,6 @@ const Navbar = () => {
                 type="button"
                 data-testid="loja-menu-trigger"
                 aria-expanded={openGroup === "Loja"}
-                aria-haspopup="true"
                 aria-controls="loja-menu-dropdown"
                 onClick={() =>
                   setOpenGroup((current) => (current === "Loja" ? null : "Loja"))
