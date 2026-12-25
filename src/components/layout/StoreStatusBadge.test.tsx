@@ -74,6 +74,8 @@ describe("StoreStatusBadge — acessibilidade (#906)", () => {
     const tooltip = screen.getByRole("tooltip");
 
     expect(badge.tabIndex).toBe(0);
+    expect(badge.contains(tooltip)).toBe(false);
+    expect(tooltip.parentElement).toBe(badge.parentElement);
     expect(tooltip.id).not.toBe("");
     expect(badge.getAttribute("aria-describedby")).toBe(tooltip.id);
     expect(tooltip.textContent).toContain("Horário de Funcionamento");
@@ -81,9 +83,16 @@ describe("StoreStatusBadge — acessibilidade (#906)", () => {
 
   it("revela o tooltip quando o selo recebe foco", () => {
     const badge = badgeAt("2026-12-09T18:00:00Z");
-    expect(classes(badge)).toContain("group");
+    const wrapper = badge.parentElement as HTMLElement;
+    expect(wrapper.tabIndex).toBe(-1);
+    expect(classes(wrapper)).toContain("group");
     expect(classes(screen.getByRole("tooltip"))).toEqual(
-      expect.arrayContaining(["group-focus-within:opacity-100", "group-focus-within:visible"]),
+      expect.arrayContaining([
+        "group-hover:opacity-100",
+        "group-hover:visible",
+        "group-focus-within:opacity-100",
+        "group-focus-within:visible",
+      ]),
     );
   });
 

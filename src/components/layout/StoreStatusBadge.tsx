@@ -127,17 +127,19 @@ export function StoreStatusBadge() {
     );
 
   return (
-    <div
-      tabIndex={0}
-      aria-describedby={tooltipId}
-      className={cn(
-        "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-help group relative",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current",
-        status.colorClass
-      )}
-    >
-      <Clock size={14} aria-hidden="true" />
-      <span>{status.text}</span>
+    <div className="inline-flex relative group">
+      <div
+        tabIndex={0}
+        aria-describedby={tooltipId}
+        className={cn(
+          "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-help",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current",
+          status.colorClass
+        )}
+      >
+        <Clock size={14} aria-hidden="true" />
+        <span>{status.text}</span>
+      </div>
 
       <div
         id={tooltipId}
