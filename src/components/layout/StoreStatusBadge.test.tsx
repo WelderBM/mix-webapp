@@ -67,3 +67,37 @@ describe("StoreStatusBadge — contraste AA (#604)", () => {
     expect(screen.getByText("09:00 - 13:00")).toBeTruthy();
   });
 });
+
+describe("StoreStatusBadge — acessibilidade (#906)", () => {
+  it("permite focar o selo pelo teclado e associa os horários à descrição", () => {
+    const badge = badgeAt("2026-12-09T18:00:00Z");
+    const tooltip = screen.getByRole("tooltip");
+
+    expect(badge.tabIndex).toBe(0);
+    expect(badge.contains(tooltip)).toBe(false);
+    expect(tooltip.parentElement).toBe(badge.parentElement);
+    expect(tooltip.id).not.toBe("");
+    expect(badge.getAttribute("aria-describedby")).toBe(tooltip.id);
+    expect(tooltip.textContent).toContain("Horário de Funcionamento");
+  });
+
+  it("revela o tooltip quando o selo recebe foco", () => {
+    const badge = badgeAt("2026-12-09T18:00:00Z");
+    const wrapper = badge.parentElement as HTMLElement;
+    expect(wrapper.tabIndex).toBe(-1);
+    expect(classes(wrapper)).toContain("group");
+    expect(classes(screen.getByRole("tooltip"))).toEqual(
+      expect.arrayContaining([
+        "group-hover:opacity-100",
+        "group-hover:visible",
+        "group-focus-within:opacity-100",
+        "group-focus-within:visible",
+      ]),
+    );
+  });
+
+  it("oculta o relógio decorativo dos leitores de tela", () => {
+    const badge = badgeAt("2026-12-09T18:00:00Z");
+    expect(badge.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+});
