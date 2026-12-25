@@ -3,6 +3,22 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import Navbar from "./Navbar";
 
+// O Lucide aplica aria-hidden por padrão. Exponha só o valor vindo da Navbar.
+vi.mock("lucide-react", async (importOriginal) => {
+  const icons = await importOriginal<typeof import("lucide-react")>();
+  const Icon = (props: React.SVGProps<SVGSVGElement>) => <svg {...props} />;
+  return {
+    ...icons,
+    ChevronDown: Icon,
+    ChevronRight: Icon,
+    Scissors: Icon,
+    Sparkles: Icon,
+    PartyPopper: Icon,
+    Tag: Icon,
+    Menu: Icon,
+  };
+});
+
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
@@ -285,6 +301,54 @@ describe("Navbar", () => {
     });
   });
 
+  describe("acessibilidade dos dropdowns (#908)", () => {
+    beforeEach(() => {
+      mockCategoryState.categories = [
+        { id: "fitas", name: "Fitas", order: 0, active: true, subcategories: [] },
+      ];
+      mockProductState.allProducts = [
+        { id: "p1", name: "Fita A", category: "Fitas", inStock: true, disabled: false, type: "STANDARD_ITEM", unit: "un" },
+      ];
+      render(<Navbar />);
+    });
+
+    function expectHiddenIcons(element: HTMLElement, count: number) {
+      const icons = element.querySelectorAll("svg");
+      expect(icons).toHaveLength(count);
+      icons.forEach((icon) => expect(icon).toHaveAttribute("aria-hidden", "true"));
+    }
+
+    it.each([
+      ["Fitas & Laços", "nav-dropdown-fitas-lacos", 2],
+      ["Balões & Presentes", "nav-dropdown-baloes-presentes", 1],
+      ["Loja", "loja-menu-dropdown", 1],
+    ] as const)("liga %s ao painel único e oculta os ícones", (name, id, count) => {
+      const trigger = screen.getByRole("button", { name });
+      const panel = screen.getByTestId(
+        name === "Loja" ? "loja-menu-dropdown" : `nav-group-dropdown-${name}`
+      );
+
+      expect(trigger).toHaveAttribute("aria-controls", id);
+      expect(panel).toHaveAttribute("id", id);
+      expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+      expectHiddenIcons(trigger, 1);
+      expectHiddenIcons(panel, count);
+    });
+
+    it("oculta os ícones de Abrir menu e dos links no menu móvel", () => {
+      const button = screen.getByRole("button", { name: "Abrir menu" });
+      expectHiddenIcons(button, 1);
+      fireEvent.click(button);
+
+      const sheet = screen.getByTestId("mobile-sheet");
+      for (const href of ["/fitas", "/baloes", "/categoria/fitas"]) {
+        const link = sheet.querySelector<HTMLAnchorElement>(`a[href="${href}"]`);
+        expect(link).toBeInTheDocument();
+        expectHiddenIcons(link!, 2);
+      }
+    });
+  });
+
   describe("fallback de toque nos menus hover-only (issue #163)", () => {
     it("opens 'Fitas & Laços' via click, not just hover", () => {
       render(<Navbar />);
@@ -293,6 +357,8 @@ describe("Navbar", () => {
         "nav-group-dropdown-Fitas & Laços"
       );
 
+      expect(dropdown.id).toMatch(/^[a-z0-9-]+$/);
+      expect(trigger).toHaveAttribute("aria-controls", dropdown.id);
       expect(trigger).toHaveAttribute("aria-expanded", "false");
       // Base classes always include the CSS hover variants
       // (`group-hover:opacity-100`); the click-driven state must add the
@@ -344,6 +410,8 @@ describe("Navbar", () => {
       const trigger = screen.getByTestId("loja-menu-trigger");
       const dropdown = screen.getByTestId("loja-menu-dropdown");
 
+      expect(dropdown.id).toMatch(/^[a-z0-9-]+$/);
+      expect(trigger).toHaveAttribute("aria-controls", dropdown.id);
       expect(trigger).toHaveAttribute("aria-expanded", "false");
 
       fireEvent.click(trigger);
