@@ -47,37 +47,41 @@ export function Preview({ report, existing, writes }: {
       {report.duplicates > 0 && <p>{report.duplicates} ocorrência(s) repetida(s). Vale a primeira ocorrência.</p>}
       <p>Importação parcial. Ausências e estoque do montador de balões serão preservados.
         A conferência geral continuará pendente.</p>
-      {report.rejected.length > 0 && <ul tabIndex={0} role="region" aria-label="Linhas rejeitadas"
+      {report.rejected.length > 0 && <div tabIndex={0} role="region" aria-label="Linhas rejeitadas"
         className="max-h-40 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {report.rejected.map((r) => <li key={r.page + "-" + r.line}>
-          Página {r.page}, linha {r.line} · {r.reason}
-        </li>)}
-      </ul>}
+        <ul>
+          {report.rejected.map((r) => <li key={r.page + "-" + r.line}>
+            Página {r.page}, linha {r.line} · {r.reason}
+          </li>)}
+        </ul>
+      </div>}
     </div>}
     <p className="text-sm">O custo é interno. Preços de venda revisados permanecem inalterados.</p>
     {changes.length > 0 && <details className="text-sm">
       <summary className="cursor-pointer rounded-md py-2.5 font-medium text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         Conferir alterações por código ({changes.length.toLocaleString("pt-BR")})
       </summary>
-      <ul tabIndex={0} role="region" aria-label="Alterações por código"
-        className="max-h-64 divide-y overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {changes.slice(0, limit).map(({ id, data }) => {
-          const prev = existing.get(id);
-          if (!prev) return null;
-          return <li key={id} className="break-words py-2">
-            <strong>{id} · {prev.name}</strong>
-            {data.name != null && " → " + data.name}
-            {data.brand !== undefined && <p>Marca {prev.brand ?? "—"} → {data.brand ?? "—"}</p>}
-            {data.sourceRef !== undefined && <p>Referência {prev.sourceRef ?? "—"} → {data.sourceRef ?? "—"}</p>}
-            {data.stock != null && (
-              <p>Estoque {prev.stock.toLocaleString("pt-BR")} → {data.stock.toLocaleString("pt-BR")}</p>
-            )}
-            {data.unitCost != null && (
-              <p>Custo unitário {formatCost(prev.unitCost)} → {formatCost(data.unitCost)}</p>
-            )}
-          </li>;
-        })}
-      </ul>
+      <div tabIndex={0} role="region" aria-label="Alterações por código"
+        className="max-h-64 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ul className="divide-y">
+          {changes.slice(0, limit).map(({ id, data }) => {
+            const prev = existing.get(id);
+            if (!prev) return null;
+            return <li key={id} className="break-words py-2">
+              <strong>{id} · {prev.name}</strong>
+              {data.name != null && " → " + data.name}
+              {data.brand !== undefined && <p>Marca {prev.brand ?? "—"} → {data.brand ?? "—"}</p>}
+              {data.sourceRef !== undefined && <p>Referência {prev.sourceRef ?? "—"} → {data.sourceRef ?? "—"}</p>}
+              {data.stock != null && (
+                <p>Estoque {prev.stock.toLocaleString("pt-BR")} → {data.stock.toLocaleString("pt-BR")}</p>
+              )}
+              {data.unitCost != null && (
+                <p>Custo unitário {formatCost(prev.unitCost)} → {formatCost(data.unitCost)}</p>
+              )}
+            </li>;
+          })}
+        </ul>
+      </div>
       {changes.length > limit && (
         <Button
           type="button"

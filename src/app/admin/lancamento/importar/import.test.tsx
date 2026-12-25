@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { getDocs } from "firebase/firestore";
 import { analyzeNoturnoRows } from "@/lib/intake/noturno";
 import { mergeIntake } from "@/lib/intake/merge";
@@ -51,6 +51,7 @@ it("permite focar as regiões roláveis de rejeitadas e alterações por código
   fireEvent.click(screen.getByText(/Conferir alterações/));
   for (const name of ["Linhas rejeitadas", "Alterações por código"]) {
     const region = screen.getByRole("region", { name });
+    expect(within(region).getByRole("list")).toBeInTheDocument();
     expect(region.tabIndex).toBe(0);
     region.focus();
     expect(region).toHaveFocus();
