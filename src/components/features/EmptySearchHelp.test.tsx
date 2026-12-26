@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
@@ -29,12 +30,34 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear());
 
 describe("EmptySearchHelp (#477)", () => {
+  it("exibe o convite inicial e as sugestões na mesma região de status", async () => {
+    const mounted = vi.fn();
+    render(
+      <Profiler id="help" onRender={(_, phase) => {
+        if (phase === "mount") {
+          const status = screen.getByRole("status");
+          mounted(status, status.textContent);
+        }
+      }}>
+        <EmptySearchHelp query="cetim azul" family="fita" />
+      </Profiler>,
+    );
+    const status = screen.getByRole("status");
+    expect(mounted).toHaveBeenCalledWith(status, "");
+    expect(status.textContent).toBe("Não encontramos “cetim azul” no site. Talvez a gente tenha na loja:");
+    expect(status.contains(screen.getByRole("link"))).toBe(false);
+    await waitFor(() => expect(status.textContent).toMatch(/podemos verificar/));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toContain("Fita cetim azul 22mm");
+    expect(status.textContent).toContain("Fita cetim azul 10mm");
+  });
+
   it("com item parecido na fila: 'podemos verificar' e até 3 nomes só da família", async () => {
     render(<EmptySearchHelp query="cetim azul" family="fita" />);
     expect(await screen.findByText("Fita cetim azul 22mm")).toBeTruthy();
     expect(screen.getByText("Fita cetim azul 10mm")).toBeTruthy();
     expect(screen.queryByText("Papel seda azul")).toBeNull();
-    expect(screen.getByText(/podemos verificar na loja física/)).toBeTruthy();
+    expect(screen.getByText(/podemos verificar na loja física/, { selector: "strong" })).toBeTruthy();
     expect(screen.queryByText(/temos/i)).toBeNull();
     expect(waText()).toContain('Procurei "cetim azul"');
     expect(waText()).toContain("Fita cetim azul 22mm");
@@ -43,7 +66,7 @@ describe("EmptySearchHelp (#477)", () => {
   it("sem nada parecido: convite genérico com o termo buscado", async () => {
     render(<EmptySearchHelp query="xadrez" family="fita" />);
     await waitFor(() => expect(getDocMock).toHaveBeenCalledTimes(1));
-    expect(screen.getByText(/Não encontramos “xadrez” no site/)).toBeTruthy();
+    expect(screen.getByText(/Não encontramos “xadrez” no site/, { selector: "p:not([role])" })).toBeTruthy();
     expect(waText()).toBe('Oi! Procurei "xadrez" no site e não achei. Vocês podem verificar se tem na loja?');
   });
 
@@ -66,7 +89,7 @@ describe("EmptySearchHelp (#477)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<EmptySearchHelp query="cetim" family="fita" />);
     await waitFor(() => expect(getDocMock).toHaveBeenCalled());
-    expect(screen.getByText(/Não encontramos “cetim” no site/)).toBeTruthy();
+    expect(screen.getByText(/Não encontramos “cetim” no site/, { selector: "p:not([role])" })).toBeTruthy();
   });
 
   it.each([["{}"], ['[null]'], ["quebrado"]])("cache inválido %s: descarta e relê o Firestore", async (raw) => {

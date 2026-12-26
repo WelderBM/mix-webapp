@@ -84,11 +84,23 @@ export function EmptySearchHelp({
     };
   }, [term, family]);
 
-  if (!term) return null;
+  const [announcement, setAnnouncement] = useState("");
   const names = found?.term === term ? found.names : [];
+
+  const message = names.length > 0
+    ? `“${term}” ainda não está no site, mas podemos verificar na loja física. Parecidos que a loja costuma ter: ${names.join(", ")}`
+    : `Não encontramos “${term}” no site. Talvez a gente tenha na loja:`;
+
+  // A região precisa existir vazia antes de receber o primeiro anúncio.
+  useEffect(() => {
+    setAnnouncement(term ? message : "");
+  }, [term, message]);
+
+  if (!term) return null;
 
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-8 text-center">
+      <p role="status" className="sr-only">{announcement}</p>
       {names.length > 0 ? (
         <>
           <p className="text-sm text-slate-700">
