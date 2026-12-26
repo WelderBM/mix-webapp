@@ -44,8 +44,8 @@ export function nextRemaining(
 ): number {
   // Saldo e delta não finitos valem zero. Limita também o estouro da soma.
   const sum = (Number.isFinite(remaining) ? remaining : 0) + (Number.isFinite(delta) ? delta : 0);
-  const next = round2(Math.max(-Number.MAX_VALUE, Math.min(Number.MAX_VALUE, sum)));
-  return Math.min(total > 0 ? total : next, Math.max(0, next));
+  const next = round2(Math.max(0, Math.min(Number.MAX_VALUE, sum)));
+  return total > 0 ? Math.min(total, next) : next;
 }
 
 const round2 = (n: number) =>

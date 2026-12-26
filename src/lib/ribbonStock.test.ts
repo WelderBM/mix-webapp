@@ -24,8 +24,21 @@ describe("ribbonStock (#415)", () => {
     expect(out).toEqual({ pm: 2.4 });
   });
 
-  it("ignora quantidade infinita na fita por metro", () => {
-    expect(ribbonMetersByProduct([item({ product: aberto as never, quantity: Infinity })])).toEqual({});
+  it.each([Infinity, -1, NaN])("ignora quantidade %s na fita por metro", (quantity) => {
+    expect(ribbonMetersByProduct([item({ product: aberto as never, quantity })])).toEqual({});
+  });
+
+  it.each([Infinity, -Infinity, NaN])("ignora laço com metersUsed %s", (metersUsed) => {
+    const bow = item({
+      type: "CUSTOM_RIBBON", product: aberto as never,
+      customizations: { style: "Bola", size: "G", metersUsed },
+    });
+    expect(ribbonMetersByProduct([bow])).toEqual({});
+  });
+
+  it("preserva a primeira metragem se a soma de dois itens estourar", () => {
+    const fita = item({ product: aberto as never, quantity: Number.MAX_VALUE });
+    expect(ribbonMetersByProduct([fita, fita])).toEqual({ pm: Number.MAX_VALUE });
   });
 
   it.each([Infinity, 0, NaN])("trata quantidade %s no laço", (quantity) => {
@@ -52,6 +65,10 @@ describe("ribbonStock (#415)", () => {
   });
 
   it.each([
+    [1, 0, -3, 0],
+    [1, -1, -3, 0],
+    [NaN, NaN, -2, 0],
+    [1, -Infinity, -3, 0],
     [NaN, 50, -2, 0],
     [Infinity, 50, 3, 3],
     [40, 50, NaN, 40],
