@@ -29,7 +29,9 @@ export function ribbonMetersByProduct(items: CartItem[]): MetersByProduct {
       const per = Number(it.customizations?.metersUsed);
       if (Number.isFinite(per) && per > 0) meters = per * (it.quantity || 1);
     }
-    if (meters > 0) out[p.id] = round2((out[p.id] ?? 0) + meters);
+    if (!Number.isFinite(meters) || meters <= 0) continue;
+    const sum = round2((out[p.id] ?? 0) + meters);
+    if (Number.isFinite(sum)) out[p.id] = sum;
   }
   return out;
 }
@@ -40,8 +42,11 @@ export function nextRemaining(
   total: number,
   delta: number
 ): number {
-  const next = round2(remaining + delta);
-  return Math.min(total > 0 ? total : next, Math.max(0, next));
+  // Saldo e delta não finitos valem zero. Limita também o estouro da soma.
+  const sum = (Number.isFinite(remaining) ? remaining : 0) + (Number.isFinite(delta) ? delta : 0);
+  const next = round2(Math.max(0, Math.min(Number.MAX_VALUE, sum)));
+  return total > 0 ? Math.min(total, next) : next;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const round2 = (n: number) =>
+  Math.abs(n) > Number.MAX_VALUE / 100 ? n : Math.round(n * 100) / 100;
