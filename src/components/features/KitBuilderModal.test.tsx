@@ -144,6 +144,39 @@ describe("KitBuilderModal (via BuilderTrigger, useKitBuilderStore real)", () => 
     expect(screen.queryByText("Caderno")).not.toBeInTheDocument();
   });
 
+  it("mostra a seleção da base e do saco nos botões do passo 3", async () => {
+    getDocsMock.mockResolvedValue({
+      docs: [
+        { id: "base", data: () => ({ name: "Cesta", type: "BASE_CONTAINER", kitStyle: "CESTA_VITRINE", inStock: true }) },
+        { id: "base2", data: () => ({ name: "Cesta grande", type: "BASE_CONTAINER", kitStyle: "CESTA_VITRINE", inStock: true }) },
+        { id: "saco", data: () => ({ name: "Saco floral", type: "WRAPPER", category: "Decorados", inStock: true }) },
+      ],
+    });
+    renderBuilder();
+    fireEvent.click(screen.getByText("Monte seu Kit"));
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    act(() => {
+      useKitBuilderStore.getState().setStyle("CESTA_VITRINE");
+      useKitBuilderStore.getState().setStep(3);
+    });
+
+    const base = screen.getByRole("button", { name: "Cesta" });
+    expect(base).toHaveAttribute("type", "button");
+    expect(base).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(base);
+    expect(base).toHaveAttribute("aria-pressed", "true");
+    const outraBase = screen.getByRole("button", { name: "Cesta grande" });
+    fireEvent.click(outraBase);
+    expect(base).toHaveAttribute("aria-pressed", "false");
+    expect(outraBase).toHaveAttribute("aria-pressed", "true");
+
+    const saco = screen.getByRole("button", { name: "Saco floral" });
+    expect(saco).toHaveAttribute("type", "button");
+    expect(saco).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(saco);
+    expect(saco).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("permite repetir a leitura depois de uma falha", async () => {
     getDocsMock.mockRejectedValueOnce(new Error("offline"));
     renderBuilder();

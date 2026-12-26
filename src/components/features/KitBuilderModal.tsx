@@ -447,11 +447,14 @@ export function KitBuilderModal() {
                       {catalog.bases
                         .filter((b) => b.kitStyle === selectedStyle)
                         .map((base) => (
-                          <div
+                          <button
                             key={base.id}
+                            type="button"
+                            aria-pressed={composition.baseContainer?.id === base.id}
+                            aria-label={base.name}
                             onClick={() => setBaseContainer(base)}
                             className={cn(
-                              "cursor-pointer border-2 p-3 rounded-xl transition-all",
+                              "w-full cursor-pointer border-2 p-3 rounded-xl transition-all",
                               composition.baseContainer?.id === base.id
                                 ? "border-primary bg-primary/5"
                                 : "border-slate-100"
@@ -461,16 +464,16 @@ export function KitBuilderModal() {
                               <SafeImage
                                 src={base.imageUrl}
                                 name={base.type}
-                                alt={base.name}
+                                alt=""
                                 fill
                                 sizes="50vw"
                                 className="object-contain"
                               />
                             </div>
-                            <p className="text-xs font-bold text-center">
+                            <span className="block text-xs font-bold text-center">
                               {base.name}
-                            </p>
-                          </div>
+                            </span>
+                          </button>
                         ))}
                     </div>
                   )}
@@ -480,11 +483,14 @@ export function KitBuilderModal() {
                     </h4>
                     <div className="grid grid-cols-2 gap-3">
                       {getValidWrappers(catalog.wrappers).map((w) => (
-                        <div
+                        <button
                           key={w.id}
+                          type="button"
+                          aria-pressed={composition.selectedWrapper?.id === w.id}
+                          aria-label={w.name}
                           onClick={() => setWrapper(w)}
                           className={cn(
-                            "cursor-pointer border p-2 rounded-lg flex items-center gap-2",
+                            "cursor-pointer border p-2 rounded-lg flex items-center gap-2 text-left",
                             composition.selectedWrapper?.id === w.id
                               ? "border-primary bg-primary/5"
                               : "border-slate-100"
@@ -494,7 +500,7 @@ export function KitBuilderModal() {
                             <SafeImage
                               src={w.imageUrl}
                               name={w.type}
-                              alt={w.name}
+                              alt=""
                               fill
                               sizes="40px"
                               className="object-cover"
@@ -503,7 +509,7 @@ export function KitBuilderModal() {
                           <span className="text-[10px] font-medium leading-tight">
                             {w.name}
                           </span>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>
