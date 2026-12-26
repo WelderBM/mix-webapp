@@ -13,7 +13,7 @@ function ChipRow({
   value,
   onChange,
 }: {
-  label: string;
+  label: "Tamanho" | "Acabamento";
   allLabel: string;
   total: number;
   items: RibbonFacet[];
@@ -25,6 +25,7 @@ function ChipRow({
     <button
       key={key || "todos"}
       type="button"
+      aria-label={`${text} (${count}), ${label}`}
       aria-pressed={value === key}
       onClick={() => onChange(key)}
       className={cn(
