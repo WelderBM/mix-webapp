@@ -454,7 +454,7 @@ export function KitBuilderModal() {
                             aria-label={base.name}
                             onClick={() => setBaseContainer(base)}
                             className={cn(
-                              "cursor-pointer border-2 p-3 rounded-xl transition-all",
+                              "w-full cursor-pointer border-2 p-3 rounded-xl transition-all",
                               composition.baseContainer?.id === base.id
                                 ? "border-primary bg-primary/5"
                                 : "border-slate-100"
@@ -470,9 +470,9 @@ export function KitBuilderModal() {
                                 className="object-contain"
                               />
                             </div>
-                            <p className="text-xs font-bold text-center">
+                            <span className="block text-xs font-bold text-center">
                               {base.name}
-                            </p>
+                            </span>
                           </button>
                         ))}
                     </div>
