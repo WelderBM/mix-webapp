@@ -13,7 +13,7 @@ function ChipRow({
   value,
   onChange,
 }: {
-  label: string;
+  label: "Tamanho" | "Acabamento";
   allLabel: string;
   total: number;
   items: RibbonFacet[];
