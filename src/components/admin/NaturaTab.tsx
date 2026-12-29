@@ -278,6 +278,7 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
               <div className="flex items-center gap-4 w-full sm:w-auto">
                 <div className="flex gap-1 text-slate-400">
                   <button
+                    aria-label={`Mover a seção ${section.title} para cima`}
                     onClick={() => moveSection(index, "up")}
                     disabled={index === 0}
                     className="hover:text-green-600 disabled:opacity-30 p-1"
@@ -285,6 +286,7 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
                     <ArrowUp size={16} />
                   </button>
                   <button
+                    aria-label={`Mover a seção ${section.title} para baixo`}
                     onClick={() => moveSection(index, "down")}
                     disabled={index === sections.length - 1}
                     className="hover:text-green-600 disabled:opacity-30 p-1"
@@ -319,6 +321,11 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
 
               <div className="flex items-center justify-end gap-2 border-t sm:border-t-0 pt-2 sm:pt-0">
                 <Button
+                  aria-label={
+                    section.isActive
+                      ? `Ocultar a seção ${section.title}`
+                      : `Mostrar a seção ${section.title}`
+                  }
                   variant="ghost"
                   size="icon"
                   onClick={() => toggleVisibility(section.id)}
@@ -330,6 +337,7 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
                   )}
                 </Button>
                 <Button
+                  aria-label={`Editar a seção ${section.title}`}
                   variant="ghost"
                   size="icon"
                   onClick={() => {
@@ -344,6 +352,7 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
                   <Pencil size={16} className="text-blue-500" />
                 </Button>
                 <Button
+                  aria-label={`Apagar a seção ${section.title}`}
                   variant="ghost"
                   size="icon"
                   onClick={() => setSectionToDelete(section.id)}
@@ -423,6 +432,11 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
 
                 <div className="flex items-center gap-1 shrink-0">
                   <Button
+                    aria-label={
+                      block.isActive
+                        ? `Ocultar o bloco SEO ${block.title}`
+                        : `Mostrar o bloco SEO ${block.title}`
+                    }
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
@@ -435,6 +449,7 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
                     )}
                   </Button>
                   <Button
+                    aria-label={`Editar o bloco SEO ${block.title}`}
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
@@ -446,6 +461,7 @@ export function NaturaTab({ allProducts }: NaturaTabProps) {
                     <Pencil size={14} className="text-blue-500" />
                   </Button>
                   <Button
+                    aria-label={`Apagar o bloco SEO ${block.title}`}
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
