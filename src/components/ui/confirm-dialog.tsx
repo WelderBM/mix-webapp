@@ -53,11 +53,12 @@ export function ConfirmDialog({
             type="button"
             variant={destructive ? "destructive" : "default"}
             disabled={loading}
+            aria-busy={loading}
             onClick={onConfirm}
             className="gap-2"
           >
-            {loading && <Loader2 className="animate-spin" size={16} />}
-            {confirmLabel}
+            {loading && <Loader2 aria-hidden="true" className="animate-spin" size={16} />}
+            {loading ? "Processando…" : confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
