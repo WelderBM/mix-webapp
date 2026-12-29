@@ -11,9 +11,9 @@ const LINKS = [
 export const EmptyStoreState = () => {
   return (
     <div className="md:col-span-2 text-center py-16 px-4 bg-white rounded-xl border border-slate-200">
-      <p className="text-lg font-semibold text-slate-800">
+      <h2 className="text-lg font-semibold text-slate-800">
         Estamos arrumando a vitrine.
-      </p>
+      </h2>
       <p className="text-slate-600 mt-1">Enquanto isso, veja o que tem na loja:</p>
       <nav aria-label="Seções da loja" className="mt-6 flex flex-wrap justify-center gap-3">
         {LINKS.map((l) => (
