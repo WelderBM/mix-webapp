@@ -10,6 +10,13 @@
 // sem separador (ex.: "pmetro") nem fragmentos isolados ("p/", "por", "metro").
 const SALE_MODE_TAG_CORE = String.raw`(?:p(?:\.\s*[/\-–]?\s*|\s*[/\-–]\s*|\s+)|por(?:\s*[/\-–]\s*|\s+))metro`;
 
+// Continuações que transformam "metro" em unidade composta (área, volume ou
+// especificação linear/corrida); remover apenas "p/ metro" / "por metro"
+// corromperia o significado (ex.: "Tecido por metro quadrado" → "Tecido quadrado").
+const COMPOUND_UNIT_WORD = String.raw`(?:quadrados?|c(?:ú|u\u0301|u)bicos?|linear(?:es)?|corridos?|correntes?)`;
+const COMPOUND_UNIT_ABBR = String.raw`(?:quad|c(?:ú|u\u0301|u)b|lin)\.`;
+const COMPOUND_UNIT_CONTINUATION = String.raw`(?:(?:\s+|[-–])(?:${COMPOUND_UNIT_WORD}(?![\p{L}\p{N}\p{M}])|${COMPOUND_UNIT_ABBR})|\s*(?:[²³]|\^\s*[23](?![\p{L}\p{N}\p{M}])))`;
+
 // Lookarounds Unicode (\p{L}\p{N}\p{M}) no lugar de \b porque \b em JS é ASCII-only
 // e trataria letras acentuadas como fronteira de palavra (ex.: "p/ metroção");
 // \p{M} cobre marcas combinantes em Unicode decomposto (NFD), evitando cortar
@@ -17,7 +24,7 @@ const SALE_MODE_TAG_CORE = String.raw`(?:p(?:\.\s*[/\-–]?\s*|\s*[/\-–]\s*|\s
 // Também casa a tag inteiramente envolvida por parênteses/colchetes para não deixar
 // delimitadores vazios ("()" ou "[]") onde a tag saiu.
 const SALE_MODE_TAG_RE = new RegExp(
-  String.raw`\(\s*${SALE_MODE_TAG_CORE}\s*\)|\[\s*${SALE_MODE_TAG_CORE}\s*\]|(?<![\p{L}\p{N}\p{M}])${SALE_MODE_TAG_CORE}(?![\p{L}\p{N}\p{M}])`,
+  String.raw`\(\s*${SALE_MODE_TAG_CORE}\s*\)|\[\s*${SALE_MODE_TAG_CORE}\s*\]|(?<![\p{L}\p{N}\p{M}])${SALE_MODE_TAG_CORE}(?![\p{L}\p{N}\p{M}])(?!${COMPOUND_UNIT_CONTINUATION})`,
   "iu"
 );
 
@@ -155,7 +162,7 @@ export function stripSaleModeTagFromName(name: string): string {
   }
 
   if (!changed) {
-    return trimmedOriginal;
+    return name;
   }
 
   const cleaned = current.trim();

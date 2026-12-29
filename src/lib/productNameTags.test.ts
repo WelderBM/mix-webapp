@@ -186,8 +186,16 @@ describe("stripSaleModeTagFromName (#793)", () => {
       "Plástica 32mm Cromus (claro)",
       "Fita - Vermelha | 32mm · 50m",
       "Fita  com  espaço  duplo",
-    ])("preserva exatamente: %s", (input) => {
-      expect(stripSaleModeTagFromName(input)).toBe(input);
+      "  Fita Azul  ",
+      "  Maxi 32mm Vermelho",
+      "Maxi 32mm Vermelho  ",
+      "\tFita Azul\n",
+      "  Tecido por metro quadrado  ",
+      "  Fita p/ metrô  ".normalize("NFD"),
+    ])("preserva exatamente: %j", (input) => {
+      const result = stripSaleModeTagFromName(input);
+      expect(result).toBe(input);
+      expect(stripSaleModeTagFromName(result)).toBe(result);
     });
 
     it("mantém string vazia como vazia", () => {
@@ -467,6 +475,83 @@ describe("stripSaleModeTagFromName (#793)", () => {
       ["fração com meia-risca", "Fita | p/ metro | –½°C", "Fita | –½°C"],
       ["dígitos de largura completa", "p/ metro -２０°C", "-２０°C"],
     ])("preserva valor e idempotência: %s", (_label, input, expected) => {
+      const result = stripSaleModeTagFromName(input);
+      expect(result).toBe(expected);
+      expect(stripSaleModeTagFromName(result)).toBe(result);
+    });
+  });
+
+  describe("preservação de unidades compostas (I1)", () => {
+    it.each([
+      "Tecido por metro quadrado",
+      "Tecido p/ metro quadrado",
+      "Tecido P/ METRO QUADRADO",
+      "Tapete por metro quadrados",
+      "Tecido por metro-quadrado",
+      "Tecido por metro–quadrado",
+      "Tecido (por metro quadrado)",
+      "Tecido [p/ metro quadrado]",
+      "Tecido por metro quadrado 1,40m",
+      "Tecido por metro quad.",
+      "Tecido por metro\u00A0quadrado",
+      "Areia por metro cúbico",
+      "Espuma p/ metro cúbico",
+      "Areia por metro cubico",
+      "AREIA POR METRO CÚBICO",
+      "Areia por metro cúbico".normalize("NFD"),
+      "AREIA POR METRO CÚBICO".normalize("NFD"),
+      "Areia por metro cúbicos",
+      "Areia por metro-cúbico",
+      "Areia (por metro cúbico)",
+      "Areia por metro cúb.",
+      "Tecido por metro linear",
+      "Cabo p/ metro linear",
+      "Tecido por metro lineares",
+      "Tecido por metro-linear",
+      "Tecido por metro lin.",
+      "Lona por metro corrido",
+      "Perfil por metro corrente",
+      "Tecido por metro²",
+      "Tecido por metro ²",
+      "Areia por metro³",
+      "Areia por metro ³",
+      "Tecido por metro^2",
+      "Tecido por metro ^2",
+      "Areia por metro^3",
+      "Areia por metro ^3",
+    ])("mantém unidade composta inalterada: %s", (input) => {
+      const result = stripSaleModeTagFromName(input);
+      expect(result).toBe(input);
+      expect(stripSaleModeTagFromName(result)).toBe(result);
+    });
+
+    it.each([
+      [
+        "preserva unidade composta e remove tag real redundante",
+        "Tecido por metro quadrado - p/ metro",
+        "Tecido por metro quadrado",
+      ],
+      [
+        "preserva metro cúbico e remove tag entre parênteses",
+        "Areia por metro cúbico (p/ metro)",
+        "Areia por metro cúbico",
+      ],
+      [
+        "não bloqueia palavra começada com quad que não é unidade",
+        "Fita p/ metro quadriculada",
+        "Fita quadriculada",
+      ],
+      [
+        "não bloqueia palavra começada com linear que não é unidade",
+        "Fita p/ metro linearidade",
+        "Fita linearidade",
+      ],
+      [
+        "remove tag explicitamente isolada em parênteses antes de quadrado",
+        "Tecido (p/ metro) quadrado",
+        "Tecido quadrado",
+      ],
+    ])("%s", (_label, input, expected) => {
       const result = stripSaleModeTagFromName(input);
       expect(result).toBe(expected);
       expect(stripSaleModeTagFromName(result)).toBe(result);
