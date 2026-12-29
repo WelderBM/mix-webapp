@@ -325,6 +325,18 @@ describe("CartSidebar — progressive disclosure do checkout (#72)", () => {
     expect(addDocMock).not.toHaveBeenCalled();
   });
 
+  it("mantém o botão com nome acessível enquanto envia o pedido", async () => {
+    addDocMock.mockImplementationOnce(() => new Promise(() => {}));
+    render(<CartSidebar />);
+    fillContact();
+    fireEvent.click(screen.getByRole("button", { name: "Finalizar Pedido" }));
+
+    await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1));
+    const button = screen.getByRole("button", { name: "Enviando pedido…" });
+    expect(button.textContent).toContain("Enviando pedido…");
+    expect(button.hasAttribute("disabled")).toBe(true);
+  });
+
   it("payload de Retirar + PIX não carrega pixPaymentDestination nem changeFor", async () => {
     render(<CartSidebar />);
 
@@ -424,6 +436,19 @@ describe("CartSidebar — sugestão de Retirada em CEP fora de Boa Vista (#161)"
     fireEvent.blur(cepInput);
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
   }
+
+  it("anuncia a busca de endereço enquanto a consulta de CEP está pendente", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    try {
+      render(<CartSidebar />);
+      fireEvent.click(screen.getByRole("radio", { name: "Entrega" }));
+      await digitarCep("69314-543");
+
+      expect(screen.getByText("Buscando endereço…").getAttribute("role")).toBe("status");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("CEP fora de Boa Vista mostra o botão 'Retirar na loja', além do aviso", async () => {
     global.fetch = vi.fn(async () => ({
