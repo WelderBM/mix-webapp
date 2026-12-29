@@ -184,6 +184,7 @@ export async function executar(env = process.env, enviar = fetch, log = console.
       pronta = true;
       return { ok: true, motivo: "" };
     }
+    await confirmarDevAtual(number);
     const verificacao = await confirmarPrAtual(number, headSha);
     if (!verificacao.ok) return verificacao;
     try {
@@ -274,6 +275,7 @@ export async function executar(env = process.env, enviar = fetch, log = console.
           if (!preparo.ok) {
             abortado = preparo.motivo;
           } else {
+            await confirmarDevAtual(number);
             const verificacao = await confirmarPrAtual(number, headSha);
             if (!verificacao.ok) {
               abortado = verificacao.motivo;
@@ -285,6 +287,7 @@ export async function executar(env = process.env, enviar = fetch, log = console.
         if (abortado === null && headSha !== dev) {
           const comentarios = `${path}/comments`;
           if (!jaComentado(await listar(comentarios), dev)) {
+            await confirmarDevAtual(number);
             const verificacao = await confirmarPrAtual(number, headSha);
             if (!verificacao.ok) {
               abortado = verificacao.motivo;

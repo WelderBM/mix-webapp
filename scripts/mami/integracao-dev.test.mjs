@@ -86,11 +86,14 @@ describe("integração com dev", () => {
       [segundo],
       comparar(nova, 1),
       [],
+      refDev(nova),
       segundo,
       label,
+      refDev(nova),
       segundo,
       [label],
       [],
+      refDev(nova),
       segundo,
       [],
       {},
@@ -137,6 +140,7 @@ describe("integração com dev", () => {
       [alvo],
       comparar(base, 1),
       comentarios,
+      refDev(base),
       alvo,
       comentarios,
       {},
@@ -155,9 +159,11 @@ describe("integração com dev", () => {
       [pr1, pr2, pr3],
       comparar(base, 1),
       [outraCaixa],
+      refDev(base),
       pr1,
       [outraCaixa],
       [],
+      refDev(base),
       pr1,
       [],
       {},
@@ -186,7 +192,22 @@ describe("integração com dev", () => {
       { status: 422, headers: { "Content-Type": "application/json" } },
     );
     const pr1 = pr(1);
-    const enviar = simular([pr1], comparar(base, 1), [], pr1, corrida422, pr1, [label], [], pr1, [], {});
+    const enviar = simular(
+      [pr1],
+      comparar(base, 1),
+      [],
+      refDev(base),
+      pr1,
+      corrida422,
+      refDev(base),
+      pr1,
+      [label],
+      [],
+      refDev(base),
+      pr1,
+      [],
+      {},
+    );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
     expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1, abortados: 0 });
   });
@@ -200,7 +221,7 @@ describe("integração com dev", () => {
       { status: 422, headers: { "Content-Type": "application/json" } },
     );
     const pr1 = pr(1);
-    const enviar = simular([pr1], comparar(base, 1), [], pr1, erro422);
+    const enviar = simular([pr1], comparar(base, 1), [], refDev(base), pr1, erro422);
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow("POST labels: HTTP 422");
   });
 
@@ -215,9 +236,11 @@ describe("integração com dev", () => {
       new Response(null, { status: 404 }),
       comparar(base, 1),
       [label],
+      refDev(base),
       pr2,
       [label],
       [],
+      refDev(base),
       pr2,
       [],
       {},
@@ -233,9 +256,11 @@ describe("integração com dev", () => {
       new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }),
       comparar(base, 1),
       [label],
+      refDev(base),
       pr2,
       [label],
       [],
+      refDev(base),
       pr2,
       [],
       {},
@@ -254,9 +279,11 @@ describe("integração com dev", () => {
       [pr(1, { head: { sha: "../invalido" } }), pr(2, { head: { sha: "A".repeat(40) } }), pr3],
       comparar(base, 1),
       [label],
+      refDev(base),
       pr3,
       [label],
       [],
+      refDev(base),
       pr3,
       [],
       {},
@@ -290,6 +317,7 @@ describe("integração com dev", () => {
       [pr1],
       comparar(base, 1),
       [label],
+      refDev(base),
       pr1,
       new Response(null, { status: 403 }),
     );
@@ -304,12 +332,15 @@ describe("integração com dev", () => {
       [pr1, pr2],
       comparar(base, 1),
       [],
+      refDev(base),
       pr1Atualizado,
       comparar(base, 1),
       [label],
+      refDev(base),
       pr2,
       [label],
       [],
+      refDev(base),
       pr2,
       [],
       {},
@@ -332,9 +363,11 @@ describe("integração com dev", () => {
       [pr1],
       comparar(base, 1),
       [label],
+      refDev(base),
       pr1,
       [label],
       [],
+      refDev(base),
       pr1Atualizado,
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
@@ -351,9 +384,11 @@ describe("integração com dev", () => {
       [pr1],
       comparar(base, 1),
       [label],
+      refDev(base),
       pr1,
       [label],
       [],
+      refDev(base),
       pr1,
       [{ user: bot, body: marcador(base) }],
     );
@@ -361,8 +396,9 @@ describe("integração com dev", () => {
     expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 0, abortados: 0 });
     const chamadas = enviar.mock.calls.map(([url, op]) => [op.method, new URL(url).pathname]);
     expect(chamadas).not.toContainEqual(["POST", "/repos/teste/repo/issues/1/comments"]);
-    expect(chamadas.slice(-3)).toEqual([
+    expect(chamadas.slice(-4)).toEqual([
       ["GET", "/repos/teste/repo/issues/1/comments"],
+      ["GET", "/repos/teste/repo/git/ref/heads/dev"],
       ["GET", "/repos/teste/repo/pulls/1"],
       ["GET", "/repos/teste/repo/issues/1/comments"],
     ]);
@@ -383,6 +419,45 @@ describe("integração com dev", () => {
     const enviar = simular([pr1], comparar(base, 0), refDev(nova));
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow("dev mudou");
     expect(enviar.mock.calls.filter(([, op]) => op.method !== "GET")).toEqual([]);
+  });
+
+  it("avanço concorrente de dev antes do POST de label interrompe sem aplicar label nem comentar", async () => {
+    const pr1 = pr(1);
+    const enviarLabelExistente = simular([pr1], comparar(base, 1), [label], refDev(nova));
+    await expect(executar(ambiente(base), enviarLabelExistente, vi.fn())).rejects.toThrow("dev mudou");
+    expect(new URL(enviarLabelExistente.mock.calls.at(-1)[0]).pathname).toBe("/repos/teste/repo/git/ref/heads/dev");
+    expect(enviarLabelExistente.mock.calls.filter(([, op]) => op.method !== "GET")).toEqual([]);
+
+    const enviarCriarLabel = simular([pr1], comparar(base, 1), [], refDev(nova));
+    await expect(executar(ambiente(base), enviarCriarLabel, vi.fn())).rejects.toThrow("dev mudou");
+    expect(new URL(enviarCriarLabel.mock.calls.at(-1)[0]).pathname).toBe("/repos/teste/repo/git/ref/heads/dev");
+    expect(enviarCriarLabel.mock.calls.filter(([, op]) => op.method !== "GET")).toEqual([]);
+  });
+
+  it("avanço concorrente de dev antes do POST de comentário interrompe sem publicar aviso obsoleto", async () => {
+    const pr1 = pr(1);
+    const enviarAposLabel = simular(
+      [pr1],
+      comparar(base, 1),
+      [label],
+      refDev(base),
+      pr1,
+      [label],
+      [],
+      refDev(nova),
+    );
+    await expect(executar(ambiente(base), enviarAposLabel, vi.fn())).rejects.toThrow("dev mudou");
+    expect(new URL(enviarAposLabel.mock.calls.at(-1)[0]).pathname).toBe("/repos/teste/repo/git/ref/heads/dev");
+    const escritasAposLabel = enviarAposLabel.mock.calls
+      .filter(([, op]) => op.method !== "GET")
+      .map(([url, op]) => [op.method, new URL(url).pathname]);
+    expect(escritasAposLabel).toEqual([["POST", "/repos/teste/repo/issues/1/labels"]]);
+
+    const prJaMarcado = pr(2, { labels: [label] });
+    const enviarJaMarcado = simular([prJaMarcado], comparar(base, 1), [], refDev(nova));
+    await expect(executar(ambiente(base), enviarJaMarcado, vi.fn())).rejects.toThrow("dev mudou");
+    expect(new URL(enviarJaMarcado.mock.calls.at(-1)[0]).pathname).toBe("/repos/teste/repo/git/ref/heads/dev");
+    expect(enviarJaMarcado.mock.calls.filter(([, op]) => op.method !== "GET")).toEqual([]);
   });
 
   it("PR fechado ou retargeted concorrentemente antes da escrita aborta escrita sem falha", async () => {
@@ -478,9 +553,11 @@ describe("integração com dev", () => {
       [forkExterno, forkRemovido, mesmoRepoOutraCaixa],
       comparar(base, 1),
       [label],
+      refDev(base),
       mesmoRepoOutraCaixa,
       [label],
       [],
+      refDev(base),
       mesmoRepoOutraCaixa,
       [],
       {},
