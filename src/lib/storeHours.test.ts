@@ -20,6 +20,14 @@ describe("storeHours", () => {
     expect(formatHour(8.5)).toBe("08:30");
   });
 
+  it.each([
+    [18.999, "19:00"],
+    [8.999, "09:00"],
+    [18.99, "18:59"],
+  ])("formatHour arredonda %s para %s", (value, expected) => {
+    expect(formatHour(value)).toBe(expected);
+  });
+
   it("linhas de exibição batem com a tabela", () => {
     expect(STORE_HOURS_DISPLAY).toEqual([
       { label: "Seg a Sáb", open: "08:00", close: "19:00" },
