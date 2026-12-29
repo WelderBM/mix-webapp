@@ -102,7 +102,10 @@ export function BalloonPackagePhotos({ config, onChange }: Props) {
               <li key={t.id} className="flex flex-wrap items-center gap-3 py-2">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
                   {uploading.has(t.id) ? (
-                    <Loader2 className="animate-spin text-slate-400" size={20} />
+                    <div role="status" className="flex flex-col items-center justify-center gap-1">
+                      <Loader2 aria-hidden="true" className="animate-spin text-slate-400" size={20} />
+                      <span className="text-[11px] text-slate-500">Enviando…</span>
+                    </div>
                   ) : t.imageUrl ? (
                     <img src={t.imageUrl} alt={`Pacote ${t.name}`} className="h-full w-full object-contain p-1" />
                   ) : (
@@ -110,7 +113,12 @@ export function BalloonPackagePhotos({ config, onChange }: Props) {
                   )}
                 </div>
                 <span className="min-w-24 flex-1 font-semibold text-slate-800">{t.name}</span>
-                <Button variant="outline" className="h-11 gap-2" onClick={() => setSearching(t)}>
+                <Button
+                  variant="outline"
+                  className="h-11 gap-2"
+                  disabled={uploading.has(t.id)}
+                  onClick={() => setSearching(t)}
+                >
                   <Search size={16} /> {t.imageUrl ? "Trocar foto" : "Buscar foto do pacote"}
                 </Button>
                 {t.imageUrl && (

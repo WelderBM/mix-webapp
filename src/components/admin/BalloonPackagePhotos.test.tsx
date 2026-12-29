@@ -54,12 +54,35 @@ describe("fotos dos pacotes (admin › Balões)", () => {
 });
 
 describe("upload sem desfazer edições (revisão do #277)", () => {
-  it("a foto que chega depois não apaga o que mudou no meio-tempo", async () => {
+  function mockPendingUpload() {
     let finish: () => void = () => {};
     vi.mocked(uploadBytes).mockImplementation(
       () => new Promise((r) => (finish = () => r({ ref: {} } as never))) as never,
     );
     vi.mocked(getDownloadURL).mockResolvedValue("https://exemplo/neon.png");
+    return () => finish();
+  }
+
+  it("mostra Enviando… e bloqueia a busca só do tipo em envio até concluir", async () => {
+    const finish = mockPendingUpload();
+    render(<BalloonPackagePhotos config={config} onChange={vi.fn()} />);
+    const [neon, outro] = screen.getAllByRole("button", { name: "Buscar foto do pacote" });
+    fireEvent.click(neon);
+    fireEvent.click(screen.getByText("escolher"));
+
+    expect(screen.getByRole("status").textContent).toContain("Enviando…");
+    expect(neon.hasAttribute("disabled")).toBe(true);
+    expect(outro.hasAttribute("disabled")).toBe(false);
+
+    await act(async () => {
+      finish();
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(neon.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("a foto que chega depois não apaga o que mudou no meio-tempo", async () => {
+    const finish = mockPendingUpload();
     let current: BalloonConfig = config;
     function Host() {
       const [c, setC] = useState(config);
