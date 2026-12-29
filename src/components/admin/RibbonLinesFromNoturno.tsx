@@ -207,8 +207,9 @@ export function RibbonLinesFromNoturno({ open, onOpenChange }: Props) {
 
         {error && <p className="text-sm text-red-600">{error}</p>}
         {!items && !error && (
-          <div className="flex justify-center py-10">
-            <Loader2 className="animate-spin text-slate-400" size={28} />
+          <div role="status" className="flex flex-col items-center justify-center gap-2 py-10">
+            <Loader2 aria-hidden="true" className="animate-spin text-slate-400" size={28} />
+            <span>Lendo as fitas do Noturno…</span>
           </div>
         )}
         {items && lines.length === 0 && (
