@@ -38,8 +38,12 @@ export default function OrderTrackingPage() {
 
   if (loading)
     return (
-      <div className="h-screen flex items-center justify-center bg-slate-50">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+      <div
+        role="status"
+        className="h-screen flex flex-col items-center justify-center gap-3 bg-slate-50"
+      >
+        <div aria-hidden="true" className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+        <span className="text-sm text-slate-600">Carregando seu pedido…</span>
       </div>
     );
   if (!order)

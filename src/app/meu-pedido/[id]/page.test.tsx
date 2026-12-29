@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
+import { getDoc } from "firebase/firestore";
 import { SITE_URL } from "@/lib/siteUrl";
 
 // Regressão do PR #604: o "Precisa de ajuda?" do rastreio usava o número
@@ -50,6 +51,13 @@ beforeEach(() => {
   whatsappNumber = OFFICIAL;
 });
 afterEach(cleanup);
+
+it("anuncia o carregamento enquanto a busca do pedido está pendente (#821)", () => {
+  vi.mocked(getDoc).mockImplementationOnce(() => new Promise(() => {}));
+  render(<OrderTrackingPage />);
+
+  expect(screen.getByRole("status").textContent).toBe("Carregando seu pedido…");
+});
 
 describe("meu-pedido/[id] — ajuda pelo WhatsApp (#604)", () => {
   it("abre o WhatsApp oficial com o link do pedido codificado", async () => {
