@@ -86,6 +86,15 @@ const STATUS_LABEL: Record<StatusFilter, string> = {
   todos: "Todos",
 };
 
+const STATUS_HELP: Record<StatusFilter, string> = {
+  pendente: "Ainda falta decidir o que fazer ou publicar o produto.",
+  publicado: "Estes produtos já estão na loja online.",
+  pulado: "Produtos que ficaram para depois nesta rodada.",
+  fora_da_loja: "A loja não vende estes produtos. Eles saíram da fila.",
+  catalogo: "O sistema incluiu estes produtos no catálogo automaticamente.",
+  todos: "Mostra os produtos de todos os status, inclusive os pendentes.",
+};
+
 const DISCARD_HINT: Partial<Record<IntakeFlag, string>> = {
   datado: "Datado",
   obsoleto: "Obsoleto",
@@ -420,7 +429,7 @@ export default function IntakeQueuePage() {
             </h1>
             {summary && (
               <p className="text-sm text-slate-600">
-                {summary.byStatus.publicado.toLocaleString("pt-BR")} já na loja
+                Fila geral (todos os produtos) · {summary.byStatus.publicado.toLocaleString("pt-BR")} já na loja
                 · {summary.byStatus.pendente.toLocaleString("pt-BR")} para lançar
               </p>
             )}
@@ -463,6 +472,9 @@ export default function IntakeQueuePage() {
             </Chip>
           ))}
         </div>
+        <p className="mx-auto max-w-3xl text-xs text-slate-600" aria-live="polite">
+          {STATUS_HELP[status]}
+        </p>
       </header>
 
       <div className="mx-auto max-w-3xl space-y-4 p-4">
@@ -823,15 +835,15 @@ function Scoreboard({
       className="space-y-2 rounded-xl border border-slate-200 bg-white p-4"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-sm font-medium text-slate-800">Revenda (foco agora)</p>
+        <p className="text-sm font-medium text-slate-800">Produtos principais da loja</p>
         <p className="text-sm text-slate-600">
           {done.toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}{" "}
-          já conferidos
+          com decisão tomada
         </p>
       </div>
       <div
         role="progressbar"
-        aria-label="Revenda conferida"
+        aria-label="Produtos principais da loja com decisão tomada"
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -927,7 +939,7 @@ function AreaGrid({
                       style={{ width: `${pct}%` }}
                     />
                   </span>
-                  <span className="shrink-0 text-xs text-slate-600">{pct}% conferido</span>
+                  <span className="shrink-0 text-xs text-slate-600">{pct}% com decisão tomada</span>
                 </span>
                 <span className="text-xs text-slate-500">
                   {other ? (
@@ -956,7 +968,7 @@ function AreaGrid({
             </span>
           </span>
           <span className="shrink-0 text-xs text-slate-600">
-            {unassigned.families.length.toLocaleString("pt-BR")} grupos
+            {unassigned.families.length.toLocaleString("pt-BR")} grupos de produtos
           </span>
         </button>
       )}
