@@ -186,8 +186,10 @@ export function LacoBuilder() {
             {/* Grid ajustado: 2 colunas no mobile para economizar espaço vertical */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               {BOW_STYLES.map((style) => (
-                <div
+                <button
                   key={style.id}
+                  type="button"
+                  aria-pressed={selectedStyleId === style.id}
                   onClick={() => setSelectedStyleId(style.id)}
                   className={`cursor-pointer rounded-xl border p-4 flex flex-col items-center gap-3 transition-all relative ${
                     selectedStyleId === style.id
@@ -218,7 +220,7 @@ export function LacoBuilder() {
                       <CheckCircle2 className="text-primary w-5 h-5 fill-[#FDECEC]" />
                     </div>
                   )}
-                </div>
+                </button>
               ))}
             </div>
           </section>
@@ -260,6 +262,7 @@ export function LacoBuilder() {
                   <button
                     key={size.id}
                     type="button"
+                    aria-pressed={selectedSizeId === size.id}
                     onClick={() => setSelectedSizeId(size.id)}
                     className={`px-6 py-3 rounded-full border shadow-sm transition-all ${
                       selectedSizeId === size.id

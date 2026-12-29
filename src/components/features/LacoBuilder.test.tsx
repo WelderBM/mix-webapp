@@ -170,4 +170,49 @@ describe("LacoBuilder — tamanho por modelo (#144)", () => {
     // carrega a escolha (Grande) do modelo anterior.
     expect(screen.getAllByText("R$ 4.00").length).toBeGreaterThan(0);
   });
+
+  it("indica com aria-pressed o modelo e o tamanho escolhidos (#888)", () => {
+    mockSettings = baseSettings({
+      bowModels: [
+        {
+          id: "bola",
+          name: "Bola",
+          subtitle: "Clássico",
+          imageUrl: "",
+          sizeIds: ["P", "M", "G"],
+        },
+        {
+          id: "borboleta",
+          name: "Borboleta",
+          subtitle: "Simples",
+          imageUrl: "",
+          sizeIds: ["P", "G"],
+        },
+      ],
+    });
+
+    render(<LacoBuilder />);
+    fireEvent.click(screen.getByText("Fita Cetim Vermelha"));
+
+    const bola = screen.getByRole("button", { name: /Bola/i });
+    const borboleta = screen.getByRole("button", { name: /Borboleta/i });
+    expect(bola).toHaveAttribute("aria-pressed", "false");
+    expect(borboleta).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(bola);
+    expect(bola).toHaveAttribute("aria-pressed", "true");
+    expect(borboleta).toHaveAttribute("aria-pressed", "false");
+
+    const pequeno = screen.getByRole("button", { name: /Pequeno/i });
+    const medio = screen.getByRole("button", { name: /Médio/i });
+    const grande = screen.getByRole("button", { name: /Grande/i });
+    expect(pequeno).toHaveAttribute("aria-pressed", "false");
+    expect(medio).toHaveAttribute("aria-pressed", "false");
+    expect(grande).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(medio);
+    expect(pequeno).toHaveAttribute("aria-pressed", "false");
+    expect(medio).toHaveAttribute("aria-pressed", "true");
+    expect(grande).toHaveAttribute("aria-pressed", "false");
+  });
 });
