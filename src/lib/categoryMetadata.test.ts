@@ -9,7 +9,14 @@ describe("SEO das categorias (27/11)", () => {
     expect(m.title).toBe("Fitas em Boa Vista");
     expect(m.alternates?.canonical).toBe("/categoria/fitas");
     expect(String(m.description)).toContain("Boa Vista");
+    expect(m.openGraph?.url).toBe("/categoria/fitas");
     expect(m.openGraph?.images).toEqual([storefrontShareImage]);
+    expect(m.description).toContain("Fitas na Mix Novidades");
+    expect(m.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Fitas em Boa Vista | Mix Novidades",
+      description: m.description,
+    });
   });
   it("sitemap leva só as categorias ativas", () => {
     const out = categoryEntries(

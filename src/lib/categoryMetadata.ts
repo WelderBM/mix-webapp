@@ -11,9 +11,15 @@ export function categoryMetadata(category: Pick<Category, "id" | "name">): Metad
     description,
     alternates: { canonical: `/categoria/${category.id}` },
     openGraph: {
+      url: `/categoria/${category.id}`,
       title: `${title} | Mix Novidades`,
       description,
       images: [storefrontShareImage],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} | Mix Novidades`,
+      description,
     },
   };
 }
