@@ -201,7 +201,7 @@ export function ProductInfoModal({
               className="text-red-500 hover:text-red-600 hover:bg-red-50 gap-2"
               onClick={() => setConfirmOpen(true)}
             >
-              <Trash2 size={16} /> Excluir
+              <Trash2 aria-hidden="true" size={16} /> Excluir
             </Button>
             <div className="flex gap-2">
               <Button
@@ -210,14 +210,14 @@ export function ProductInfoModal({
                 className="gap-2"
                 onClick={() => router.push(`/produto/${product.id}`)}
               >
-                <ExternalLink size={16} /> Ver na Loja
+                <ExternalLink aria-hidden="true" size={16} /> Ver na Loja
               </Button>
               <Button
                 type="button"
                 className="bg-purple-600 hover:bg-purple-700 gap-2"
                 onClick={() => onEdit(product)}
               >
-                <Pencil size={16} /> Editar
+                <Pencil aria-hidden="true" size={16} /> Editar
               </Button>
             </div>
           </DialogFooter>
@@ -245,11 +245,11 @@ export function ProductInfoModal({
               className="gap-2"
             >
               {deleting ? (
-                <Loader2 className="animate-spin" size={16} />
+                <Loader2 aria-hidden="true" className="animate-spin" size={16} />
               ) : (
-                <Trash2 size={16} />
+                <Trash2 aria-hidden="true" size={16} />
               )}
-              Sim, excluir
+              {deleting ? "Excluindo…" : "Sim, excluir"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
