@@ -19,10 +19,13 @@ export const metadata: Metadata = {
 
 export default function ProductNotFound() {
   return (
-    <div className="h-screen flex flex-col items-center justify-center gap-4">
+    <div className="min-h-dvh flex flex-col items-center justify-center gap-4">
       <h1 className="text-2xl font-bold text-slate-800">
-        Produto não encontrado 😕
+        Produto não encontrado <span aria-hidden="true">😕</span>
       </h1>
+      <p className="max-w-sm px-4 text-center text-sm text-slate-600">
+        {metadata.description}
+      </p>
       <BackButton variant="outline" />
     </div>
   );
