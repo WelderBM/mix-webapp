@@ -62,7 +62,12 @@ export function PhotoSearchSuggestions({
       <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
         <Search size={16} className="text-purple-600" aria-hidden="true" />
         Buscar foto na internet
-        {uploading && <Loader2 size={14} className="animate-spin" aria-label="Enviando" />}
+        {uploading && (
+          <>
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+            <span role="status" className="sr-only">Enviando foto…</span>
+          </>
+        )}
       </p>
       <div className="flex flex-wrap gap-2">
         {queries.map((q) =>
@@ -80,6 +85,7 @@ export function PhotoSearchSuggestions({
             <button
               key={q}
               type="button"
+              aria-busy={uploading}
               disabled={disabled || uploading || enabled === null}
               onClick={() => setQuery(q)}
               className="min-h-11 rounded-full border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:border-purple-500 disabled:opacity-50"
