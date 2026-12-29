@@ -6,6 +6,7 @@ import {
   rowsFromSheet,
   priorityScore,
   normalizeText,
+  toNoturnoRow,
   type NoturnoRow,
 } from "./noturno";
 
@@ -195,6 +196,33 @@ describe("priorityScore", () => {
     expect(priorityScore({ ...base, isCoreFamily: true, flags: ["datado"] })).toBeLessThan(
       priorityScore({ ...base })
     );
+  });
+});
+
+describe("toNoturnoRow", () => {
+  it("é idempotente ao reanalisar um lote heterogêneo (#774)", () => {
+    const original = analyzeNoturnoRows([
+      row({ code: "0013734", ref: "7891000315507", description: "  SACO  CELOFANE 20X30 PCT C/100  ", brand: "BELO CHARME", stock: 12, unitCost: 3.5 }),
+      row({ code: "13735", ref: null, description: "CANECA BRANCA 300ML", brand: null, stock: 1, unitCost: 2 }),
+      row({ code: "13736", ref: null, description: "CANECA BRANCA 300ML", brand: "X", stock: 4, unitCost: 2 }),
+      row({ code: "13737", ref: null, description: "FITA DEC CETIM C/H EU TE AMO ROSE 21,5MMX10M", brand: "X", stock: 22.47, unitCost: 1.8 }),
+    ]);
+
+    const reanalyzed = analyzeNoturnoRows(original.map((item) => toNoturnoRow(item)));
+    expect(reanalyzed).toEqual(original);
+  });
+
+  it("permite substituir descrição cortada pela completa e recalcular derivados (#774)", () => {
+    const full = "PAPEL DECORADO CORACAO VERMELHO 48X60CM PCT C/10 SEDA";
+    const cut = full.slice(0, 44);
+    const [fromCut] = analyzeNoturnoRows([row({ code: "501", description: cut, stock: 7, unitCost: 4 })]);
+    const [fromFull] = analyzeNoturnoRows([row({ code: "501", description: full, stock: 7, unitCost: 4 })]);
+
+    expect(fromCut.suggestedSubcategory).toBeNull();
+    expect(fromCut.suggestedUnit).toBe("un");
+
+    const [recalculated] = analyzeNoturnoRows([toNoturnoRow(fromCut, full)]);
+    expect(recalculated).toEqual(fromFull);
   });
 });
 

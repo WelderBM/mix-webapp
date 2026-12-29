@@ -153,13 +153,151 @@ describe("compatibilidade canônica de códigos entre Excel e PDF (#717)", () =>
     });
     expect(computeStockSync(initial, after)).toEqual([]);
   });
+  it("reimportação PDF sobre Excel com dois nomes iguais após corte de 44 letras não gera duplicado falso nem oscila ao alternar (#774)", () => {
+    const bagA = "SACO CELOFANE TRANSPARENTE 20X30CM PCT C/100 AZUL";
+    const bagB = "SACO CELOFANE TRANSPARENTE 20X30CM PCT C/100 ROSA";
+    const cutBag = bagA.slice(0, 44);
+    expect(cutBag).toBe("SACO CELOFANE TRANSPARENTE 20X30CM PCT C/100");
+    expect(bagB.slice(0, 44)).toBe(cutBag);
+
+    const realDup = "VELA ANIVERSARIO DOURADA NUMERO 1";
+    const buildSheetBags = (stockA: number) => [
+      ["ID_PRODUTO", "REFORIGINAL", "DESCRICAO", "MARCA", "ESTOQUE", "CUSTOBASE"],
+      [20001, null, bagA, "VMP", stockA, 4.5],
+      [20002, null, bagB, "VMP", 10, 4.5],
+      [20003, null, realDup, "VMP", 8, 2.0],
+      [20004, null, realDup, "VMP", 8, 2.0],
+    ];
+    const buildPdfBags = (stockABR: string) =>
+      pdf(
+        pdfHeader +
+          line(691, ["0020001", "", cutBag, "VMP", stockABR, "4,50", "45,00"]) +
+          line(679, ["0020002", "", cutBag, "VMP", "10,000", "4,50", "45,00"]) +
+          line(667, ["0020003", "", realDup, "VMP", "8,000", "2,00", "16,00"]) +
+          line(655, ["0020004", "", realDup, "VMP", "8,000", "2,00", "16,00"]) +
+          line(631, ["QUANTIDADE DE PRODUTOS CADASTRADOS:", "4,00"]),
+      );
+
+    const excel1 = analyzeNoturnoRows(rowsFromSheet(buildSheetBags(10)));
+    const base = applyWrites(new Map(), mergeIntake(new Map(), excel1).writes);
+    expect(base.get("20001")).toMatchObject({
+      name: bagA,
+      suggestedStatus: "candidato",
+      duplicateGroup: null,
+      suggestedUnit: "pct",
+      packQty: 100,
+    });
+    expect(base.get("20001")!.flags).not.toContain("duplicado");
+    expect(base.get("20002")!.flags).not.toContain("duplicado");
+    expect(base.get("20003")!.duplicateGroup).toBe(1);
+    expect(base.get("20004")!.duplicateGroup).toBe(1);
+
+    // Sem o recálculo no merge, o PDF marcaria os dois sacos como duplicado/atenção
+    // e deslocaria o duplicateGroup do par real de 1 para 2.
+    const pdf1Items = analyzeNoturnoRows(readNoturnoPdf(buildPdfBags("10,000")).rows);
+    expect(pdf1Items[0].flags).toContain("duplicado");
+    expect(pdf1Items[0].suggestedStatus).toBe("atencao");
+    expect(pdf1Items[2].duplicateGroup).toBe(2);
+
+    // PDF sobre Excel: zero escritas espúrias, sem duplicado falso e grupo real intacto.
+    const mergedPdf1 = mergeIntake(base, pdf1Items, true);
+    expect(mergedPdf1.writes).toEqual([]);
+    expect(mergedPdf1.updated).toBe(0);
+    expect(mergedPdf1.unchanged).toBe(4);
+
+    // Alternar Excel → PDF → Excel mantém tudo estável sem escritas.
+    const afterPdf1 = applyWrites(base, mergedPdf1.writes);
+    const mergedExcelAgain = mergeIntake(afterPdf1, excel1, true);
+    expect(mergedExcelAgain.writes).toEqual([]);
+    expect(mergedExcelAgain.unchanged).toBe(4);
+
+    // Quando o estoque muda de fato no PDF (10 → 1), grava só o que mudou de verdade
+    // sem contaminar com duplicado falso, e o Excel seguinte com o mesmo estoque dá 0 escritas.
+    const pdfStockChange = analyzeNoturnoRows(readNoturnoPdf(buildPdfBags("1,000")).rows);
+    const mergedStockChange = mergeIntake(afterPdf1, pdfStockChange, true);
+    expect(mergedStockChange.updated).toBe(1);
+    expect(mergedStockChange.unchanged).toBe(3);
+    expect(mergedStockChange.writes[0].id).toBe("20001");
+    expect(mergedStockChange.writes[0].data).not.toHaveProperty("name");
+    expect(mergedStockChange.writes[0].data).not.toHaveProperty("duplicateGroup");
+    expect(mergedStockChange.writes[0].data).not.toHaveProperty("suggestedStatus");
+    const afterStockChange = applyWrites(afterPdf1, mergedStockChange.writes);
+    expect(afterStockChange.get("20001")!.stock).toBe(1);
+    expect(afterStockChange.get("20001")!.flags).toContain("estoque_unico");
+    expect(afterStockChange.get("20001")!.flags).not.toContain("duplicado");
+    expect(afterStockChange.get("20001")!.suggestedStatus).toBe("candidato");
+    expect(afterStockChange.get("20002")!.duplicateGroup).toBeNull();
+    expect(afterStockChange.get("20003")!.duplicateGroup).toBe(1);
+
+    const excelSynced = analyzeNoturnoRows(rowsFromSheet(buildSheetBags(1)));
+    expect(mergeIntake(afterStockChange, excelSynced, true).writes).toEqual([]);
+  });
+
+  it("item único com nome cortado preserva flags, status, prioridade e sugestões derivados do nome completo (#774)", () => {
+    const paperFull = "PAPEL DECORADO CORACAO VERMELHO 48X60CM PCT C/10 SEDA";
+    const tapeFull = "FITA ESPECIAL PREMIUM ALTO BRILHO LARGURA 40 DE EMP";
+    const boxFull = "CAIXA PRESENTE RIGIDA TAMPA TRANSPARENTE NATAL";
+
+    const paperCut = paperFull.slice(0, 44);
+    const tapeCut = tapeFull.slice(0, 44);
+    const boxCut = boxFull.slice(0, 44);
+
+    const excelItems = analyzeNoturnoRows([
+      { code: "30001", ref: null, description: paperFull, brand: "VMP", stock: 12, unitCost: 3 },
+      { code: "30002", ref: null, description: tapeFull, brand: "VMP", stock: 12, unitCost: 3 },
+      { code: "30003", ref: null, description: boxFull, brand: "VMP", stock: 12, unitCost: 3 },
+    ]);
+    const base = applyWrites(new Map(), mergeIntake(new Map(), excelItems).writes);
+
+    expect(base.get("30001")).toMatchObject({
+      suggestedCategoryKey: "papeis",
+      suggestedSubcategory: "Seda",
+      suggestedUnit: "pct",
+      packQty: 10,
+      packEvidence: "PCT C/10",
+    });
+    expect(base.get("30002")).toMatchObject({
+      suggestedType: "STANDARD_ITEM",
+      suggestedUnit: "un",
+      isCoreFamily: false,
+      suggestedCategoryKey: "material escolar",
+      suggestedSubcategory: "Fitas adesivas",
+    });
+    expect(base.get("30003")!.flags).toContain("datado");
+    expect(base.get("30003")!.suggestedStatus).toBe("atencao");
+
+    const pdfItems = analyzeNoturnoRows([
+      { code: "30001", ref: null, description: paperCut, brand: "VMP", stock: 12, unitCost: 3 },
+      { code: "30002", ref: null, description: tapeCut, brand: "VMP", stock: 12, unitCost: 3 },
+      { code: "30003", ref: null, description: boxCut, brand: "VMP", stock: 12, unitCost: 3 },
+    ]);
+    // Confirma que a análise isolada do nome cortado de fato diverge nos derivados.
+    expect(pdfItems[0].suggestedSubcategory).toBeNull();
+    expect(pdfItems[0].suggestedUnit).toBe("un");
+    expect(pdfItems[1].suggestedType).toBe("RIBBON");
+    expect(pdfItems[1].suggestedUnit).toBe("m");
+    expect(pdfItems[2].flags).not.toContain("datado");
+    expect(pdfItems[2].suggestedStatus).toBe("candidato");
+
+    const merged = mergeIntake(base, pdfItems, true);
+    expect(merged.writes).toEqual([]);
+    expect(merged.updated).toBe(0);
+    expect(merged.unchanged).toBe(3);
+
+    // Item único isolado (batch de tamanho 1) também mantém derivados intactos.
+    const singleBase = new Map([["30001", base.get("30001")!]]);
+    const singleMerged = mergeIntake(singleBase, [pdfItems[0]], true);
+    expect(singleMerged.writes).toEqual([]);
+    expect(singleMerged.unchanged).toBe(1);
+  });
 });
 
 describe("isTruncationOf", () => {
-  it("detecta prefixo estrito", () => {
+  it("detecta prefixo estrito não vazio", () => {
     expect(isTruncationOf("ABC", "ABCD")).toBe(true);
     expect(isTruncationOf("ABCD", "ABCD")).toBe(false);
     expect(isTruncationOf("ABX", "ABCD")).toBe(false);
+    expect(isTruncationOf("", "ABCD")).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { IntakeItem, IntakeSourceFields } from "@/types/intake";
 import { balloonTypeOf } from "./balloonCatalog";
+import { analyzeNoturnoRows, cleanName, toNoturnoRow } from "./noturno";
 
 // Balão de tipo do catálogo do montador (#259): não entra na fila como
 // produto comum. Formatos (coração, estrela…) e temáticos: fila normal.
@@ -52,7 +53,7 @@ const SOURCE_KEYS: (keyof IntakeSourceFields)[] = [
 ];
 
 export function isTruncationOf(short: string, full: string): boolean {
-  return short.length < full.length && full.startsWith(short);
+  return short.length > 0 && short.length < full.length && full.startsWith(short);
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -68,11 +69,45 @@ export function mergeIntake(
     writes: [], created: 0, updated: 0, unchanged: 0, missing: 0,
   };
   const seen = new Set<string>();
+  const uniqueIncoming: IntakeSourceFields[] = [];
+  let hasTruncated = false;
 
   for (const src of incoming) {
     const id = src.sourceCode;
     if (seen.has(id)) continue;
     seen.add(id);
+    uniqueIncoming.push(src);
+    const prev = existing.get(id);
+    if (prev != null && isTruncationOf(src.name, prev.name)) {
+      hasTruncated = true;
+    }
+  }
+
+  // Quando algum item chega com nome cortado (PDF RDPrint corta em 44 letras),
+  // restauramos a descrição completa salva e recalculamos o lote inteiro em
+  // analyzeNoturnoRows (#774). Recalcular o lote evita duplicado/grupo falso
+  // (inclusive deslocamento de duplicateGroup em itens reais), mantém flags,
+  // status sugerido, prioridade e sugestões fiéis ao nome completo e ainda
+  // reflete mudanças reais de estoque, custo, marca ou referência do PDF.
+  const resolvedIncoming = hasTruncated
+    ? analyzeNoturnoRows(
+        uniqueIncoming.map((src) => {
+          const prev = existing.get(src.sourceCode);
+          if (prev != null && isTruncationOf(src.name, prev.name)) {
+            const fullDesc =
+              prev.rawName != null && cleanName(prev.rawName) === prev.name
+                ? prev.rawName
+                : prev.name;
+            return toNoturnoRow(src, fullDesc);
+          }
+          return toNoturnoRow(src);
+        }),
+      )
+    : uniqueIncoming;
+
+  for (let i = 0; i < uniqueIncoming.length; i++) {
+    const id = uniqueIncoming[i].sourceCode;
+    const next = resolvedIncoming[i];
     const prev = existing.get(id);
 
     if (!prev) {
@@ -80,21 +115,11 @@ export function mergeIntake(
       result.writes.push({
         id,
         isNew: true,
-        data: isCatalogBalloon(src)
-          ? { ...src, id, status: "catalogo", catalogChecked: true, inLatestImport: true }
-          : { ...src, id, status: "pendente", inLatestImport: true },
+        data: isCatalogBalloon(next)
+          ? { ...next, id, status: "catalogo", catalogChecked: true, inLatestImport: true }
+          : { ...next, id, status: "pendente", inLatestImport: true },
       });
       continue;
-    }
-
-    const next: IntakeSourceFields = { ...src };
-    if (isTruncationOf(src.name, prev.name)) {
-      next.name = prev.name;
-      next.rawName = prev.rawName;
-      next.searchText = prev.searchText;
-      next.searchTokens = prev.searchTokens;
-      next.packQty = prev.packQty;
-      next.packEvidence = prev.packEvidence;
     }
 
     const changed: Partial<IntakeItem> = {};
