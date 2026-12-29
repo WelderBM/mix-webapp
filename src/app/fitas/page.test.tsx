@@ -89,6 +89,16 @@ describe("/fitas — item 5 (M5)", () => {
     ribbonsState.products = [rollWithVariant, meterWithVariant, meterSoldOut, meterOk];
   });
 
+  it("usa rolo fechado no título e no selo do cartão", () => {
+    searchState.params = new URLSearchParams("aba=fechados");
+    render(<FitasPage />);
+
+    expect(screen.getByRole("heading", { name: "Rolos fechados" })).toBeDefined();
+    expect(screen.getByText("FECHADO").closest("#ribbon-roll-1")).not.toBeNull();
+    expect(screen.queryByText("Estoque Lacrado")).toBeNull();
+    expect(screen.queryByText("LACRADO")).toBeNull();
+  });
+
   it("rolo com variação: o cartão leva à página do produto e nunca adiciona sem variação", () => {
     searchState.params = new URLSearchParams("aba=fechados");
     render(<FitasPage />);

@@ -386,7 +386,7 @@ function FitasContent() {
             >
               <div className="flex items-center justify-between mb-4 sm:mb-6">
                 <h3 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
-                  <Lock size={20} className="text-primary" /> Estoque Lacrado
+                  <Lock size={20} className="text-primary" /> Rolos fechados
                 </h3>
                 <span className="text-xs sm:text-sm text-slate-600 bg-slate-100 px-2 py-1 rounded-full">
                   {filteredRolls.length} {filteredRolls.length === 1 ? "opção" : "opções"}
@@ -457,7 +457,7 @@ function FitasContent() {
                         disableRibbonRedirect
                       />
                       <div className="absolute top-2 right-2 bg-yellow-100 text-yellow-700 text-[10px] font-bold px-2 py-1 rounded-full flex items-center gap-1 shadow-sm z-10">
-                        <Lock size={10} /> LACRADO
+                        <Lock size={10} /> FECHADO
                       </div>
                     </div>
                   ))}
