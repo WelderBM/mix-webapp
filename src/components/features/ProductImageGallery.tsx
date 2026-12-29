@@ -120,9 +120,10 @@ export function ProductImageGallery({
               setFullscreenOpen(true);
             }}
             className="absolute top-3 right-3 bg-black/50 hover:bg-black/70 text-white p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label="Ver em tela cheia"
             title="Ver em tela cheia"
           >
-            <Expand size={18} />
+            <Expand aria-hidden="true" size={18} />
           </button>
         )}
 
@@ -135,9 +136,10 @@ export function ProductImageGallery({
                 goToIndex(currentIndex - 1);
               }}
               className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/40 hover:bg-black/60 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+              aria-label="Imagem anterior"
               title="Imagem anterior"
             >
-              <ChevronLeft size={18} />
+              <ChevronLeft aria-hidden="true" size={18} />
             </button>
             <button
               type="button"
@@ -146,9 +148,10 @@ export function ProductImageGallery({
                 goToIndex(currentIndex + 1);
               }}
               className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/40 hover:bg-black/60 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+              aria-label="Próxima imagem"
               title="Próxima imagem"
             >
-              <ChevronRight size={18} />
+              <ChevronRight aria-hidden="true" size={18} />
             </button>
           </>
         )}
@@ -233,20 +236,22 @@ export function ProductImageGallery({
                   type="button"
                   onClick={() => goToIndex(currentIndex - 1)}
                   className="absolute left-4 top-1/2 -translate-y-1/2 bg-white/10 hover:bg-white/20 text-white p-3 rounded-full"
+                  aria-label="Imagem anterior"
                   title="Imagem anterior"
                 >
-                  <ChevronLeft size={24} />
+                  <ChevronLeft aria-hidden="true" size={24} />
                 </button>
                 <button
                   type="button"
                   onClick={() => goToIndex(currentIndex + 1)}
                   className="absolute right-4 top-1/2 -translate-y-1/2 bg-white/10 hover:bg-white/20 text-white p-3 rounded-full"
+                  aria-label="Próxima imagem"
                   title="Próxima imagem"
                 >
-                  <ChevronRight size={24} />
+                  <ChevronRight aria-hidden="true" size={24} />
                 </button>
                 <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5">
-                  {sortedImages.map((img) => (
+                  {sortedImages.map((img, index) => (
                     <button
                       key={img.id}
                       type="button"
@@ -257,6 +262,7 @@ export function ProductImageGallery({
                           ? "bg-white w-5"
                           : "bg-white/40 hover:bg-white/60"
                       )}
+                      aria-label={`Ver imagem ${index + 1} de ${sortedImages.length}${img.label ? ` — ${img.label}` : ""}`}
                       title={img.label || undefined}
                     />
                   ))}
