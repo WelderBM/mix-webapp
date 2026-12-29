@@ -129,9 +129,10 @@ function GalleryEditor() {
           Cores separadas por vírgulas
           <Input name="colors" maxLength={150} className="min-h-11" />
         </label>
-        <Button type="submit" className="min-h-11 sm:col-span-2" disabled={saving || photos.length >= MAX_USAGE_PHOTOS}>
+        <Button type="submit" className="min-h-11 sm:col-span-2" aria-busy={saving} disabled={saving || photos.length >= MAX_USAGE_PHOTOS}>
           {saving ? "Salvando…" : "Publicar foto"}
         </Button>
+        {saving && <span role="status" className="sr-only">Salvando…</span>}
       </form>
       {photos.length >= MAX_USAGE_PHOTOS && <p className="text-sm">A galeria está cheia. Remova uma foto para adicionar outra.</p>}
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -144,7 +145,7 @@ function GalleryEditor() {
               <p className="font-semibold">{photo.description}</p>
               <p>{[photo.finish, ...photo.colors].filter(Boolean).join(" · ")}</p>
             </div>
-            <Button type="button" variant="outline" className="min-h-11" aria-label={`Remover foto: ${photo.description}`} disabled={saving} onClick={() => void remove(photo.id)}>
+            <Button type="button" variant="outline" className="min-h-11" aria-label={`Remover foto: ${photo.description}`} aria-busy={saving} disabled={saving} onClick={() => void remove(photo.id)}>
               Remover
             </Button>
           </li>
