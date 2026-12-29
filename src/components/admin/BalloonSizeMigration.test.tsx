@@ -172,8 +172,11 @@ describe("BalloonSizeMigration (#455, revisão cruzada do #603)", () => {
     const { rerender } = render(<BalloonSizeMigration products={[a, b]} productsStatus="ready" />);
     openDialog();
     await screen.findByRole("checkbox", { name: /Balão B/ });
-    fireEvent.click(screen.getByRole("button", { name: /Aplicar em 2 balões/ }));
-    expect(await screen.findByRole("button", { name: /Gravando 0 de 2/ })).toBeTruthy();
+    const applyButton = screen.getByRole("button", { name: /Aplicar em 2 balões/ });
+    expect(applyButton.getAttribute("aria-busy")).toBe("false");
+    fireEvent.click(applyButton);
+    const savingButton = await screen.findByRole("button", { name: /Gravando 0 de 2/ });
+    expect(savingButton.getAttribute("aria-busy")).toBe("true");
 
     // Enquanto A grava, C entra com o mesmo código de B.
     const c = balao("c", "Balão C", "20");
