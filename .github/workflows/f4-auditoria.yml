@@ -25,19 +25,19 @@ jobs:
           ref: dev
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Instalar só firebase-admin (isolado, sem lock do repo)
         run: |
           mkdir -p "$RUNNER_TEMP/f4-deps"
           cd "$RUNNER_TEMP/f4-deps"
           npm init -y >/dev/null
-          npm install --ignore-scripts --no-audit --no-fund "firebase-admin@^13.10.0"
+          npm install --ignore-scripts --no-audit --no-fund "firebase-admin@^14.6.0"
       - name: Auditar ${{ matrix.ambiente }} (somente leitura)
         id: f4
         env:
           EXPECTED_PROJECT_ID: ${{ matrix.projeto }}
           OFFICIAL_WHATSAPP_NUMBER: "5595984244194"
-          FIREBASE_ADMIN_MODULE: ${{ runner.temp }}/f4-deps/node_modules/firebase-admin/lib/index.js
+          FIREBASE_ADMIN_MODULE: ${{ runner.temp }}/f4-deps/node_modules/firebase-admin
         run: |
           if [ -z "$SERVICE_ACCOUNT" ]; then echo "secret ausente" >&2; exit 1; fi
           printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"

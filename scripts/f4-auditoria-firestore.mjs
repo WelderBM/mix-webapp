@@ -41,8 +41,9 @@
  *             1 = erro de uso/guarda/conexão (nada foi auditado).
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // ---------------------------------------------------------------- config
@@ -151,20 +152,55 @@ if (serviceAccount.project_id !== expectedProject) {
   );
 }
 
-// firebase-admin é resolvido a partir da pasta deste script. Se ele não
-// estiver instalado ali, aponte FIREBASE_ADMIN_MODULE para o caminho do
+// firebase-admin é resolvido a partir da pasta deste script (subpaths
+// modulares firebase-admin/app e firebase-admin/firestore). Se ele não
+// estiver instalado ali, aponte FIREBASE_ADMIN_MODULE para a pasta do
 // pacote já existente no checkout (ex.:
-// .../mix-webapp/node_modules/firebase-admin/lib/index.js).
+// .../mix-webapp/node_modules/firebase-admin; também aceita o caminho
+// legado .../firebase-admin/lib/index.js).
 // NÃO copie este script, a credencial nem o relatório para dentro do
 // repositório: tudo fica fora, para um `git add .` não commitar nada.
 // Nada é instalado por este script.
-let admin;
+async function loadFirebaseAdminModular(spec) {
+  const trimmed = typeof spec === "string" ? spec.trim() : "";
+  let appMod;
+  let firestoreMod;
+  if (!trimmed) {
+    [appMod, firestoreMod] = await Promise.all([
+      import("firebase-admin/app"),
+      import("firebase-admin/firestore"),
+    ]);
+  } else if (!trimmed.includes("/") && !trimmed.includes("\\") && !trimmed.startsWith(".")) {
+    [appMod, firestoreMod] = await Promise.all([
+      import(`${trimmed}/app`),
+      import(`${trimmed}/firestore`),
+    ]);
+  } else {
+    const abs = resolve(trimmed);
+    const anchor = statSync(abs).isDirectory() ? join(abs, "package.json") : abs;
+    const req = createRequire(anchor);
+    [appMod, firestoreMod] = await Promise.all([
+      import(pathToFileURL(req.resolve("firebase-admin/app")).href),
+      import(pathToFileURL(req.resolve("firebase-admin/firestore")).href),
+    ]);
+  }
+  const appApi = appMod.initializeApp ? appMod : (appMod.default ?? appMod);
+  const firestoreApi = firestoreMod.getFirestore ? firestoreMod : (firestoreMod.default ?? firestoreMod);
+  const { initializeApp, cert } = appApi;
+  const { getFirestore, FieldPath } = firestoreApi;
+  if (typeof initializeApp !== "function" || typeof cert !== "function" ||
+      typeof getFirestore !== "function" || typeof FieldPath?.documentId !== "function") {
+    throw new Error(
+      "API modular ausente (esperado initializeApp/cert em firebase-admin/app e getFirestore/FieldPath em firebase-admin/firestore)",
+    );
+  }
+  return { initializeApp, cert, getFirestore, FieldPath };
+}
+
+let initializeApp, cert, getFirestore, FieldPath;
 try {
-  const spec = process.env.FIREBASE_ADMIN_MODULE;
-  const mod = spec
-    ? await import(spec.includes("/") ? pathToFileURL(resolve(spec)).href : spec)
-    : await import("firebase-admin");
-  admin = mod.default ?? mod;
+  ({ initializeApp, cert, getFirestore, FieldPath } =
+    await loadFirebaseAdminModular(process.env.FIREBASE_ADMIN_MODULE));
 } catch (e) {
   fail(`firebase-admin não resolvido (${e.code || e.message}). ` +
        "Rode de um checkout que já tenha a dependência ou defina FIREBASE_ADMIN_MODULE.");
@@ -179,13 +215,13 @@ if (resolve(credentialPath).includes("/mix-webapp/"))
   console.error("AVISO: a credencial está dentro de um checkout mix-webapp — " +
     "mova para fora do repositório para nunca ser commitada.");
 
-const app = admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount),
+const app = initializeApp({
+  credential: cert(serviceAccount),
   projectId: expectedProject,
 });
 if (app.options.projectId !== expectedProject)
   fail("projectId do app inicializado diverge do esperado.");
-const db = admin.firestore(app);
+const db = getFirestore(app);
 
 // ---------------------------------------------------------------- achados
 
@@ -377,7 +413,7 @@ async function readCollection(name, onDoc) {
   let last = null;
   for (;;) {
     let q = db.collection(name)
-      .orderBy(admin.firestore.FieldPath.documentId())
+      .orderBy(FieldPath.documentId())
       .limit(PAGE_SIZE);
     if (last) q = q.startAfter(last);
     const snap = await q.get(); // <-- única operação: leitura
