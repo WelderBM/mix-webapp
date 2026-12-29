@@ -120,8 +120,8 @@ export function RibbonCategoryMigration({ products }: { products: Product[] }) {
               Cancelar
             </Button>
             <Button className="h-11 gap-2" disabled={saving} onClick={apply}>
-              {saving && <Loader2 size={16} className="animate-spin" />}
-              Aplicar em {plan.length} fitas
+              {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+              {saving ? `Aplicando em ${plan.length} fitas…` : `Aplicar em ${plan.length} fitas`}
             </Button>
           </div>
         </DialogContent>
