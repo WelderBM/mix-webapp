@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { Product, StoreSection } from "@/types";
 import { ProductCard } from "@/components/features/ProductCard";
 import { useCartStore } from "@/store/cartStore";
@@ -26,6 +26,7 @@ export const SectionProductShelf = ({
   allProducts,
   preResolved,
 }: SectionProductShelfProps) => {
+  const titleId = useId();
   const { openCart, addItem } = useCartStore();
   // `source: { mode: "category" }` precisa resolver categoryId -> nome
   // (mesma convenção de nome-vs-id das issues #69/#70) — mesma fonte já
@@ -68,13 +69,18 @@ export const SectionProductShelf = ({
     <div className="flex flex-col h-full justify-between py-4">
       {section.title && (
         <h2
+          id={titleId}
           className="text-xl font-bold text-slate-800 pl-3 border-l-4 border-[#E3141E] mb-4 shrink-0"
         >
           {section.title}
         </h2>
       )}
       <div className="flex-1 flex flex-col justify-center">
-        <div className="flex gap-4 overflow-x-auto pb-4 -mx-4 px-4 scrollbar-hide snap-x md:mx-0 md:px-0 items-stretch h-full">
+        <div
+          role={section.title ? "region" : undefined}
+          aria-labelledby={section.title ? titleId : undefined}
+          className="flex gap-4 overflow-x-auto pb-4 -mx-4 px-4 scrollbar-hide snap-x md:mx-0 md:px-0 items-stretch h-full"
+        >
           {shown.map((product) => (
             <div
               key={product.id}
@@ -97,6 +103,7 @@ export const SectionProductShelf = ({
           {seeAllHref && (
             <Link
               href={seeAllHref}
+              aria-label={section.title ? `Ver todos os produtos de ${section.title}` : undefined}
               className="min-w-[160px] w-[160px] snap-center shrink-0 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:border-[#B30F1F] hover:text-[#B30F1F] focus-visible:outline-2 focus-visible:outline-[#B30F1F]"
             >
               <ArrowRight aria-hidden="true" />
