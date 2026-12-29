@@ -9,6 +9,14 @@ afterEach(() => {
 });
 
 describe("StockNote (#460)", () => {
+  it("anuncia apenas o texto de estoque e mantém o link do WhatsApp fora da região viva", async () => {
+    render(<StockNote checkedAt={null} question="q" />);
+    const status = await screen.findByText("Confirme a disponibilidade no WhatsApp.", { selector: "p" });
+    const link = screen.getByRole("link", { name: /Perguntar no WhatsApp/ });
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(link.closest("[aria-live]")).toBeNull();
+  });
+
   it("importação recente: diz que o estoque foi conferido e oferece o WhatsApp", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-29T19:00:00Z"));

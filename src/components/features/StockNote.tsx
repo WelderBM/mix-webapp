@@ -31,8 +31,8 @@ export function StockNote({
   }, [checkedAt, freshDays, soldOut]);
 
   return (
-    <div className="mt-4 space-y-2 text-center" aria-live="polite">
-      <p className="min-h-5 text-sm text-slate-600">
+    <div className="mt-4 space-y-2 text-center">
+      <p className="min-h-5 text-sm text-slate-600" aria-live="polite">
         {state?.kind === "fresh"
           ? `Estoque conferido ${state.when}. Quer ter certeza? Fale com a gente.`
           : state
