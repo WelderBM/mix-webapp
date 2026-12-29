@@ -60,11 +60,10 @@ export function TrackingIcon() {
       </Link>
       {hint && bubble && (
         <div
-          role="status"
           className="absolute right-0 top-full z-50 mt-2 w-48 rounded-xl bg-brand-secondary py-2 pl-3 pr-9 text-xs font-semibold text-white shadow-lg animate-in fade-in slide-in-from-top-2 duration-500 motion-reduce:animate-none"
         >
           <span className="absolute -top-1.5 right-4 h-3 w-3 rotate-45 bg-brand-secondary" aria-hidden="true" />
-          Seu pedido fica aqui. Toque no ícone para acompanhar.
+          <span role="status">Seu pedido fica aqui. Toque no ícone para acompanhar.</span>
           <button
             type="button"
             onClick={() => setBubble(false)}
