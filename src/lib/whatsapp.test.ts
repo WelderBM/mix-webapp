@@ -6,6 +6,14 @@ describe("whatsapp (#460)", () => {
     expect(storeWhatsAppUrl("+55 (95) 98424-4194", "oi")).toBe("https://wa.me/5595984244194?text=oi");
   });
 
+  it("adiciona o DDI 55 ao celular com DDD", () => {
+    expect(storeWhatsAppUrl("(95) 98424-4194", "oi")).toBe("https://wa.me/5595984244194?text=oi");
+  });
+
+  it("adiciona o DDI 55 ao fixo com DDD", () => {
+    expect(storeWhatsAppUrl("(95) 3623-1234", "oi")).toBe("https://wa.me/559536231234?text=oi");
+  });
+
   it("sem número configurado cai no da loja", () => {
     expect(storeWhatsAppUrl("", "oi")).toBe(`https://wa.me/${DEFAULT_STORE_WHATSAPP}?text=oi`);
     expect(storeWhatsAppUrl(undefined, "oi")).toContain(DEFAULT_STORE_WHATSAPP);
