@@ -78,7 +78,14 @@ describe("StoreHeader (#670)", () => {
     ).toBeTruthy();
     expect(screen.getByTestId("store-status")).toBeTruthy();
     expect(
-      screen.getByRole("link", { name: /Chamar no WhatsApp/i })
+      screen.getByRole("link", {
+        name: "Chamar no WhatsApp (abre em nova aba)",
+      })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", {
+        name: "Doutor Sílvio Botelho, Boa Vista - RR (abre em nova aba)",
+      })
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: /Ver produtos/i })).toBeTruthy();
   });
