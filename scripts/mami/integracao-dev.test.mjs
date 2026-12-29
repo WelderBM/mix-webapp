@@ -3,14 +3,19 @@ import { comentario, decidir, executar, jaComentado, marcador } from "./integrac
 
 const base = "a".repeat(40);
 const nova = "b".repeat(40);
+const mergePr = "c".repeat(40);
+const headNovo = "d".repeat(40);
 const bot = { login: "github-actions[bot]", type: "Bot" };
-const ambiente = (sha) => ({
+const ambiente = (sha, extras = {}) => ({
   GITHUB_TOKEN: "fixture",
   GITHUB_REPOSITORY: "teste/repo",
   GITHUB_SHA: sha,
+  ...extras,
 });
 const pr = (number, extras = {}) => ({
   number,
+  state: "open",
+  base: { ref: "dev" },
   draft: true,
   labels: [],
   head: { sha: String(number).repeat(40) },
@@ -18,6 +23,7 @@ const pr = (number, extras = {}) => ({
 });
 const label = { name: "desatualizado-dev" };
 const comparar = (sha, behind_by) => ({ base_commit: { sha }, behind_by });
+const refDev = (sha) => ({ ref: "refs/heads/dev", object: { sha } });
 
 function simular(...respostas) {
   return vi.fn(async () => {
@@ -68,9 +74,20 @@ describe("integração com dev", () => {
       expect("body" in op).toBe(false);
     }
 
-    const enviar = simular([segundo], comparar(nova, 1), [], label, [label], [], {});
+    const enviar = simular(
+      [segundo],
+      comparar(nova, 1),
+      [],
+      [],
+      segundo,
+      label,
+      segundo,
+      [label],
+      segundo,
+      {},
+    );
     const resumo = await executar(ambiente(nova), enviar, vi.fn());
-    expect(resumo).toMatchObject({ marcar: 1, comentarios: 1 });
+    expect(resumo).toMatchObject({ marcar: 1, comentarios: 1, abortados: 0 });
     const escritas = enviar.mock.calls.filter(([, op]) => op.method === "POST");
     expect(escritas.map(([url, op]) => [new URL(url).pathname, JSON.parse(op.body)])).toEqual([
       ["/repos/teste/repo/labels", expect.objectContaining(label)],
@@ -79,7 +96,7 @@ describe("integração com dev", () => {
     ]);
 
     const atualizado = { ...segundo, labels: [label], head: pr(3).head };
-    const remover = simular([atualizado], comparar(nova, 0), []);
+    const remover = simular([atualizado], comparar(nova, 0), refDev(nova), atualizado, []);
     await executar(ambiente(nova), remover, vi.fn());
     const [urlDelete, opDelete] = remover.mock.calls.at(-1);
     expect(urlDelete).toMatch(/issues\/2\/labels\/desatualizado-dev$/);
@@ -99,39 +116,48 @@ describe("integração com dev", () => {
       [{ user: bot, body: marcador(base) }],
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
-    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 100, comentarios: 0 });
+    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 100, comentarios: 0, abortados: 0 });
     expect(enviar.mock.calls[1][0]).toContain("pulls?state=open&base=dev&per_page=100&page=2");
     expect(enviar.mock.calls.at(-1)[0]).toContain("issues/101/comments?per_page=100&page=2");
   });
 
   it("não suprime aviso quando comentário com marcador foi forjado por terceiro", async () => {
+    const alvo = pr(1, { labels: [label] });
     const enviar = simular(
-      [pr(1, { labels: [label] })],
+      [alvo],
       comparar(base, 1),
       [{ user: { login: "externo", type: "User" }, body: marcador(base) }, { user: bot, body: null }],
+      alvo,
       {},
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
-    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1 });
+    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1, abortados: 0 });
     expect(enviar.mock.calls.at(-1)[0]).toMatch(/issues\/1\/comments$/);
   });
 
   it("trata label de forma case-insensitive na marcação e na remoção", async () => {
     const outraCaixa = { name: "Desatualizado-Dev" };
+    const pr1 = pr(1);
+    const pr2 = pr(2, { labels: [outraCaixa] });
+    const pr3 = pr(3, { labels: [outraCaixa] });
     const enviar = simular(
-      [pr(1), pr(2, { labels: [outraCaixa] }), pr(3, { labels: [outraCaixa] })],
+      [pr1, pr2, pr3],
       comparar(base, 1),
-      [outraCaixa],
-      [outraCaixa],
       [],
+      [outraCaixa],
+      pr1,
+      [outraCaixa],
+      pr1,
       {},
       comparar(base, 2),
       [{ user: bot, body: marcador(base) }],
       comparar(base, 0),
+      refDev(base),
+      pr3,
       new Response(null, { status: 204 }),
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
-    expect(resumo).toEqual({ marcar: 2, remover: 1, nada: 0, comentarios: 1 });
+    expect(resumo).toEqual({ marcar: 2, remover: 1, nada: 0, comentarios: 1, abortados: 0 });
     const chamadas = enviar.mock.calls.map(([url, op]) => [op.method, new URL(url).pathname]);
     expect(chamadas).not.toContainEqual(["POST", "/repos/teste/repo/labels"]);
     expect(chamadas).toContainEqual(["POST", "/repos/teste/repo/issues/1/labels"]);
@@ -147,9 +173,10 @@ describe("integração com dev", () => {
       }),
       { status: 422, headers: { "Content-Type": "application/json" } },
     );
-    const enviar = simular([pr(1)], comparar(base, 1), [], corrida422, [label], [], {});
+    const pr1 = pr(1);
+    const enviar = simular([pr1], comparar(base, 1), [], [], pr1, corrida422, pr1, [label], pr1, {});
     const resumo = await executar(ambiente(base), enviar, vi.fn());
-    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1 });
+    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1, abortados: 0 });
   });
 
   it("falha quando POST /labels retorna 422 por erro que não é already_exists", async () => {
@@ -160,33 +187,43 @@ describe("integração com dev", () => {
       }),
       { status: 422, headers: { "Content-Type": "application/json" } },
     );
-    const enviar = simular([pr(1)], comparar(base, 1), [], erro422);
+    const pr1 = pr(1);
+    const enviar = simular([pr1], comparar(base, 1), [], [], pr1, erro422);
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow("POST labels: HTTP 422");
   });
 
   it("trata DELETE 404 da label como idempotente e continua para os PRs restantes", async () => {
+    const pr1 = pr(1, { labels: [label] });
+    const pr2 = pr(2);
     const enviar = simular(
-      [pr(1, { labels: [label] }), pr(2)],
+      [pr1, pr2],
       comparar(base, 0),
+      refDev(base),
+      pr1,
       new Response(null, { status: 404 }),
       comparar(base, 1),
-      [label],
-      [label],
       [],
+      [label],
+      pr2,
+      [label],
+      pr2,
       {},
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
-    expect(resumo).toEqual({ marcar: 1, remover: 1, nada: 0, comentarios: 1 });
+    expect(resumo).toEqual({ marcar: 1, remover: 1, nada: 0, comentarios: 1, abortados: 0 });
   });
 
   it("isola PR com fork/compare 404, processa os restantes e falha agregado ao final", async () => {
+    const pr2 = pr(2);
     const enviar = simular(
-      [pr(1), pr(2)],
+      [pr(1), pr2],
       new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }),
       comparar(base, 1),
-      [label],
-      [label],
       [],
+      [label],
+      pr2,
+      [label],
+      pr2,
       {},
     );
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow(
@@ -198,12 +235,15 @@ describe("integração com dev", () => {
   });
 
   it("valida head.sha antes de compare, isola erro e continua para os PRs restantes", async () => {
+    const pr3 = pr(3);
     const enviar = simular(
-      [pr(1, { head: { sha: "../invalido" } }), pr(2, { head: { sha: "A".repeat(40) } }), pr(3)],
+      [pr(1, { head: { sha: "../invalido" } }), pr(2, { head: { sha: "A".repeat(40) } }), pr3],
       comparar(base, 1),
-      [label],
-      [label],
       [],
+      [label],
+      pr3,
+      [label],
+      pr3,
       {},
     );
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow(
@@ -230,7 +270,166 @@ describe("integração com dev", () => {
   });
 
   it("propaga falha de escrita mesmo após ler a label existente", async () => {
-    const enviar = simular([pr(1)], comparar(base, 1), [label], new Response(null, { status: 403 }));
+    const pr1 = pr(1);
+    const enviar = simular(
+      [pr1],
+      comparar(base, 1),
+      [],
+      [label],
+      pr1,
+      new Response(null, { status: 403 }),
+    );
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow("POST issues/1/labels: HTTP 403");
+  });
+
+  it("mudança concorrente de head aborta marcação e comentário e continua para PR seguinte", async () => {
+    const pr1 = pr(1);
+    const pr1Atualizado = pr(1, { head: { sha: headNovo } });
+    const pr2 = pr(2);
+    const enviar = simular(
+      [pr1, pr2],
+      comparar(base, 1),
+      [],
+      [],
+      pr1Atualizado,
+      comparar(base, 1),
+      [],
+      [label],
+      pr2,
+      [label],
+      pr2,
+      {},
+    );
+    const resumo = await executar(ambiente(base), enviar, vi.fn());
+    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1, abortados: 1 });
+    const escritas = enviar.mock.calls
+      .filter(([, op]) => op.method !== "GET")
+      .map(([url, op]) => [op.method, new URL(url).pathname]);
+    expect(escritas).toEqual([
+      ["POST", "/repos/teste/repo/issues/2/labels"],
+      ["POST", "/repos/teste/repo/issues/2/comments"],
+    ]);
+  });
+
+  it("mudança concorrente de head entre label e comentário aborta apenas o comentário", async () => {
+    const pr1 = pr(1);
+    const pr1Atualizado = pr(1, { head: { sha: headNovo } });
+    const enviar = simular(
+      [pr1],
+      comparar(base, 1),
+      [],
+      [label],
+      pr1,
+      [label],
+      pr1Atualizado,
+    );
+    const resumo = await executar(ambiente(base), enviar, vi.fn());
+    expect(resumo).toEqual({ marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 1 });
+    const escritas = enviar.mock.calls
+      .filter(([, op]) => op.method !== "GET")
+      .map(([url, op]) => [op.method, new URL(url).pathname]);
+    expect(escritas).toEqual([["POST", "/repos/teste/repo/issues/1/labels"]]);
+  });
+
+  it("mudança concorrente de head aborta remoção da label", async () => {
+    const pr1 = pr(1, { labels: [label] });
+    const pr1Atualizado = pr(1, { labels: [label], head: { sha: headNovo } });
+    const enviar = simular([pr1], comparar(base, 0), refDev(base), pr1Atualizado);
+    const resumo = await executar(ambiente(base), enviar, vi.fn());
+    expect(resumo).toEqual({ marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 1 });
+    const escritas = enviar.mock.calls.filter(([, op]) => op.method !== "GET");
+    expect(escritas).toEqual([]);
+  });
+
+  it("avanço concorrente de dev antes da remoção interrompe sem deletar a label", async () => {
+    const pr1 = pr(1, { labels: [label] });
+    const enviar = simular([pr1], comparar(base, 0), refDev(nova));
+    await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow("dev mudou");
+    expect(enviar.mock.calls.filter(([, op]) => op.method !== "GET")).toEqual([]);
+  });
+
+  it("PR fechado ou retargeted concorrentemente antes da escrita aborta escrita sem falha", async () => {
+    const pr1 = pr(1, { labels: [label] });
+    const pr2 = pr(2, { labels: [label] });
+    const enviar = simular(
+      [pr1, pr2],
+      comparar(base, 0),
+      refDev(base),
+      pr(1, { state: "closed", labels: [label] }),
+      comparar(base, 0),
+      refDev(base),
+      pr(2, { base: { ref: "master" }, labels: [label] }),
+    );
+    const resumo = await executar(ambiente(base), enviar, vi.fn());
+    expect(resumo).toEqual({ marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 2 });
+    expect(enviar.mock.calls.filter(([, op]) => op.method !== "GET")).toEqual([]);
+  });
+
+  it("reconciliação remove marca de PR atualizado usando ponta atual de dev", async () => {
+    const atualizado = pr(2, { labels: [label], head: { sha: headNovo } });
+    const enviar = simular(
+      refDev(nova),
+      atualizado,
+      comparar(nova, 0),
+      refDev(nova),
+      atualizado,
+      new Response(null, { status: 204 }),
+    );
+    const resumo = await executar(
+      ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "2" }),
+      enviar,
+      vi.fn(),
+    );
+    expect(resumo).toEqual({ marcar: 0, remover: 1, nada: 0, comentarios: 0, abortados: 0 });
+    expect(enviar.mock.calls.map(([url, op]) => [op.method, new URL(url).pathname])).toEqual([
+      ["GET", "/repos/teste/repo/git/ref/heads/dev"],
+      ["GET", "/repos/teste/repo/pulls/2"],
+      ["GET", `/repos/teste/repo/compare/dev...${headNovo}`],
+      ["GET", "/repos/teste/repo/git/ref/heads/dev"],
+      ["GET", "/repos/teste/repo/pulls/2"],
+      ["DELETE", "/repos/teste/repo/issues/2/labels/desatualizado-dev"],
+    ]);
+  });
+
+  it("reconciliação é idempotente em PR ainda atrasado e ignora PR fechado ou fora de dev", async () => {
+    const atrasado = pr(4, { labels: [label] });
+    const enviarAtrasado = simular(
+      refDev(nova),
+      atrasado,
+      comparar(nova, 2),
+      [{ user: bot, body: marcador(nova) }],
+    );
+    const resumoAtrasado = await executar(
+      ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "4" }),
+      enviarAtrasado,
+      vi.fn(),
+    );
+    expect(resumoAtrasado).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 0, abortados: 0 });
+    expect(enviarAtrasado.mock.calls.filter(([, op]) => op.method !== "GET")).toEqual([]);
+
+    const enviarFechado = simular(refDev(nova), pr(5, { state: "closed", labels: [label] }));
+    const resumoFechado = await executar(
+      ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "5" }),
+      enviarFechado,
+      vi.fn(),
+    );
+    expect(resumoFechado).toEqual({ marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 0 });
+
+    const enviarOutraBase = simular(refDev(nova), pr(6, { base: { ref: "master" }, labels: [label] }));
+    const resumoOutraBase = await executar(
+      ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "6" }),
+      enviarOutraBase,
+      vi.fn(),
+    );
+    expect(resumoOutraBase).toEqual({ marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 0 });
+  });
+
+  it("reconciliação falha fechado sem PR alvo válido no evento pull_request", async () => {
+    await expect(
+      executar(ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "" }), vi.fn(), vi.fn()),
+    ).rejects.toThrow("PR alvo ausente");
+    await expect(
+      executar(ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "abc" }), vi.fn(), vi.fn()),
+    ).rejects.toThrow("PR alvo inválido");
   });
 });

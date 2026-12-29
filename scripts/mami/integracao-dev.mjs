@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 
 const label = "desatualizado-dev";
 const SHA_RE = /^[a-f0-9]{40}$/;
+const PR_NUM_RE = /^[1-9]\d*$/;
 
 class ErroHttp extends Error {
   constructor(method, path, status, corpo) {
@@ -59,8 +60,31 @@ export function comentario(sha, n) {
 }
 
 export async function executar(env = process.env, enviar = fetch, log = console.log) {
-  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_SHA: dev } = env;
-  if (!token || !repo || typeof dev !== "string" || !SHA_RE.test(dev)) {
+  const {
+    GITHUB_TOKEN: token,
+    GITHUB_REPOSITORY: repo,
+    GITHUB_SHA: shaEnv,
+    GITHUB_EVENT_NAME: evento,
+    INTEGRACAO_DEV_PR: prAlvoRaw,
+  } = env;
+  if (typeof token !== "string" || token === "" || typeof repo !== "string" || repo === "") {
+    throw new Error("Ambiente GitHub inválido");
+  }
+  const prAlvoTexto = prAlvoRaw != null ? String(prAlvoRaw).trim() : "";
+  const modoPr = prAlvoTexto !== "";
+  if (evento === "pull_request" && !modoPr) {
+    throw new Error("PR alvo ausente para evento pull_request");
+  }
+  let prAlvo = null;
+  if (modoPr) {
+    if (!PR_NUM_RE.test(prAlvoTexto)) {
+      throw new Error(`PR alvo inválido: ${prAlvoTexto}`);
+    }
+    prAlvo = Number(prAlvoTexto);
+    if (!Number.isSafeInteger(prAlvo)) {
+      throw new Error(`PR alvo inválido: ${prAlvoTexto}`);
+    }
+  } else if (typeof shaEnv !== "string" || !SHA_RE.test(shaEnv)) {
     throw new Error("Ambiente GitHub inválido");
   }
 
@@ -100,12 +124,95 @@ export async function executar(env = process.env, enviar = fetch, log = console.
     }
   }
 
+  async function confirmarPrAtual(number, headSha) {
+    const atual = await api(`pulls/${number}`);
+    const atualHead = atual?.head?.sha;
+    if (typeof atualHead !== "string" || !SHA_RE.test(atualHead)) {
+      throw new Error(`#${number}: head.sha atual inválido (${String(atualHead)})`);
+    }
+    if (typeof atual?.state !== "string" || atual.state !== "open") {
+      return { ok: false, motivo: `estado=${String(atual?.state)}` };
+    }
+    if (typeof atual?.base?.ref !== "string" || atual.base.ref !== "dev") {
+      return { ok: false, motivo: `base=${String(atual?.base?.ref)}` };
+    }
+    if (atualHead !== headSha) {
+      return { ok: false, motivo: `head mudou para ${atualHead}` };
+    }
+    return { ok: true, motivo: "" };
+  }
+
+  async function lerRefDev() {
+    const refDev = await api("git/ref/heads/dev");
+    const shaDev = refDev?.object?.sha;
+    if (typeof shaDev !== "string" || !SHA_RE.test(shaDev)) {
+      throw new Error(`Ref dev inválida (${String(shaDev)})`);
+    }
+    return shaDev;
+  }
+
+  let dev = shaEnv;
+  if (modoPr) {
+    dev = await lerRefDev();
+  }
+
+  async function confirmarDevAtual(number) {
+    const shaDev = await lerRefDev();
+    if (shaDev !== dev) {
+      throw new ErroDevMudou(`#${number}: dev mudou desde ${dev}. Execute novamente na ponta atual.`);
+    }
+  }
+
   let pronta = false;
   let labelRepo = label;
-  const resumo = { marcar: 0, remover: 0, nada: 0, comentarios: 0 };
+  const resumo = { marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 0 };
   const falhas = [];
-  // Inclui drafts. Captura a lista antes de alterar qualquer PR.
-  const prs = await listar("pulls?state=open&base=dev");
+
+  async function garantirLabel(number, headSha) {
+    if (pronta) return { ok: true, motivo: "" };
+    const existente = encontrarLabel(await listar("labels"));
+    if (existente) {
+      labelRepo = existente.name;
+      pronta = true;
+      return { ok: true, motivo: "" };
+    }
+    const verificacao = await confirmarPrAtual(number, headSha);
+    if (!verificacao.ok) return verificacao;
+    try {
+      await api("labels", "POST", {
+        name: label,
+        color: "c5ced6",
+        description: "Integre dev, repita o CI e peça nova revisão antes do merge.",
+      });
+    } catch (erro) {
+      if (!ehLabelExistente(erro)) throw erro;
+    }
+    pronta = true;
+    return { ok: true, motivo: "" };
+  }
+
+  let prs;
+  if (modoPr) {
+    const pr = await api(`pulls/${prAlvo}`);
+    if (pr?.number !== prAlvo) {
+      throw new Error(`#${prAlvo}: resposta inesperada de pulls/${prAlvo} (number=${String(pr?.number)})`);
+    }
+    if (typeof pr?.state !== "string" || pr.state !== "open") {
+      log(`#${prAlvo} ignorado estado=${String(pr?.state)}`);
+      log(`dev=${dev} resumo=${JSON.stringify(resumo)} falhas=0`);
+      return resumo;
+    }
+    if (typeof pr?.base?.ref !== "string" || pr.base.ref !== "dev") {
+      log(`#${prAlvo} ignorado base=${String(pr?.base?.ref)}`);
+      log(`dev=${dev} resumo=${JSON.stringify(resumo)} falhas=0`);
+      return resumo;
+    }
+    prs = [pr];
+  } else {
+    // Inclui drafts. Captura a lista antes de alterar qualquer PR.
+    prs = await listar("pulls?state=open&base=dev");
+  }
+
   for (const pr of prs) {
     const number = pr?.number;
     const headSha = pr?.head?.sha;
@@ -131,42 +238,53 @@ export async function executar(env = process.env, enviar = fetch, log = console.
       const marcada = labelEncontrada !== null;
       const acao = decidir(n, marcada);
       let comentou = false;
+      let abortado = null;
       if (acao === "remover") {
-        try {
-          await api(`${path}/labels/${encodeURIComponent(labelEncontrada.name)}`, "DELETE");
-        } catch (erro) {
-          if (!(erro instanceof ErroHttp && erro.status === 404)) throw erro;
+        await confirmarDevAtual(number);
+        const verificacao = await confirmarPrAtual(number, headSha);
+        if (!verificacao.ok) {
+          abortado = verificacao.motivo;
+        } else {
+          try {
+            await api(`${path}/labels/${encodeURIComponent(labelEncontrada.name)}`, "DELETE");
+          } catch (erro) {
+            if (!(erro instanceof ErroHttp && erro.status === 404)) throw erro;
+          }
         }
       } else if (acao === "marcar") {
-        if (!marcada) {
-          if (!pronta) {
-            const existente = encontrarLabel(await listar("labels"));
-            if (existente) {
-              labelRepo = existente.name;
-            } else {
-              try {
-                await api("labels", "POST", {
-                  name: label,
-                  color: "c5ced6",
-                  description: "Integre dev, repita o CI e peça nova revisão antes do merge.",
-                });
-              } catch (erro) {
-                if (!ehLabelExistente(erro)) throw erro;
-              }
-            }
-            pronta = true;
-          }
-          await api(`${path}/labels`, "POST", { labels: [labelRepo] });
-        }
         const comentarios = `${path}/comments`;
-        if (headSha !== dev && !jaComentado(await listar(comentarios), dev)) {
-          await api(comentarios, "POST", { body: comentario(dev, n) });
-          comentou = true;
-          resumo.comentarios++;
+        const precisaComentar = headSha !== dev && !jaComentado(await listar(comentarios), dev);
+        if (!marcada) {
+          const preparo = await garantirLabel(number, headSha);
+          if (!preparo.ok) {
+            abortado = preparo.motivo;
+          } else {
+            const verificacao = await confirmarPrAtual(number, headSha);
+            if (!verificacao.ok) {
+              abortado = verificacao.motivo;
+            } else {
+              await api(`${path}/labels`, "POST", { labels: [labelRepo] });
+            }
+          }
+        }
+        if (abortado === null && precisaComentar) {
+          const verificacao = await confirmarPrAtual(number, headSha);
+          if (!verificacao.ok) {
+            abortado = verificacao.motivo;
+          } else {
+            await api(comentarios, "POST", { body: comentario(dev, n) });
+            comentou = true;
+            resumo.comentarios++;
+          }
         }
       }
-      resumo[acao]++;
-      log(`#${number} head=${headSha} behind_by=${n} ação=${acao} comentou=${comentou}`);
+      if (abortado !== null) {
+        resumo.abortados++;
+        log(`#${number} head=${headSha} behind_by=${n} ação=${acao} abortado=${abortado}`);
+      } else {
+        resumo[acao]++;
+        log(`#${number} head=${headSha} behind_by=${n} ação=${acao} comentou=${comentou}`);
+      }
     } catch (erro) {
       if (erro instanceof ErroDevMudou) throw erro;
       const detalhe = erro instanceof Error ? erro.message : String(erro);
