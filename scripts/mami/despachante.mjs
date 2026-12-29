@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { hostname } from "node:os";
@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { hojeBoaVista, validarPadraoJson } from "./padrao-operacional.mjs";
 import { avaliarCiclo } from "./contrato-despacho.mjs";
 import {
   ALERTA_MIN, RECUPERACAO_MIN, avaliarAgente, planejarDegradacao, podeDespachar, taxaConsumo, transicionar,
@@ -331,8 +332,7 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
       ...efetiva, restante5hPct: descontar(efetiva.restante5hPct),
       projecao: { ...efetiva.projecao, restanteNoReset5hPct: descontar(efetiva.projecao.restanteNoReset5hPct) },
     });
-    // Contrato barra por cima da cota e não consome margem do lote: a
-    // reserva só acontece com os dois lados liberando.
+    // Só reservar margem após todas as verificações.
     const contrato = decidirContrato(t, agente, agora, opcoes.exigirContrato);
     if (contrato && !contrato.liberado) {
       decisao.motivo = "contrato: " + (contrato.motivos.join("; ") || contrato.estado) +
@@ -340,6 +340,11 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
       decisao.permitido = false;
     } else if (contrato) {
       decisao.motivo += " + contrato liberado (" + contrato.estado + ")";
+    }
+    if (!opcoes.padrao.ok) {
+      const { codigo, caminho } = opcoes.padrao.erros[0];
+      decisao.permitido = false;
+      decisao.motivo = "padrão operacional: " + codigo + " em " + caminho;
     }
     if (decisao.permitido) reservado += t.custoEstimadoPct ?? 0;
     if (!frescor.ok) decisao.motivo += " (frescor: " + frescor.motivo + ")";
@@ -361,9 +366,17 @@ function regularAgente(agente, leitura, tarefas, anterior, configurada, opcoes) 
   };
 }
 
+function verificarPadrao(texto, agora) {
+  if (texto == null) return { ok: false, erros: [{ codigo: "padrao-ausente", caminho: "$" }] };
+  const validacao = validarPadraoJson(texto, { hoje: hojeBoaVista(instante(agora)) });
+  if (!validacao.ok) return validacao;
+  return { ok: true, versao: validacao.dados.versao, sha256: createHash("sha256").update(texto).digest("hex") };
+}
+
 export function regularCiclo(entrada) {
   const { leituras, tarefas = [], conversoes = {}, idadeMaximaLeituraMin = 15, exigirContrato = false } = entrada;
   const agora = carimbo(entrada.agora, "agora");
+  const padrao = verificarPadrao(entrada.padraoTexto, agora);
   exigir(Array.isArray(leituras) && Array.isArray(tarefas) && objeto(conversoes), "leituras, tarefas ou conversoes inválidas");
   exigir(typeof exigirContrato === "boolean", "exigirContrato deve ser booleano");
   exigir(Number.isFinite(idadeMaximaLeituraMin) && idadeMaximaLeituraMin >= 0, "idadeMaximaLeituraMin inválida");
@@ -386,11 +399,11 @@ export function regularCiclo(entrada) {
     g.tarefas.push(t);
     g.indices.push(i);
   });
-  const saida = { agora, agentes, despachos: [], degradacao: [], reconsultas: [], eventos: [], log: [], estado, restrito: false };
+  const saida = { agora, padrao, agentes, despachos: [], degradacao: [], reconsultas: [], eventos: [], log: [], estado, restrito: !padrao.ok };
   for (const [nome, g] of grupos) {
     const previo = Object.hasOwn(anterior.agentes, nome) ? anterior.agentes[nome] : {};
     const { resultado, memoria } = regularAgente(nome, g.leitura, g.tarefas, previo,
-      Object.hasOwn(conversoes, nome) ? conversoes[nome] : undefined, { agora, idadeMaximaLeituraMin, exigirContrato });
+      Object.hasOwn(conversoes, nome) ? conversoes[nome] : undefined, { agora, idadeMaximaLeituraMin, exigirContrato, padrao });
     agentes[nome] = resultado;
     estado.agentes[nome] = memoria;
     g.indices.forEach((i, j) => { saida.despachos[i] = resultado.despachos[j]; });

@@ -46,12 +46,13 @@ PR pronto → enqueue merges ─────┴→ despachar → executar frente
    extremidades de agente, branch e motivo. Uma referência ativa não pode entrar duas vezes na mesma
    fila. Após conclusão pode voltar, preservando a entrada anterior.
 2. Despache com `despachar --regulacao regulacao.json` (#704): o arquivo
-   traz `{ leituras, conversoes?, estadoAnterior?, tarefa: { prioridade,
+   traz `{ padraoTexto, leituras, conversoes?, estadoAnterior?, tarefa: { prioridade,
    custoEstimadoPct? }, contrato: { despacho, reservas? } }` e a fila só
    marca a frente como despachada se o ciclo do despachante (#698)
-   liberar cota/frescor **e** o contrato de despacho (#691) liberar
+   validar o padrão e liberar cota/frescor **e** o contrato de despacho (#691) liberar
    DoR/dono exclusivo/TTL. Sem regulação ou sem contrato, barra
    (fail-closed); nenhum caminho da fila contorna ciclo nem contrato.
+   `padraoTexto` é o conteúdo de `docs/fluxo/padrao-operacional.json` como string.
    `despacho.issue` precisa ser a ref da fila e `despacho.dono`, o agente;
    `despacho.despachadoEm` ausente é carimbado no despacho. A saída traz
    `ciclo.decisao`, `ciclo.estado` (persista e devolva como
