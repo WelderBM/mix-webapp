@@ -1,7 +1,14 @@
+import type { Metadata } from "next";
 import HomeClient from "@/components/views/HomeClient";
 import { getHomeStorefront } from "@/lib/homeStorefront";
 import type { StoreSettings } from "@/types";
 import type { ShelfProducts } from "@/lib/shelves";
+
+// O canônico fica na home porque, no layout raiz, seria herdado
+// pelas rotas filhas sem canônico próprio (#1021).
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 // ISR: home servida do cache (rápida em celular fraco), mas refeita no
 // máximo a cada 10 min (#458; era 60 s, decisão do dono de 28/11). Sem isto a rota vira estática PARA SEMPRE após o
