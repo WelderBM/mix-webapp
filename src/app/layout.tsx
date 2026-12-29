@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Poppins } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/providers/ThemeProvider";
+import { SkipLink } from "@/components/layout/SkipLink";
 import Navbar from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import ConditionalFooter from "@/components/layout/ConditionalFooter";
@@ -91,6 +92,7 @@ export default function RootLayout({
         ao injetar atributos no body antes do React carregar.
       */}
       <body className={inter.className} suppressHydrationWarning={true}>
+        <SkipLink />
         <ThemeProvider>
           <Navbar />
           <TransitionBanner />
@@ -99,7 +101,9 @@ export default function RootLayout({
           {/* 2. MODAL DISPONÍVEL GLOBALMENTE (lazy, ver KitBuilderModalLoader.tsx) */}
           <KitBuilderModalLoader />
 
-          <div className="min-h-screen">{children}</div>
+          <div id="conteudo" tabIndex={-1} className="min-h-screen">
+            {children}
+          </div>
 
           <ConditionalFooter />
           <CartSidebar />
