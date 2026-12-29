@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import GlobalError from "./global-error";
 
 const { captureException } = vi.hoisted(() => ({
@@ -27,6 +27,22 @@ describe("GlobalError", () => {
     expect(
       screen.getByRole("button", { name: "Recarregar" })
     ).toBeInTheDocument();
+  });
+
+  it("exibe título, mensagem e botão Recarregar dentro do alerta", () => {
+    render(<GlobalError error={new Error("falha simulada")} />);
+
+    const alerta = within(screen.getByRole("alert"));
+    expect(
+      alerta.getByRole("heading", { name: "Algo deu errado" })
+    ).toBeInTheDocument();
+    expect(
+      alerta.getByText("Já fomos notificados e vamos corrigir. Tente recarregar a página.")
+    ).toBeInTheDocument();
+    expect(alerta.getByRole("button", { name: "Recarregar" })).toHaveAttribute(
+      "type",
+      "button"
+    );
   });
 
   it("chama Sentry.captureException com o erro recebido", () => {
