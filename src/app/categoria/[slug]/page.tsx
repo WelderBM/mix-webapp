@@ -27,6 +27,27 @@ import { SITE_URL } from "@/lib/siteUrl";
 // Grade de produtos: 12 por vez (6 linhas no celular), padrão do #451.
 const PAGE = PAGE_PRODUCTS;
 
+function LoadingProducts({ inline = false }: { inline?: boolean }) {
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex flex-col items-center justify-center gap-3",
+        inline ? "py-16" : "min-h-screen bg-slate-50"
+      )}
+    >
+      <div
+        aria-hidden="true"
+        className={cn(
+          "animate-spin rounded-full border-b-2",
+          inline ? "h-6 w-6 border-slate-300" : "h-8 w-8 border-slate-900"
+        )}
+      />
+      <span className="text-sm text-slate-600">Carregando produtos…</span>
+    </div>
+  );
+}
+
 function CategoriaContent() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -74,11 +95,7 @@ function CategoriaContent() {
   const isLoading = categoriesLoading || productsLoading;
 
   if (isLoading && !category) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
-      </div>
-    );
+    return <LoadingProducts />;
   }
 
   if (!category) {
@@ -163,9 +180,7 @@ function CategoriaContent() {
                 aparecer, já que `products` some vazio até allProducts
                 popular. */}
             {productsLoading ? (
-              <div className="flex items-center justify-center py-16">
-                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-slate-300" />
-              </div>
+              <LoadingProducts inline />
             ) : products.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
                 <PackageSearch size={40} className="text-slate-300" />
@@ -204,13 +219,7 @@ function CategoriaContent() {
 
 export default function CategoriaPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
-        </div>
-      }
-    >
+    <Suspense fallback={<LoadingProducts />}>
       <CategoriaContent />
     </Suspense>
   );
