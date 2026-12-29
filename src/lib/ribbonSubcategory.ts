@@ -36,7 +36,7 @@ const RULES: { test: RegExp; sub: RibbonSubcategory }[] = [
 ];
 
 const normalize = (s: string) =>
-  s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 export interface RibbonSubcategoryGuess {
   subcategory: RibbonSubcategory;
@@ -45,7 +45,7 @@ export interface RibbonSubcategoryGuess {
 }
 
 export function ribbonSubcategory(name: string): RibbonSubcategoryGuess {
-  const n = normalize(name);
+  const n = normalize(name).toUpperCase();
   const rule = RULES.find((r) => r.test.test(n));
   return rule ? { subcategory: rule.sub, matched: true } : { subcategory: "Decorada", matched: false };
 }
@@ -55,6 +55,18 @@ export const LEGACY_SUBCATEGORY_RENAMES: Record<string, RibbonSubcategory> = {
   Nacorado: "Nacarado",
 };
 
+const taxonomyKey = (value: string) =>
+  normalize(value).trim().replace(/\s+/g, " ").toLowerCase();
+
+const categoryKey = taxonomyKey(RIBBON_CATEGORY);
+const subcategoriesByKey = new Map<string, RibbonSubcategory>();
+for (const sub of RIBBON_SUBCATEGORIES) {
+  subcategoriesByKey.set(taxonomyKey(sub), sub);
+}
+for (const [legacy, sub] of Object.entries(LEGACY_SUBCATEGORY_RENAMES)) {
+  subcategoriesByKey.set(taxonomyKey(legacy), sub);
+}
+
 // Categoria e subcategoria de uma fita que entra por cadastro avulso ou
 // importação em lote: o que veio preenchido vale; o que faltou nasce no padrão
 // (#453; revisão do #466: a importação em lote gravava sem subcategoria).
@@ -63,8 +75,9 @@ export function ribbonTaxonomy(
   category?: string | null,
   subcategory?: string | null
 ): { category: string; subcategory?: string } {
-  const cat = category?.trim() || RIBBON_CATEGORY;
+  const trimmed = category?.trim();
+  const cat = trimmed && taxonomyKey(trimmed) !== categoryKey ? trimmed : RIBBON_CATEGORY;
   const sub = subcategory?.trim();
-  if (sub) return { category: cat, subcategory: sub };
+  if (sub) return { category: cat, subcategory: subcategoriesByKey.get(taxonomyKey(sub)) ?? sub };
   return cat === RIBBON_CATEGORY ? { category: cat, subcategory: ribbonSubcategory(name).subcategory } : { category: cat };
 }

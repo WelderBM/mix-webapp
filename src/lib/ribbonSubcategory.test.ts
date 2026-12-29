@@ -55,6 +55,50 @@ describe("ribbonSubcategory (#453)", () => {
 });
 
 describe("ribbonTaxonomy (revisão do #466)", () => {
+  it.each([
+    ["Nacorado", "Nacarado"],
+    [" nacorado ", "Nacarado"],
+    ["NACORADO", "Nacarado"],
+    [" lisa ", "Lisa"],
+    ["paper  look", "Paper Look"],
+    ["GLITTER", "Glitter"],
+    ["LÍSA", "Lisa"],
+  ])("normaliza o acabamento %s para %s", (sub, expected) => {
+    expect(ribbonTaxonomy("Fita 18mm Branca", "Fitas para laço", sub)).toEqual({
+      category: "Fitas para laço",
+      subcategory: expected,
+    });
+  });
+
+  it.each(["fitas para laço", "Fitas  para  laço", " Fitas para laco ", "   "])(
+    "deduz o acabamento com categoria '%s'",
+    (category) => {
+      expect(ribbonTaxonomy("Fita Maxi Vermelha", category)).toEqual({
+        category: "Fitas para laço",
+        subcategory: "Lisa",
+      });
+    }
+  );
+
+  it("trata subcategoria só com espaços como ausente", () => {
+    expect(ribbonTaxonomy("Fita Maxi Vermelha", null, "   ")).toEqual({
+      category: "Fitas para laço",
+      subcategory: "Lisa",
+    });
+  });
+
+  it("apara apenas as bordas de valores desconhecidos e não deduz fora da categoria", () => {
+    expect(ribbonTaxonomy("Fita de cetim", "Fitas", " Cetim ")).toEqual({
+      category: "Fitas",
+      subcategory: "Cetim",
+    });
+    expect(ribbonTaxonomy("Fita de cetim", " Fitas  especiais ", " cetim  AZUL ")).toEqual({
+      category: "Fitas  especiais",
+      subcategory: "cetim  AZUL",
+    });
+    expect(ribbonTaxonomy("Fita de cetim", "Fitas", null)).toStrictEqual({ category: "Fitas" });
+  });
+
   it("fita sem categoria nem subcategoria nasce no padrão", () => {
     expect(ribbonTaxonomy("Fita Maxi Vermelha")).toEqual({ category: "Fitas para laço", subcategory: "Lisa" });
   });
