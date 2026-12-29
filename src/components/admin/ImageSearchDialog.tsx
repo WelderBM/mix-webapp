@@ -96,8 +96,8 @@ export function ImageSearchDialog({ open, onOpenChange, initialQuery, onPick }: 
                 <ArrowLeft size={16} className="mr-2" /> Voltar
               </Button>
               <Button className="h-11" disabled={saving} onClick={confirm}>
-                {saving ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
-                Usar esta foto
+                {saving ? <Loader2 aria-hidden="true" size={16} className="mr-2 animate-spin" /> : null}
+                {saving ? "Baixando foto…" : "Usar esta foto"}
               </Button>
             </div>
           </div>
@@ -118,8 +118,8 @@ export function ImageSearchDialog({ open, onOpenChange, initialQuery, onPick }: 
                 className="h-11 min-w-0 flex-1 rounded-md border border-slate-300 px-3 text-base"
               />
               <Button type="submit" className="h-11 shrink-0" disabled={searching}>
-                {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-                <span className="ml-2">Buscar</span>
+                {searching ? <Loader2 aria-hidden="true" size={16} className="animate-spin" /> : <Search aria-hidden="true" size={16} />}
+                <span className="ml-2">{searching ? "Buscando…" : "Buscar"}</span>
               </Button>
             </form>
             {results && results.length === 0 && (
