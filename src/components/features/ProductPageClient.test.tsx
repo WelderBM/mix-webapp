@@ -217,6 +217,21 @@ describe("ProductPageClient", () => {
       },
     ];
 
+    it("anuncia a seleção ao trocar a cor", () => {
+      const product = makeProduct({ variants: matrixVariants, price: undefined });
+      render(<ProductPageClient product={product} />);
+
+      const group = screen.getByRole("group", { name: "Cor" });
+      const first = screen.getByRole("button", { name: "Azul", pressed: true });
+      const second = screen.getByRole("button", { name: "Vermelho", pressed: false });
+      expect(group).toContainElement(first);
+      expect(group).toContainElement(second);
+
+      fireEvent.click(second);
+      expect(first).toHaveAttribute("aria-pressed", "false");
+      expect(second).toHaveAttribute("aria-pressed", "true");
+    });
+
     it("pre-selects the first variant and shows its price by default", () => {
       const product = makeProduct({ variants: matrixVariants, price: undefined });
       render(<ProductPageClient product={product} />);
@@ -256,6 +271,21 @@ describe("ProductPageClient", () => {
       { id: "v-g", type: "Tamanho", name: "G", price: 110, inStock: false },
     ];
 
+    it("anuncia a seleção e o tamanho esgotado", () => {
+      const product = makeProduct({ variants: legacyVariants, price: undefined });
+      render(<ProductPageClient product={product} />);
+
+      const group = screen.getByRole("group", { name: "Tamanho" });
+      const first = screen.getByRole("button", { name: "P", pressed: true });
+      const second = screen.getByRole("button", { name: "G (esgotado)", pressed: false });
+      expect(group).toContainElement(first);
+      expect(group).toContainElement(second);
+
+      fireEvent.click(second);
+      expect(first).toHaveAttribute("aria-pressed", "false");
+      expect(second).toHaveAttribute("aria-pressed", "true");
+    });
+
     it("blocks add-to-cart and shows an alert when the selected variant is out of stock", () => {
       const product = makeProduct({ variants: legacyVariants, price: undefined });
       render(<ProductPageClient product={product} />);
@@ -263,7 +293,7 @@ describe("ProductPageClient", () => {
       // A primeira variação da lista é pré-selecionada por padrão.
       expect(screen.getByText(/R\$ 90\.00/)).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "G" }));
+      fireEvent.click(screen.getByRole("button", { name: "G (esgotado)" }));
       // "G" está com inStock: false — bloqueia a ação.
       expect(screen.getByText("Esgotado Nessa Opção")).toBeInTheDocument();
       fireEvent.click(screen.getByText("Esgotado Nessa Opção"));
@@ -278,7 +308,7 @@ describe("ProductPageClient", () => {
       const product = makeProduct({ variants: legacyVariants, price: undefined });
       render(<ProductPageClient product={product} />);
 
-      fireEvent.click(screen.getByRole("button", { name: "G" }));
+      fireEvent.click(screen.getByRole("button", { name: "G (esgotado)" }));
       fireEvent.click(screen.getByRole("button", { name: "P" }));
       fireEvent.click(screen.getByText("Adicionar ao Carrinho"));
 

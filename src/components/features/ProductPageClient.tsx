@@ -505,10 +505,15 @@ export default function ProductPageClient({
               <div className="mt-4 space-y-4">
                 {dimensionKeys.map((key) => (
                   <div key={key}>
-                    <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+                    <p id={`product-dim-${encodeURIComponent(key)}`} className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {key}
                     </p>
-                    <div className="flex flex-wrap gap-2" data-options-group={`dim:${key}`}>
+                    <div
+                      role="group"
+                      aria-labelledby={`product-dim-${encodeURIComponent(key)}`}
+                      className="flex flex-wrap gap-2"
+                      data-options-group={`dim:${key}`}
+                    >
                       {(() => {
                         const values = dimensionOptions[key].filter((value) =>
                           isOptionAvailable(
@@ -531,6 +536,7 @@ export default function ProductPageClient({
                             <button
                               key={value}
                               type="button"
+                              aria-pressed={isSelected}
                               onClick={() => handleDimensionSelect(key, value)}
                               className={cn(
                                 "px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all",
@@ -557,10 +563,15 @@ export default function ProductPageClient({
               <div className="mt-4 space-y-4">
                 {Object.entries(variantGroups).map(([type, options]) => (
                   <div key={type}>
-                    <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+                    <p id={`product-var-${encodeURIComponent(type)}`} className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
                       {type}
                     </p>
-                    <div className="flex flex-wrap gap-2" data-options-group={`var:${type}`}>
+                    <div
+                      role="group"
+                      aria-labelledby={`product-var-${encodeURIComponent(type)}`}
+                      className="flex flex-wrap gap-2"
+                      data-options-group={`var:${type}`}
+                    >
                       {capOptions(`var:${type}`, options, (v) => selectedVariantId === v.id).map((variant) => {
                         const isSelected = selectedVariantId === variant.id;
                         const outOfStock = variant.inStock === false;
@@ -568,6 +579,8 @@ export default function ProductPageClient({
                           <button
                             key={variant.id}
                             type="button"
+                            aria-pressed={isSelected}
+                            aria-label={outOfStock ? `${variant.name} (esgotado)` : undefined}
                             onClick={() => handleVariantSelect(variant)}
                             className={cn(
                               "px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all",
