@@ -306,8 +306,9 @@ export default function BatchImportPage() {
   // ── Auth loading
   if (authChecking) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="animate-spin text-slate-400" size={32} />
+      <div role="status" className="flex flex-col gap-2 items-center justify-center min-h-screen">
+        <Loader2 className="animate-spin text-slate-400" size={32} aria-hidden="true" />
+        <span>Verificando seu acesso…</span>
       </div>
     );
   }
