@@ -24,7 +24,7 @@ describe("TransitionBanner (#476)", () => {
     render(<TransitionBanner />);
     expect(await screen.findByRole("region", { name: "Aviso da loja" })).toBeTruthy();
     expect(screen.getByText(/Nosso site ainda está crescendo/)).toBeTruthy();
-    const link = screen.getByRole("link", { name: /Falar no WhatsApp/ });
+    const link = screen.getByRole("link", { name: "Falar no WhatsApp (abre em nova aba)" });
     expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain("/fitas");
   });
 

@@ -65,6 +65,7 @@ export function TransitionBanner() {
             >
               <MessageCircle size={14} aria-hidden="true" />
               Falar no WhatsApp
+              <span className="sr-only"> (abre em nova aba)</span>
             </a>
             {!expanded && (
               <button
