@@ -21,6 +21,26 @@ describe("useRecentlyViewed", () => {
     expect(result.current.recentIds).toEqual(["prod-2", "prod-1"]);
   });
 
+  it("keeps the first occurrence of each stored id in order", () => {
+    const ids = ["prod-2", "prod-1", "prod-2", "prod-3", "prod-1"];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+    const { result } = renderHook(() => useRecentlyViewed());
+    expect(result.current.recentIds).toEqual(["prod-2", "prod-1", "prod-3"]);
+  });
+
+  it("discards empty and non-string ids on mount", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["", null, "prod-1", 2, ""]));
+    const { result } = renderHook(() => useRecentlyViewed());
+    expect(result.current.recentIds).toEqual(["prod-1"]);
+  });
+
+  it("keeps only the most recent distinct stored ids up to the limit", () => {
+    const ids = Array.from({ length: MAX_RECENTLY_VIEWED + 3 }, (_, i) => `prod-${i}`);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["", ids[0], ...ids]));
+    const { result } = renderHook(() => useRecentlyViewed());
+    expect(result.current.recentIds).toEqual(ids.slice(0, MAX_RECENTLY_VIEWED));
+  });
+
   it("does not throw when localStorage holds malformed JSON", () => {
     localStorage.setItem(STORAGE_KEY, "{not-json");
     const { result } = renderHook(() => useRecentlyViewed());
