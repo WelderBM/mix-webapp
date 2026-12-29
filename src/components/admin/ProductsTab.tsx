@@ -156,6 +156,7 @@ export function ProductsTab({
             size={18}
           />
           <Input
+            aria-label="Buscar produto por nome"
             placeholder="Buscar por nome..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -164,7 +165,7 @@ export function ProductsTab({
         </div>
         <div className="w-full sm:w-[170px] sm:shrink-0">
           <Select value={typeFilter} onValueChange={handleTypeFilterChange}>
-            <SelectTrigger>
+            <SelectTrigger aria-label="Filtrar por tipo de produto">
               <div className="flex items-center gap-2">
                 <Filter size={14} className="text-slate-400" />{" "}
                 <SelectValue placeholder="Tipo" />
@@ -267,10 +268,20 @@ export function ProductsTab({
                   })()}
                 </TableCell>
                 <TableCell className="text-right whitespace-nowrap">
-                  <ChevronRight
-                    size={16}
-                    className="text-slate-300 ml-auto"
-                  />
+                  <button
+                    type="button"
+                    aria-label={`Ver ${product.name}`}
+                    className="block ml-auto cursor-pointer"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setProductToView(product);
+                    }}
+                  >
+                    <ChevronRight
+                      size={16}
+                      className="text-slate-300 ml-auto"
+                    />
+                  </button>
                 </TableCell>
               </TableRow>
             ))}
