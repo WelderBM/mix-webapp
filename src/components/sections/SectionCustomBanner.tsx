@@ -43,9 +43,11 @@ export const SectionCustomBanner = ({
       <Link
         href={section.bannerLink}
         target={isExternal ? "_blank" : undefined}
+        rel={isExternal ? "noopener noreferrer" : undefined}
         className="block mt-6 mb-8"
       >
         {content}
+        {isExternal && <span className="sr-only"> (abre em nova aba)</span>}
       </Link>
     );
   }
