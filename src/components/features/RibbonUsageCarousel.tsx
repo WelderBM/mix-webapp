@@ -71,6 +71,9 @@ export function RibbonUsageCarousel({
           ? " lg:justify-center"
           : "";
 
+  const arrowVisibility =
+    visible.length === 3 ? " sm:hidden" : visible.length === 4 ? " lg:hidden" : "";
+
   const itemClassName =
     visible.length === 1
       ? "w-full max-w-[18rem] shrink-0 snap-start"
@@ -97,8 +100,8 @@ export function RibbonUsageCarousel({
     <section className="my-4 min-w-0 px-4" aria-labelledby={titleId}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id={titleId} className="text-lg font-bold text-slate-800">Ideias com fitas</h2>
-        {visible.length > 1 && (
-          <div className="flex shrink-0 gap-2">
+        {visible.length > 2 && (
+          <div className={`flex shrink-0 gap-2${arrowVisibility}`}>
             <Button type="button" variant="outline" className="size-11 p-0" aria-label="Foto anterior" onClick={() => move(-1)}>
               <ChevronLeft aria-hidden="true" />
             </Button>
