@@ -23,6 +23,11 @@ export interface ProductVariant {
   type: string; // ex: "Tamanho", "Cor" — texto livre, catálogo sugerido na UI
   name: string; // ex: "G", "Azul"
   price?: number; // sem valor, cai pro Product.price
+  // Preço à vista opcional em reais (dinheiro, débito ou Pix), valor exato
+  // sem porcentagem nem arredondamento (#520). Só vale quando finito, positivo
+  // e menor que o preço regular efetivo da variante. Variante sem `cashPrice`
+  // nunca herda desconto do produto pai.
+  cashPrice?: number;
   inStock: boolean;
   imageId?: string; // referencia ProductImage.id de uma imagem já enviada do produto
   imageUrl?: string; // preenchido a partir da imagem escolhida (imageId)
@@ -50,6 +55,13 @@ export interface Product {
   // src/lib/ribbon-pricing.ts; passe pelos predicados/funções de lá.
   price?: number;
   rollPrice?: number;
+  // Preço à vista opcional em reais (dinheiro, débito ou Pix), valor exato sem
+  // porcentagem nem arredondamento (#520). Separado de `originalPrice`
+  // (promoção). `cashRollPrice` vale só para fita em rolo fechado (`FECHADO`) e
+  // nunca cai para metro; `cashPrice` não é derivado automaticamente de
+  // `cashRollPrice`. Leia sempre via src/lib/cash-pricing.ts.
+  cashPrice?: number;
+  cashRollPrice?: number;
   originalPrice?: number;
   type: ProductType;
   category: string;
