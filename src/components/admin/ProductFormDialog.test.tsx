@@ -6,6 +6,15 @@ import type { Category } from "@/types/category";
 import type { Product } from "@/types/product";
 import type { Tag } from "@/types/tag";
 
+const { setDoc } = vi.hoisted(() => ({ setDoc: vi.fn() }));
+vi.mock("firebase/firestore", () => ({
+  doc: vi.fn(),
+  serverTimestamp: vi.fn(),
+  setDoc,
+}));
+vi.mock("@/lib/firebase", () => ({ db: {} }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
 // Radix Select depende de APIs de DOM que happy-dom não implementa
 // (hasPointerCapture/scrollIntoView) — sem esses stubs, abrir o dropdown
 // lança e o teste nunca vê o conteúdo do SelectContent.
@@ -58,6 +67,31 @@ function baseProps(
     ...overrides,
   };
 }
+
+it("mostra Atualizando… e desabilita o botão enquanto grava a edição (#861)", () => {
+  setDoc.mockReturnValueOnce(new Promise<void>(() => {}));
+  const product: Product = {
+    id: "p1",
+    name: "Balão Metalizado",
+    type: "STANDARD_ITEM",
+    category: "Balões",
+    unit: "un",
+    inStock: true,
+    disabled: false,
+    price: 10,
+    imageUrl: "/balao.jpg",
+    images: [{ id: "capa", url: "/balao.jpg", isCover: true }],
+  };
+  render(<ProductFormDialog {...baseProps({}, product)} initialStep="revisao" />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+  expect(setDoc).toHaveBeenCalledOnce();
+  const button = screen.getByRole("button", { name: "Atualizando…" });
+  expect(button).toBeDisabled();
+  expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
+});
 
 function openCategorySelect() {
   const trigger = screen.getAllByRole("combobox")[0];

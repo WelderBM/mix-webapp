@@ -1135,11 +1135,16 @@ export const ProductFormDialog: React.FC<ProductFormDialogProps> = ({
                 disabled={loading}
               >
                 {loading ? (
-                  <Loader2 className="animate-spin mr-2" size={16} />
+                  <>
+                    <Loader2 className="animate-spin mr-2" size={16} aria-hidden="true" />
+                    {productToEdit ? "Atualizando…" : "Criando produto…"}
+                  </>
                 ) : (
-                  <Save size={16} className="mr-2" />
+                  <>
+                    <Save size={16} className="mr-2" />
+                    {productToEdit ? "Atualizar" : "Criar Produto"}
+                  </>
                 )}
-                {productToEdit ? "Atualizar" : "Criar Produto"}
               </Button>
             )}
           </DialogFooter>
