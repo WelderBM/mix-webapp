@@ -32,6 +32,26 @@ function makeRibbon(overrides: Partial<Product> = {}): Product {
 }
 
 describe("getEffectiveUnitPrice", () => {
+  it.each([NaN, -5, Infinity])("rejects non-RIBBON price %s", (price) => {
+    expect(getEffectiveUnitPrice(makeRibbon({ type: "STANDARD_ITEM", price }))).toBeNull();
+  });
+
+  it("preserves a free non-RIBBON price", () => {
+    expect(getEffectiveUnitPrice(makeRibbon({ type: "STANDARD_ITEM", price: 0 }))).toBe(0);
+  });
+
+  it("rejects an infinite meter price without falling back to rollPrice", () => {
+    expect(getEffectiveUnitPrice(makeRibbon({ price: Infinity }))).toBeNull();
+  });
+
+  it("rejects an infinite sealed roll price without falling back to price", () => {
+    const product = makeRibbon({
+      rollPrice: Infinity,
+      ribbonInventory: { status: "FECHADO", remainingMeters: 100, totalRollMeters: 100 },
+    });
+    expect(getEffectiveUnitPrice(product)).toBeNull();
+  });
+
   it("uses rollPrice for a sealed (FECHADO) ribbon roll", () => {
     const product = makeRibbon({
       ribbonInventory: { status: "FECHADO", remainingMeters: 100, totalRollMeters: 100 },
@@ -227,6 +247,21 @@ describe("isPartiallyOpenedRoll (#66)", () => {
 });
 
 describe("suggestMeterPrice", () => {
+  it("rejects infinite roll length", () => {
+    const product = makeRibbon({
+      ribbonInventory: { status: "FECHADO", remainingMeters: 100, totalRollMeters: Infinity },
+    });
+    expect(suggestMeterPrice(product)).toBeNull();
+  });
+
+  it.each([0.01, Number.MAX_VALUE])("rejects zero or overflow after rounding rollPrice %s per meter", (rollPrice) => {
+    const product = makeRibbon({
+      rollPrice,
+      ribbonInventory: { status: "FECHADO", remainingMeters: 10, totalRollMeters: 10 },
+    });
+    expect(suggestMeterPrice(product)).toBeNull();
+  });
+
   it("derives price per meter from rollPrice / totalRollMeters, rounded to cents", () => {
     const product = makeRibbon({ rollPrice: 40, ribbonInventory: { status: "FECHADO", remainingMeters: 100, totalRollMeters: 100 } });
     expect(suggestMeterPrice(product)).toBe(0.4);
