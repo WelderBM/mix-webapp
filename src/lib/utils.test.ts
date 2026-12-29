@@ -138,6 +138,22 @@ describe("Utils: getContrastColor", () => {
 });
 
 describe("Utils: adjustColor", () => {
+  it("should round each channel for fractional amounts", () => {
+    expect(adjustColor("#000000", 40.5)).toBe("#292929");
+    expect(adjustColor("#0123ff", -1.6)).toBe("#0021fd");
+  });
+
+  it.each([NaN, Infinity, -Infinity])("should treat %s as zero", (amount) => {
+    expect(adjustColor("#E3141E", amount)).toBe("#e3141e");
+  });
+
+  it.each(["#fff", "#12zz34", "#12345678", "x123456"])(
+    "should return black for invalid color %s",
+    (color) => {
+      expect(adjustColor(color, 40)).toBe("#000000");
+    }
+  );
+
   it("should lighten color with positive amount", () => {
     const result = adjustColor("#000000", 50);
     expect(result).toBe("#323232");
