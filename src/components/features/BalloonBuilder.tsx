@@ -460,6 +460,7 @@ export function BalloonBuilder() {
   // só (ou catálogo sem marca): pula direto para os tipos.
   const brandGroups = groupByBrand(activeTypes);
   const askBrand = brandGroups.length > 1 && selectedBrand == null;
+  const stepNames = [askBrand ? "Marca" : "Tipo", "Tamanho", "Cor", "Quantidade"];
   const shownTypes =
     brandGroups.length > 1 && selectedBrand != null
       ? brandGroups.find((g) => g.brand === selectedBrand)?.types ?? activeTypes
@@ -480,10 +481,18 @@ export function BalloonBuilder() {
           no celular (#307). */}
 
       {/* Progress Bar */}
-      <div className="flex items-center justify-center gap-2">
-        {[0, 1, 2, 3].map((s) => (
+      <div
+        className="flex items-center justify-center gap-2"
+        role="progressbar"
+        aria-label={`Etapa ${step + 1} de ${stepNames.length}: ${stepNames[step]}`}
+        aria-valuemin={1}
+        aria-valuemax={stepNames.length}
+        aria-valuenow={step + 1}
+      >
+        {stepNames.map((_, s) => (
           <div
             key={s}
+            aria-hidden="true"
             className={cn(
               "h-2 rounded-full transition-all",
               s <= step ? "bg-[#E3141E] w-16" : "bg-slate-200 w-8"
