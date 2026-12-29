@@ -98,3 +98,22 @@ describe("AdminNav — issue #76 (navegação unificada, sem duas fileiras de p�
     );
   });
 });
+
+describe("AdminNav — acessibilidade (#904)", () => {
+  it("identifica a lista de abas como Seções do estoque", () => {
+    renderNav({ viewMode: "inventory" });
+    expect(screen.getByRole("tablist", { name: /seções do estoque/i })).toBeTruthy();
+  });
+
+  it("oculta dos leitores de tela os ícones decorativos dos dois níveis", () => {
+    renderNav({ viewMode: "inventory" });
+    const buttons = screen.getAllByRole("button");
+    const tabs = screen.getAllByRole("tab");
+    expect(buttons).toHaveLength(2);
+    expect(tabs).toHaveLength(5);
+
+    for (const item of [...buttons, ...tabs]) {
+      expect(item.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+});

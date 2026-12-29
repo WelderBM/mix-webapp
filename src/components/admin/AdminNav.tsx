@@ -68,7 +68,7 @@ export function AdminNav({ viewMode, onViewModeChange }: AdminNavProps) {
         onClick={() => onViewModeChange("orders")}
         className={level1Class(viewMode === "orders")}
       >
-        <ShoppingBag size={16} /> Pedidos
+        <ShoppingBag size={16} aria-hidden="true" /> Pedidos
       </button>
       <button
         type="button"
@@ -76,7 +76,7 @@ export function AdminNav({ viewMode, onViewModeChange }: AdminNavProps) {
         onClick={() => onViewModeChange("inventory")}
         className={level1Class(viewMode === "inventory")}
       >
-        <Package size={16} /> Gerenciar Estoque
+        <Package size={16} aria-hidden="true" /> Gerenciar Estoque
       </button>
 
       {viewMode === "inventory" && (
@@ -85,14 +85,14 @@ export function AdminNav({ viewMode, onViewModeChange }: AdminNavProps) {
             aria-hidden
             className="mx-1 hidden h-5 w-px shrink-0 bg-slate-200 md:block"
           />
-          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-none bg-transparent p-0 md:w-auto md:flex-nowrap">
+          <TabsList aria-label="Seções do estoque" className="h-auto w-full flex-wrap justify-start gap-1 rounded-none bg-transparent p-0 md:w-auto md:flex-nowrap">
             {LEVEL2_ITEMS.map(({ value, label, Icon }) => (
               <TabsTrigger
                 key={value}
                 value={value}
                 className={LEVEL2_TRIGGER_CLASS}
               >
-                <Icon size={16} /> {label}
+                <Icon size={16} aria-hidden="true" /> {label}
               </TabsTrigger>
             ))}
           </TabsList>
