@@ -181,8 +181,8 @@ export function RibbonNameMigration({ products }: { products: Product[] }) {
               Cancelar
             </Button>
             <Button className="h-11 gap-2" disabled={saving || brandsError || chosen.length === 0} onClick={apply}>
-              {saving && <Loader2 size={16} className="animate-spin" />}
-              Aplicar em {chosen.length} fitas
+              {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+              {saving ? `Aplicando em ${chosen.length} fitas…` : `Aplicar em ${chosen.length} fitas`}
             </Button>
           </div>
         </DialogContent>
