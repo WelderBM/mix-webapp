@@ -85,7 +85,7 @@ export function AdminLogin() {
       <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-sm border border-slate-200">
         <div className="flex flex-col items-center mb-6">
           <div className="w-12 h-12 bg-brand-soft rounded-full flex items-center justify-center text-brand-secondary mb-4">
-            <Lock size={24} />
+            <Lock aria-hidden="true" size={24} />
           </div>
           <h1 className="text-2xl font-bold text-slate-800">Acesso Admin</h1>
           <p className="text-sm text-slate-500 text-center mt-1">
@@ -95,7 +95,14 @@ export function AdminLogin() {
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div className="space-y-2">
+            <label
+              htmlFor="admin-email"
+              className="block text-sm font-medium text-slate-700"
+            >
+              E-mail
+            </label>
             <Input
+              id="admin-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -106,7 +113,14 @@ export function AdminLogin() {
             />
           </div>
           <div className="space-y-2">
+            <label
+              htmlFor="admin-password"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Senha
+            </label>
             <Input
+              id="admin-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -122,9 +136,9 @@ export function AdminLogin() {
             disabled={isLoading || isGoogleLoading}
           >
             {isLoading ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
-            {isLoading ? "Validando..." : "Acessar Painel"}
+            {isLoading ? "Conferindo seu acesso…" : "Acessar Painel"}
           </Button>
         </form>
 
@@ -146,11 +160,11 @@ export function AdminLogin() {
             disabled={isLoading || isGoogleLoading}
           >
             {isGoogleLoading ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
             ) : (
               <GoogleIcon />
             )}
-            Google
+            {isGoogleLoading ? "Abrindo o Google…" : "Google"}
           </Button>
         </div>
       </div>
