@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  toEpochMillis,
   isNovidade,
   isPromocao,
   getSystemTags,
@@ -12,6 +13,30 @@ import {
 
 const NOW = new Date("2026-08-05T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+describe("toEpochMillis", () => {
+  it("retorna null para Date inválida", () => {
+    expect(toEpochMillis(new Date("inválida"))).toBeNull();
+  });
+
+  it.each([NaN, Infinity, -Infinity])("retorna null para seconds = %s", (seconds) => {
+    expect(toEpochMillis({ seconds })).toBeNull();
+  });
+
+  it("retorna null se a conversão de segundos para milissegundos estourar", () => {
+    expect(toEpochMillis({ seconds: Number.MAX_VALUE })).toBeNull();
+  });
+
+  it.each([NaN, Infinity, -Infinity])("retorna null quando toMillis devolve %s", (ms) => {
+    expect(toEpochMillis({ toMillis: () => ms })).toBeNull();
+  });
+
+  it("preserva o instante zero em todos os formatos aceitos", () => {
+    for (const value of [0, new Date(0), new Date(0).toISOString(), { seconds: 0 }, { toMillis: () => 0 }]) {
+      expect(toEpochMillis(value)).toBe(0);
+    }
+  });
+});
 
 describe("isNovidade", () => {
   it("retorna true para produto criado dentro do limiar de 30 dias (Date)", () => {
