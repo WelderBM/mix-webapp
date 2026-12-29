@@ -268,6 +268,7 @@ export function RibbonsTab({
 
           <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
             <Button
+              aria-pressed={ribbonTab === "visual"}
               variant={ribbonTab === "visual" ? "secondary" : "ghost"}
               size="sm"
               onClick={() => setRibbonTab("visual")}
@@ -281,6 +282,7 @@ export function RibbonsTab({
               <Grid2X2 size={14} className="mr-2" /> Visualização
             </Button>
             <Button
+              aria-pressed={ribbonTab === "edition"}
               variant={ribbonTab === "edition" ? "secondary" : "ghost"}
               size="sm"
               onClick={() => setRibbonTab("edition")}
@@ -303,6 +305,7 @@ export function RibbonsTab({
               size={16}
             />
             <Input
+              aria-label="Buscar fita por nome"
               placeholder="Buscar fita por nome..."
               value={ribbonSearchTerm}
               onChange={(e) => setRibbonSearchTerm(e.target.value)}
@@ -405,6 +408,7 @@ export function RibbonsTab({
                             </span>
                           ) : (
                             <Button
+                              aria-label={`Abrir rolo de ${fita.name}`}
                               variant="outline"
                               size="sm"
                               onClick={() => setFitaToOpen(fita)}
@@ -414,6 +418,7 @@ export function RibbonsTab({
                             </Button>
                           )}
                           <Button
+                            aria-label={`Editar ${fita.name}`}
                             variant="ghost"
                             size="icon"
                             onClick={() => onEditProduct(fita)}
@@ -422,6 +427,12 @@ export function RibbonsTab({
                             <Pencil size={14} />
                           </Button>
                           <Button
+                            aria-expanded={!!expandedTypes[fita.id]}
+                            aria-label={
+                              expandedTypes[fita.id]
+                                ? `Recolher detalhes de ${fita.name}`
+                                : `Expandir detalhes de ${fita.name}`
+                            }
                             variant="ghost"
                             size="icon"
                             onClick={() =>
@@ -563,6 +574,7 @@ export function RibbonsTab({
                           {fita.openedFromId ? (
                             <>
                               <Button
+                                aria-label={`Encerrar rolo de ${fita.name}`}
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setPerMeterAction({ fita, kind: "encerrar" })}
@@ -571,6 +583,7 @@ export function RibbonsTab({
                                 Encerrar rolo
                               </Button>
                               <Button
+                                aria-label={`Devolver ${fita.name} ao rolo fechado`}
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setPerMeterAction({ fita, kind: "devolver" })}
@@ -581,6 +594,7 @@ export function RibbonsTab({
                             </>
                           ) : (
                             <Button
+                              aria-label={`Fechar manualmente ${fita.name}`}
                               variant="outline"
                               size="sm"
                               title={
@@ -628,6 +642,7 @@ export function RibbonsTab({
                             </Button>
                           )}
                           <Button
+                            aria-label={`Editar ${fita.name}`}
                             variant="ghost"
                             size="icon"
                             onClick={() => onEditProduct(fita)}
@@ -636,6 +651,12 @@ export function RibbonsTab({
                             <Pencil size={14} />
                           </Button>
                           <Button
+                            aria-expanded={!!expandedTypes[fita.id]}
+                            aria-label={
+                              expandedTypes[fita.id]
+                                ? `Recolher detalhes de ${fita.name}`
+                                : `Expandir detalhes de ${fita.name}`
+                            }
                             variant="ghost"
                             size="icon"
                             onClick={() =>
@@ -862,6 +883,7 @@ export function RibbonsTab({
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
                           <Button
+                            aria-label={`Editar ${fita.name}`}
                             variant="ghost"
                             size="icon"
                             onClick={() => onEditProduct(fita)}
@@ -870,6 +892,7 @@ export function RibbonsTab({
                             <Pencil size={14} />
                           </Button>
                           <Button
+                            aria-label={`Excluir ${fita.name}`}
                             variant="ghost"
                             size="icon"
                             onClick={() => setFitaToDelete(fita)}
@@ -1010,6 +1033,7 @@ export function RibbonsTab({
                       </div>
                     </div>
                     <Button
+                      aria-label={`Remover modelo ${model.name}`}
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-red-500 hover:bg-red-50 shrink-0"
@@ -1100,6 +1124,7 @@ export function RibbonsTab({
                     </p>
                   )}
                   <Button
+                    aria-label={`Remover tamanho ${size.name}`}
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-red-500 hover:bg-red-50 shrink-0"
