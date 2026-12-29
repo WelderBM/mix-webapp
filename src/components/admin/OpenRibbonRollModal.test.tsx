@@ -41,6 +41,14 @@ describe("OpenRibbonRollModal (#413)", () => {
     expect(onOpened).toHaveBeenCalled();
   });
 
+  it("mostra a abertura em andamento e desabilita o botão enquanto salva", () => {
+    addDocMock.mockImplementationOnce(() => new Promise<never>(() => {}));
+    render(<OpenRibbonRollModal fita={roll} products={[roll]} onOpenChange={() => {}} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar abertura" }));
+    const button = screen.getByRole("button", { name: "Abrindo o rolo…" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("com um p/ metro ativo do mesmo rolo, avisa e não deixa abrir outro", () => {
     const aberto = {
       ...roll,
