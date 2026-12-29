@@ -51,7 +51,9 @@ describe("StoreMapEmbed (#731)", () => {
   it("garante alvo de toque mínimo de 44px (min-h-11) no link Abrir no mapa e endereço legível sem truncate (#734, #738)", () => {
     const { container } = render(<StoreMapEmbed />);
 
-    const link = screen.getByRole("link", { name: /Abrir no mapa/i });
+    const link = screen.getByRole("link", {
+      name: "Abrir no mapa (abre em nova aba)",
+    });
     const linkClasses = link.className.split(/\s+/);
 
     expect(linkClasses).toContain("min-h-11");
@@ -108,7 +110,9 @@ describe("StoreMapEmbed (#731)", () => {
     expect(bar?.className).toContain("pointer-events-none");
     const chip = bar?.firstElementChild;
     expect(chip?.className).toContain("pointer-events-auto");
-    const link = screen.getByRole("link", { name: /Abrir no mapa/i });
+    const link = screen.getByRole("link", {
+      name: "Abrir no mapa (abre em nova aba)",
+    });
     expect(chip?.contains(link)).toBe(true);
   });
 
