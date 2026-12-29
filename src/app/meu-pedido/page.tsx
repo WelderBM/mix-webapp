@@ -298,15 +298,15 @@ export function TrackOrderContent() {
               <Button
                 type="submit"
                 disabled={loading}
-                aria-label="Buscar pedido"
+                aria-label={loading ? "Buscando pedido" : "Buscar pedido"}
                 className="bg-brand hover:bg-brand-secondary text-white h-11 shrink-0"
               >
                 {loading ? (
-                  <Loader2 className="animate-spin" />
+                  <Loader2 className="animate-spin" aria-hidden="true" />
                 ) : (
                   <Search size={18} />
                 )}
-                Buscar
+                {loading ? "Buscando…" : "Buscar"}
               </Button>
             </form>
             {error && (

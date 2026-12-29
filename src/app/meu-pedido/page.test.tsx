@@ -74,6 +74,21 @@ describe("TrackOrderContent", () => {
     ).toContain("Buscar");
   });
 
+  it("mostra a busca em andamento enquanto o pedido não chega", () => {
+    localStorage.removeItem("lastOrderId");
+    vi.mocked(firestore.onSnapshot).mockImplementation(() => () => {});
+    render(<TrackOrderContent />);
+
+    fireEvent.change(screen.getByLabelText("Código do pedido"), {
+      target: { value: "order123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar pedido" }));
+
+    const button = screen.getByRole("button", { name: "Buscando pedido" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(button.textContent).toBe("Buscando…");
+  });
+
   it("shows a fictitious WhatsApp example without filling or searching for it", () => {
     render(<TrackOrderContent />);
 
