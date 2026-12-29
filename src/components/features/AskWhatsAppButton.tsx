@@ -29,6 +29,7 @@ export function AskWhatsAppButton({
     >
       <MessageCircle size={18} aria-hidden="true" />
       {label}
+      <span className="sr-only"> (abre em nova aba)</span>
     </a>
   );
 }
