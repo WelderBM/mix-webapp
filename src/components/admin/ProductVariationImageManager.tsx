@@ -29,6 +29,14 @@ interface ProductVariationImageManagerProps {
   disabled?: boolean;
 }
 
+function describeVariant(variant: ProductVariant) {
+  return variant.attributes
+    ? Object.entries(variant.attributes)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(" · ")
+    : `${variant.type}: ${variant.name || "(sem nome)"}`;
+}
+
 // Escolher imagem de variação só a partir da Galeria de Imagens (já
 // enviada ali, em cima) — nada de upload direto aqui. O upload direto por
 // linha fazia duas coisas de uma vez (criar a imagem na galeria E vincular
@@ -79,15 +87,11 @@ export function ProductVariationImageManager({
           >
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-slate-700">
-                {variant.attributes
-                  ? Object.entries(variant.attributes)
-                      .map(([k, v]) => `${k}: ${v}`)
-                      .join(" · ")
-                  : `${variant.type}: ${variant.name || "(sem nome)"}`}
+                {describeVariant(variant)}
               </p>
               {!variant.imageUrl && (
                 <p className="text-xs text-red-600 font-bold flex items-center gap-1 mt-0.5">
-                  <AlertTriangle size={12} /> Imagem obrigatória
+                  <AlertTriangle aria-hidden="true" size={12} /> Imagem obrigatória
                 </p>
               )}
             </div>
@@ -146,8 +150,9 @@ export function ProductVariationImageManager({
                   onClick={() => handleRemove(variant.id)}
                   disabled={disabled}
                   title="Remover imagem"
+                  aria-label={`Remover imagem da variação ${describeVariant(variant)}`}
                 >
-                  <Trash2 size={14} />
+                  <Trash2 aria-hidden="true" size={14} />
                 </Button>
               )}
             </div>
