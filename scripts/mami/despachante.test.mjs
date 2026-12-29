@@ -604,6 +604,15 @@ describe("padrão operacional", () => {
 describe("CLI", () => {
   const script = fileURLToPath(new URL("./despachante.mjs", import.meta.url));
   const executar = (args, input) => spawnSync(process.execPath, [script, ...args], { input, encoding: "utf8", timeout: 5000 });
+  it.each([
+    [undefined, "padrao-ausente"],
+    ["{", "json-invalido"],
+  ])("CLI retorna 2 para %s (%s)", (texto, codigo) => {
+    const r = executar(["ciclo"], JSON.stringify({ ...base, padraoTexto: texto }));
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout).padrao.erros).toMatchObject([{ codigo }]);
+  });
+
   it("processa parse, ciclo e erros", async () => {
     const p = executar(["parse", "--fonte", "agy", "--lido-em", agora], agy);
     expect(p.status).toBe(0);

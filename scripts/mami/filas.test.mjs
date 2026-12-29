@@ -333,6 +333,19 @@ describe("arquivos e CLI", () => {
     expect(await ler(arquivos, "issues")).toHaveLength(1);
   });
 
+  it.each([
+    [undefined, "padrao-ausente"],
+    ["{", "json-invalido"],
+  ])("CLI retorna 2 para %s (%s)", async (texto, codigo) => {
+    cli("issues", "enqueue", "--ref", "1");
+    const arquivo = await arquivoJson("regulacao.json", {
+      ...regulacaoPara(1, { em: new Date() }), padraoTexto: texto,
+    });
+    const r = cli("issues", "despachar", "--regulacao", arquivo);
+    expect(r.code).toBe(2);
+    expect(r.out.padrao.erros).toMatchObject([{ codigo }]);
+  });
+
   it("CLI negada não grava despacho e próxima negada fica aguardando", async () => {
     for (const ref of ["1", "2"]) cli("issues", "enqueue", "--ref", ref);
     const negada = (ref) => arquivoJson("regulacao-negada-" + ref + ".json",

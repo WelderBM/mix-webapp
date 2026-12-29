@@ -36,11 +36,11 @@ O exemplo usa um arquivo `conversoes.json` com as conversões-semente positivas 
 Com os três arquivos acima e uma lista de tarefas em `tarefas.json`, o coordenador pode montar a entrada assim. Use o mesmo caminho de estado local entre chamadas.
 
 ```sh
-jq -s '{leituras: (.[0] + [.[1], .[2]]), tarefas: .[3], conversoes: .[4]}' agy.json claude.json codex.json tarefas.json conversoes.json > entrada.json
+jq -s --rawfile padraoTexto docs/fluxo/padrao-operacional.json '{padraoTexto: $padraoTexto, leituras: (.[0] + [.[1], .[2]]), tarefas: .[3], conversoes: .[4]}' agy.json claude.json codex.json tarefas.json conversoes.json > entrada.json
 node scripts/mami/despachante.mjs ciclo --file entrada.json --estado .local/cotas.json
 ```
 
-A cada ciclo (#694), releia [o JSON versionado](../fluxo/padrao-operacional.json) e envie o texto UTF-8 exato em `padraoTexto`. Em filas, use `regulacao.padraoTexto` ou `regulacaoProxima.padraoTexto`. O ciclo valida pela data de Boa Vista de `agora` e devolve `padrao.versao` e `padrao.sha256` (em filas, `ciclo.padrao`). Ausência ou falha de validação restringe o ciclo e barra todas as tarefas, inclusive P0, com motivo por tarefa e detalhes em `padrao.erros`. A conclusão anterior continua válida.
+A cada ciclo (#694), releia [o JSON versionado](../fluxo/padrao-operacional.json) e envie o texto UTF-8 exato em `padraoTexto`. Em filas, use `regulacao.padraoTexto` ou `regulacaoProxima.padraoTexto`. O ciclo valida pela data de Boa Vista de `agora` e devolve `padrao.versao` e `padrao.sha256` (em filas, `ciclo.padrao` no despacho autorizado e `padrao` na raiz do erro da CLI). Ausência ou falha de validação restringe o ciclo e barra todas as tarefas, inclusive P0, com motivo por tarefa e detalhes em `padrao.erros`. A conclusão anterior continua válida.
 
 Sem `--estado`, a CLI usa `estadoAnterior` da entrada ou começa vazia e não grava. Sem `--file`, lê stdin. A CLI usa o relógio atual se faltar `agora`. A função pura `regularCiclo(entrada)` exige esse instante. Exemplo reproduzível com piso de 42% e cruzamento às 12h15 UTC, usando uma conversão de simulação.
 
