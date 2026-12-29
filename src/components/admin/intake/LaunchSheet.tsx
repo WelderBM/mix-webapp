@@ -966,10 +966,14 @@ export function LaunchSheet({
               <Button
                 className="h-14 w-full text-base"
                 disabled={saving || processingPhoto}
+                aria-busy={saving}
                 onClick={publish}
               >
                 {saving ? (
-                  <Loader2 className="animate-spin" size={20} />
+                  <>
+                    <Loader2 className="mr-2 animate-spin" size={20} aria-hidden="true" />
+                    Publicando…
+                  </>
                 ) : (
                   "Publicar na loja"
                 )}
