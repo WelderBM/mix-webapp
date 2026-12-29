@@ -13,7 +13,7 @@ describe("FloatingWhatsApp (#460)", () => {
   it("aparece na loja com a página de origem na mensagem", () => {
     pathname = "/produto/abc";
     render(<FloatingWhatsApp />);
-    const link = screen.getByRole("link", { name: "Falar com a Mix no WhatsApp" });
+    const link = screen.getByRole("link", { name: "Falar com a Mix no WhatsApp (abre em nova aba)" });
     expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain("/produto/abc");
   });
 
