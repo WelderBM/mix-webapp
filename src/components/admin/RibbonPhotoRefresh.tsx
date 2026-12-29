@@ -147,13 +147,14 @@ export function RibbonPhotoRefresh({ open, onOpenChange, products }: Props) {
             e desmarque o que já está bom (como uma foto tirada na loja).
           </DialogDescription>
         </DialogHeader>
+        {busy && <span role="status" className="sr-only">{busy}</span>}
 
         {!found ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
               As da Albano usam a foto oficial do fabricante. As outras marcas usam a busca, com 1 crédito por fita.
             </p>
-            <Button className="h-11 w-full" disabled={!!busy || candidates.length === 0} onClick={search}>
+            <Button className="h-11 w-full" aria-busy={!!busy} disabled={!!busy || candidates.length === 0} onClick={search}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {busy ?? `Procurar fotos de ${candidates.length} fitas`}
             </Button>
@@ -195,7 +196,7 @@ export function RibbonPhotoRefresh({ open, onOpenChange, products }: Props) {
                 );
               })}
             </ul>
-            <Button className="h-11 w-full" disabled={!!busy || chosen.length === 0} onClick={apply}>
+            <Button className="h-11 w-full" aria-busy={!!busy} disabled={!!busy || chosen.length === 0} onClick={apply}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {busy ?? `Trocar ${chosen.length} fotos`}
             </Button>
