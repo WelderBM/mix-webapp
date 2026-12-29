@@ -142,6 +142,14 @@ vi.mock("@/components/admin/SuperAdminZone", () => ({
   SuperAdminZone: () => null,
 }));
 
+describe("AdminPage — carregamento (#819)", () => {
+  it("mostra a mensagem de carregamento dentro da região de status", () => {
+    render(AdminPage().props.fallback);
+
+    expect(screen.getByRole("status").textContent).toBe("Carregando o painel…");
+  });
+});
+
 describe("AdminPage — navegação unificada (issue #76) preserva ?aba=/?view=", () => {
   beforeEach(() => {
     vi.clearAllMocks();
