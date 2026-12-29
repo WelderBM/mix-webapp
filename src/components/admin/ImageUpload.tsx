@@ -131,10 +131,11 @@ export function ImageUpload({
               />
               <button
                 type="button"
+                aria-label="Remover foto de capa"
                 onClick={() => setConfirmRemoveOpen(true)}
                 className="absolute inset-0 bg-red-600/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white"
               >
-                <Trash2 size={24} />
+                <Trash2 size={24} aria-hidden="true" />
               </button>
             </>
           ) : (
@@ -146,13 +147,14 @@ export function ImageUpload({
             </div>
           )}
           {uploading && (
-            <div className="absolute inset-0 bg-white/90 flex flex-col items-center justify-center">
+            <div role="status" className="absolute inset-0 bg-white/90 flex flex-col items-center justify-center">
               <Loader2
-                className="animate-spin text-purple-600 mb-1"
+                aria-hidden="true"
+                className="animate-spin text-slate-500 mb-1"
                 size={24}
               />
-              <span className="text-[8px] font-bold text-purple-600 uppercase">
-                Enviando...
+              <span className="text-[11px] font-bold text-slate-500">
+                Enviando…
               </span>
             </div>
           )}
