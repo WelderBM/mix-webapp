@@ -165,3 +165,17 @@ describe("BalloonsTab — condição de corrida no sync-to-all (achado do PR #48
     expect(configDepoisDoConfirm).toEqual(configAntesDoConfirm);
   });
 });
+
+it("identifica o tamanho, a cor e o modelo nos botões de remoção", () => {
+  render(<Harness initial={makeConfig()} onChange={vi.fn()} />);
+
+  fireEvent.click(screen.getByRole("button", { name: /edição/i }));
+  fireEvent.click(screen.getByRole("button", { name: /Tipo A/i }));
+
+  expect(
+    screen.getByRole("button", { name: "Remover tamanho 9 do modelo Tipo A" })
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Remover cor Azul do modelo Tipo A" })
+  ).toBeTruthy();
+});
