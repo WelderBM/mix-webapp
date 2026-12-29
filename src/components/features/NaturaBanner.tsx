@@ -7,11 +7,22 @@ interface NaturaBannerProps {
 }
 
 export function NaturaBanner({ onClick }: NaturaBannerProps) {
+  const interactive = typeof onClick === "function";
+
   return (
     <div
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-label={interactive ? "Consultar disponibilidade de produtos Natura" : undefined}
       onClick={onClick}
+      onKeyDown={interactive ? (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onClick();
+        }
+      } : undefined}
       // UNIFICADO: Fundo Neutro (Slate-50)
-      className="relative w-full h-full min-h-[180px] rounded-3xl overflow-hidden shadow-sm cursor-pointer group transition-all hover:shadow-xl hover:scale-[1.02] border border-slate-200 bg-slate-50"
+      className={`relative w-full h-full min-h-[180px] rounded-3xl overflow-hidden shadow-sm${interactive ? " cursor-pointer" : ""} group transition-all hover:shadow-xl hover:scale-[1.02] border border-slate-200 bg-slate-50`}
     >
       <div className="absolute top-[-20%] right-[-10%] w-48 h-48 bg-slate-200 rounded-full blur-3xl opacity-30" />
       <div className="absolute bottom-[-10%] left-[-10%] w-32 h-32 bg-slate-200 rounded-full blur-2xl opacity-30" />
