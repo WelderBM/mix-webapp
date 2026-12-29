@@ -17,7 +17,8 @@ permissions:
 # (ex.: auto-merge de claude-pr-review.yml) não disparam on: push em dev;
 # requer follow-up dedicado (ou disparo manual via workflow_dispatch em dev).
 # Sem loop em pull_request: não escuta labeled/unlabeled/issue_comment e ignora
-# eventos disparados por github-actions[bot]; forks ficam de fora (fail-closed).
+# eventos disparados por github-actions[bot]; forks ficam de fora (fail-closed)
+# de forma consistente tanto no pull_request quanto na varredura de push/workflow_dispatch.
 jobs:
   marcar:
     if: >-
@@ -34,9 +35,9 @@ jobs:
     timeout-minutes: 5
     # No job (não no workflow) para que workflow_dispatch fora de dev não
     # entre na fila nem desloque um push legítimo de dev.
-    # PRs reconciliam em grupo próprio para não cancelar outros PRs nem push em dev.
+    # Mesmo grupo para varredura e pull_request para serializar escritas no mesmo PR.
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('integracao-dev-pr-{0}', github.event.pull_request.number) || 'integracao-dev' }}
+      group: integracao-dev
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6

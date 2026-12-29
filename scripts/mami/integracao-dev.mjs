@@ -33,6 +33,11 @@ function ehLabelExistente(erro) {
   );
 }
 
+function ehPrDoRepo(pr, repo) {
+  const headRepo = pr?.head?.repo?.full_name;
+  return typeof headRepo === "string" && headRepo !== "" && headRepo.toLowerCase() === repo.toLowerCase();
+}
+
 export function decidir(atraso, marcada) {
   if (!Number.isSafeInteger(atraso) || atraso < 0) throw new Error("behind_by inválido");
   if (atraso > 0) return "marcar";
@@ -136,6 +141,9 @@ export async function executar(env = process.env, enviar = fetch, log = console.
     if (typeof atual?.base?.ref !== "string" || atual.base.ref !== "dev") {
       return { ok: false, motivo: `base=${String(atual?.base?.ref)}` };
     }
+    if (!ehPrDoRepo(atual, repo)) {
+      return { ok: false, motivo: `fork=${String(atual?.head?.repo?.full_name ?? null)}` };
+    }
     if (atualHead !== headSha) {
       return { ok: false, motivo: `head mudou para ${atualHead}` };
     }
@@ -207,6 +215,11 @@ export async function executar(env = process.env, enviar = fetch, log = console.
       log(`dev=${dev} resumo=${JSON.stringify(resumo)} falhas=0`);
       return resumo;
     }
+    if (!ehPrDoRepo(pr, repo)) {
+      log(`#${prAlvo} ignorado fork=${String(pr?.head?.repo?.full_name ?? null)}`);
+      log(`dev=${dev} resumo=${JSON.stringify(resumo)} falhas=0`);
+      return resumo;
+    }
     prs = [pr];
   } else {
     // Inclui drafts. Captura a lista antes de alterar qualquer PR.
@@ -220,6 +233,10 @@ export async function executar(env = process.env, enviar = fetch, log = console.
     try {
       if (!Number.isSafeInteger(number) || number <= 0) {
         throw new Error(`PR com número inválido: ${String(number)}`);
+      }
+      if (!ehPrDoRepo(pr, repo)) {
+        log(`#${number} ignorado fork=${String(pr?.head?.repo?.full_name ?? null)}`);
+        continue;
       }
       if (typeof headSha !== "string" || !SHA_RE.test(headSha)) {
         throw new Error(`#${number}: head.sha inválido (${String(headSha)})`);
@@ -252,8 +269,6 @@ export async function executar(env = process.env, enviar = fetch, log = console.
           }
         }
       } else if (acao === "marcar") {
-        const comentarios = `${path}/comments`;
-        const precisaComentar = headSha !== dev && !jaComentado(await listar(comentarios), dev);
         if (!marcada) {
           const preparo = await garantirLabel(number, headSha);
           if (!preparo.ok) {
@@ -267,14 +282,17 @@ export async function executar(env = process.env, enviar = fetch, log = console.
             }
           }
         }
-        if (abortado === null && precisaComentar) {
-          const verificacao = await confirmarPrAtual(number, headSha);
-          if (!verificacao.ok) {
-            abortado = verificacao.motivo;
-          } else {
-            await api(comentarios, "POST", { body: comentario(dev, n) });
-            comentou = true;
-            resumo.comentarios++;
+        if (abortado === null && headSha !== dev) {
+          const comentarios = `${path}/comments`;
+          if (!jaComentado(await listar(comentarios), dev)) {
+            const verificacao = await confirmarPrAtual(number, headSha);
+            if (!verificacao.ok) {
+              abortado = verificacao.motivo;
+            } else if (!jaComentado(await listar(comentarios), dev)) {
+              await api(comentarios, "POST", { body: comentario(dev, n) });
+              comentou = true;
+              resumo.comentarios++;
+            }
           }
         }
       }

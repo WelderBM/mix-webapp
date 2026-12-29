@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { comentario, decidir, executar, jaComentado, marcador } from "./integracao-dev.mjs";
 
@@ -12,15 +13,22 @@ const ambiente = (sha, extras = {}) => ({
   GITHUB_SHA: sha,
   ...extras,
 });
-const pr = (number, extras = {}) => ({
-  number,
-  state: "open",
-  base: { ref: "dev" },
-  draft: true,
-  labels: [],
-  head: { sha: String(number).repeat(40) },
-  ...extras,
-});
+const pr = (number, extras = {}) => {
+  const { head, ...resto } = extras;
+  return {
+    number,
+    state: "open",
+    base: { ref: "dev" },
+    draft: true,
+    labels: [],
+    head: {
+      sha: String(number).repeat(40),
+      repo: { full_name: "teste/repo" },
+      ...head,
+    },
+    ...resto,
+  };
+};
 const label = { name: "desatualizado-dev" };
 const comparar = (sha, behind_by) => ({ base_commit: { sha }, behind_by });
 const refDev = (sha) => ({ ref: "refs/heads/dev", object: { sha } });
@@ -78,12 +86,13 @@ describe("integração com dev", () => {
       [segundo],
       comparar(nova, 1),
       [],
-      [],
       segundo,
       label,
       segundo,
       [label],
+      [],
       segundo,
+      [],
       {},
     );
     const resumo = await executar(ambiente(nova), enviar, vi.fn());
@@ -123,11 +132,13 @@ describe("integração com dev", () => {
 
   it("não suprime aviso quando comentário com marcador foi forjado por terceiro", async () => {
     const alvo = pr(1, { labels: [label] });
+    const comentarios = [{ user: { login: "externo", type: "User" }, body: marcador(base) }, { user: bot, body: null }];
     const enviar = simular(
       [alvo],
       comparar(base, 1),
-      [{ user: { login: "externo", type: "User" }, body: marcador(base) }, { user: bot, body: null }],
+      comentarios,
       alvo,
+      comentarios,
       {},
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
@@ -143,11 +154,12 @@ describe("integração com dev", () => {
     const enviar = simular(
       [pr1, pr2, pr3],
       comparar(base, 1),
+      [outraCaixa],
+      pr1,
+      [outraCaixa],
       [],
-      [outraCaixa],
       pr1,
-      [outraCaixa],
-      pr1,
+      [],
       {},
       comparar(base, 2),
       [{ user: bot, body: marcador(base) }],
@@ -174,7 +186,7 @@ describe("integração com dev", () => {
       { status: 422, headers: { "Content-Type": "application/json" } },
     );
     const pr1 = pr(1);
-    const enviar = simular([pr1], comparar(base, 1), [], [], pr1, corrida422, pr1, [label], pr1, {});
+    const enviar = simular([pr1], comparar(base, 1), [], pr1, corrida422, pr1, [label], [], pr1, [], {});
     const resumo = await executar(ambiente(base), enviar, vi.fn());
     expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1, abortados: 0 });
   });
@@ -188,7 +200,7 @@ describe("integração com dev", () => {
       { status: 422, headers: { "Content-Type": "application/json" } },
     );
     const pr1 = pr(1);
-    const enviar = simular([pr1], comparar(base, 1), [], [], pr1, erro422);
+    const enviar = simular([pr1], comparar(base, 1), [], pr1, erro422);
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow("POST labels: HTTP 422");
   });
 
@@ -202,28 +214,30 @@ describe("integração com dev", () => {
       pr1,
       new Response(null, { status: 404 }),
       comparar(base, 1),
+      [label],
+      pr2,
+      [label],
       [],
-      [label],
       pr2,
-      [label],
-      pr2,
+      [],
       {},
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
     expect(resumo).toEqual({ marcar: 1, remover: 1, nada: 0, comentarios: 1, abortados: 0 });
   });
 
-  it("isola PR com fork/compare 404, processa os restantes e falha agregado ao final", async () => {
+  it("isola PR com compare 404, processa os restantes e falha agregado ao final", async () => {
     const pr2 = pr(2);
     const enviar = simular(
       [pr(1), pr2],
       new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }),
       comparar(base, 1),
+      [label],
+      pr2,
+      [label],
       [],
-      [label],
       pr2,
-      [label],
-      pr2,
+      [],
       {},
     );
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow(
@@ -239,11 +253,12 @@ describe("integração com dev", () => {
     const enviar = simular(
       [pr(1, { head: { sha: "../invalido" } }), pr(2, { head: { sha: "A".repeat(40) } }), pr3],
       comparar(base, 1),
+      [label],
+      pr3,
+      [label],
       [],
-      [label],
       pr3,
-      [label],
-      pr3,
+      [],
       {},
     );
     await expect(executar(ambiente(base), enviar, vi.fn())).rejects.toThrow(
@@ -274,7 +289,6 @@ describe("integração com dev", () => {
     const enviar = simular(
       [pr1],
       comparar(base, 1),
-      [],
       [label],
       pr1,
       new Response(null, { status: 403 }),
@@ -290,14 +304,14 @@ describe("integração com dev", () => {
       [pr1, pr2],
       comparar(base, 1),
       [],
-      [],
       pr1Atualizado,
       comparar(base, 1),
+      [label],
+      pr2,
+      [label],
       [],
-      [label],
       pr2,
-      [label],
-      pr2,
+      [],
       {},
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
@@ -317,10 +331,10 @@ describe("integração com dev", () => {
     const enviar = simular(
       [pr1],
       comparar(base, 1),
-      [],
       [label],
       pr1,
       [label],
+      [],
       pr1Atualizado,
     );
     const resumo = await executar(ambiente(base), enviar, vi.fn());
@@ -329,6 +343,29 @@ describe("integração com dev", () => {
       .filter(([, op]) => op.method !== "GET")
       .map(([url, op]) => [op.method, new URL(url).pathname]);
     expect(escritas).toEqual([["POST", "/repos/teste/repo/issues/1/labels"]]);
+  });
+
+  it("revalida comentários imediatamente antes do POST e evita duplicar aviso em corrida", async () => {
+    const pr1 = pr(1);
+    const enviar = simular(
+      [pr1],
+      comparar(base, 1),
+      [label],
+      pr1,
+      [label],
+      [],
+      pr1,
+      [{ user: bot, body: marcador(base) }],
+    );
+    const resumo = await executar(ambiente(base), enviar, vi.fn());
+    expect(resumo).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 0, abortados: 0 });
+    const chamadas = enviar.mock.calls.map(([url, op]) => [op.method, new URL(url).pathname]);
+    expect(chamadas).not.toContainEqual(["POST", "/repos/teste/repo/issues/1/comments"]);
+    expect(chamadas.slice(-3)).toEqual([
+      ["GET", "/repos/teste/repo/issues/1/comments"],
+      ["GET", "/repos/teste/repo/pulls/1"],
+      ["GET", "/repos/teste/repo/issues/1/comments"],
+    ]);
   });
 
   it("mudança concorrente de head aborta remoção da label", async () => {
@@ -431,5 +468,54 @@ describe("integração com dev", () => {
     await expect(
       executar(ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "abc" }), vi.fn(), vi.fn()),
     ).rejects.toThrow("PR alvo inválido");
+  });
+
+  it("exclui PRs de fork na varredura e no modo pull_request de forma consistente", async () => {
+    const forkExterno = pr(1, { head: { repo: { full_name: "externo/repo" } } });
+    const forkRemovido = pr(2, { head: { repo: null } });
+    const mesmoRepoOutraCaixa = pr(3, { head: { repo: { full_name: "Teste/Repo" } } });
+    const enviarVarredura = simular(
+      [forkExterno, forkRemovido, mesmoRepoOutraCaixa],
+      comparar(base, 1),
+      [label],
+      mesmoRepoOutraCaixa,
+      [label],
+      [],
+      mesmoRepoOutraCaixa,
+      [],
+      {},
+    );
+    const resumoVarredura = await executar(ambiente(base), enviarVarredura, vi.fn());
+    expect(resumoVarredura).toEqual({ marcar: 1, remover: 0, nada: 0, comentarios: 1, abortados: 0 });
+    const urlsVarredura = enviarVarredura.mock.calls.map(([url]) => new URL(url).pathname);
+    expect(urlsVarredura.some((p) => p.includes("/1") || p.includes("/2"))).toBe(false);
+    expect(urlsVarredura).toContain("/repos/teste/repo/issues/3/labels");
+    expect(urlsVarredura).toContain("/repos/teste/repo/issues/3/comments");
+
+    const enviarPrFork = simular(refDev(nova), forkExterno);
+    const resumoPrFork = await executar(
+      ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "1" }),
+      enviarPrFork,
+      vi.fn(),
+    );
+    expect(resumoPrFork).toEqual({ marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 0 });
+    expect(enviarPrFork).toHaveBeenCalledTimes(2);
+
+    const enviarPrForkRemovido = simular(refDev(nova), forkRemovido);
+    const resumoPrForkRemovido = await executar(
+      ambiente(mergePr, { GITHUB_EVENT_NAME: "pull_request", INTEGRACAO_DEV_PR: "2" }),
+      enviarPrForkRemovido,
+      vi.fn(),
+    );
+    expect(resumoPrForkRemovido).toEqual({ marcar: 0, remover: 0, nada: 0, comentarios: 0, abortados: 0 });
+    expect(enviarPrForkRemovido).toHaveBeenCalledTimes(2);
+  });
+
+  it("workflow serializa varredura e pull_request no mesmo grupo de concurrency e exclui forks", () => {
+    const workflow = readFileSync(new URL("../../.github/workflows/integracao-dev.yml", import.meta.url), "utf8");
+    expect(workflow).toMatch(/^\s*group:\s*integracao-dev\s*$/m);
+    expect(workflow).not.toContain("integracao-dev-pr-");
+    expect(workflow).toMatch(/^\s*cancel-in-progress:\s*false\s*$/m);
+    expect(workflow).toContain("github.event.pull_request.head.repo.full_name == github.repository");
   });
 });
