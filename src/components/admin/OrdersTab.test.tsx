@@ -312,6 +312,19 @@ describe("OrdersTab — item do pedido abre produto do item (issue #73)", () => 
     return render(<OrdersTab />);
   }
 
+  it("mostra Retirada na loja sem botão de motoboy na tabela (#813)", async () => {
+    mount(makeOrder());
+    const table = within(await screen.findByRole("table"));
+    await table.findByRole("cell", { name: "Retirada na loja" });
+    expect(table.queryByRole("button", { name: "Copiar p/ Motoboy" })).toBeNull();
+  });
+
+  it("mantém o botão de motoboy para entrega na tabela (#813)", async () => {
+    mount(makeOrder({ deliveryMethod: "delivery" }));
+    const table = within(await screen.findByRole("table"));
+    await table.findByRole("button", { name: "Copiar p/ Motoboy" });
+  });
+
   it("mostra o rótulo PIX uma vez na tabela e uma no card (#501)", async () => {
     mount(makeOrder());
     await screen.findAllByText("PIX", { exact: true });

@@ -1288,7 +1288,7 @@ ${paymentInstruction}`;
                     {formatCurrency(order.total)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {order.deliveryMethod === "delivery" && (
+                    {order.deliveryMethod === "delivery" ? (
                       <Button
                         size="sm"
                         variant="outline"
@@ -1301,6 +1301,8 @@ ${paymentInstruction}`;
                       >
                         <Copy size={12} /> Copiar p/ Motoboy
                       </Button>
+                    ) : (
+                      <span className="text-xs text-slate-500">Retirada na loja</span>
                     )}
                   </TableCell>
                 </TableRow>
