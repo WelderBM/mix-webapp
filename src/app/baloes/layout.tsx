@@ -7,7 +7,14 @@ export const metadata: Metadata = {
     "Monte seu pacote de balões em Boa Vista - RR: látex, metalizados, números e letras. Escolha marca, cor e tamanho e peça pelo WhatsApp.",
   alternates: { canonical: "/baloes" },
   openGraph: {
+    url: "/baloes",
     images: [storefrontShareImage],
+    title: "Orçamento de Balões | Mix Novidades",
+    description:
+      "Personalize balões para sua festa em Boa Vista. Orçamento rápido via WhatsApp.",
+  },
+  twitter: {
+    card: "summary_large_image",
     title: "Orçamento de Balões | Mix Novidades",
     description:
       "Personalize balões para sua festa em Boa Vista. Orçamento rápido via WhatsApp.",
