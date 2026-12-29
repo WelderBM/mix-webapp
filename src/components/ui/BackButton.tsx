@@ -51,7 +51,7 @@ export function BackButton({
       onClick={handleBack}
       className={cn("gap-2", className)}
     >
-      <ArrowLeft size={16} /> Voltar
+      <ArrowLeft size={16} aria-hidden="true" /> Voltar
     </Button>
   );
 }
