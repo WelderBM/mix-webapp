@@ -106,6 +106,7 @@ const Navbar = () => {
     },
     {
       label: "Fitas & Laços",
+      dropdownId: "nav-dropdown-fitas-lacos",
       type: "group",
       children: [
         {
@@ -124,6 +125,7 @@ const Navbar = () => {
     },
     {
       label: "Balões & Presentes",
+      dropdownId: "nav-dropdown-baloes-presentes",
       type: "group",
       children: [
         {
@@ -199,6 +201,7 @@ const Navbar = () => {
                     type="button"
                     data-testid={`nav-group-trigger-${cat.label}`}
                     aria-expanded={openGroup === cat.label}
+                    aria-controls={cat.dropdownId}
                     onClick={() =>
                       setOpenGroup((current) =>
                         current === cat.label ? null : cat.label
@@ -208,6 +211,7 @@ const Navbar = () => {
                   >
                     {cat.label}
                     <ChevronDown
+                      aria-hidden="true"
                       size={14}
                       className={cn(
                         "group-hover:rotate-180 transition-transform",
@@ -219,6 +223,7 @@ const Navbar = () => {
                   {/* Dropdown Menu: hover CSS pro mouse (desktop) + estado
                       `openGroup` pro clique/toque (tablet, issue #163). */}
                   <div
+                    id={cat.dropdownId}
                     data-testid={`nav-group-dropdown-${cat.label}`}
                     className={cn(
                       "absolute top-full left-0 pt-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform translate-y-2 group-hover:translate-y-0 w-64 z-50",
@@ -232,7 +237,7 @@ const Navbar = () => {
                         const content = (
                           <div className="flex items-start gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors">
                             <div className="bg-[#FDECEC] text-[#B30F1F] p-2 rounded-md shrink-0">
-                              <ItemIcon size={18} />
+                              <ItemIcon aria-hidden="true" size={18} />
                             </div>
                             <div>
                               <p className="text-sm font-bold text-slate-700">
@@ -272,6 +277,7 @@ const Navbar = () => {
                 type="button"
                 data-testid="loja-menu-trigger"
                 aria-expanded={openGroup === "Loja"}
+                aria-controls="loja-menu-dropdown"
                 onClick={() =>
                   setOpenGroup((current) => (current === "Loja" ? null : "Loja"))
                 }
@@ -279,6 +285,7 @@ const Navbar = () => {
               >
                 Loja
                 <ChevronDown
+                  aria-hidden="true"
                   size={14}
                   className={cn(
                     "group-hover:rotate-180 transition-transform",
@@ -290,6 +297,7 @@ const Navbar = () => {
               {/* Dropdown Mega-Menu: hover CSS pro mouse (desktop) + estado
                   `openGroup` pro clique/toque (tablet, issue #163). */}
               <div
+                id="loja-menu-dropdown"
                 data-testid="loja-menu-dropdown"
                 className={cn(
                   "absolute top-full right-0 pt-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform translate-y-2 group-hover:translate-y-0 w-80 z-50",
@@ -305,7 +313,7 @@ const Navbar = () => {
                         className="flex items-start gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors"
                       >
                         <div className="bg-[#FDECEC] text-[#B30F1F] p-2 rounded-md shrink-0">
-                          <Tag size={18} />
+                          <Tag aria-hidden="true" size={18} />
                         </div>
                         <div>
                           <p className="text-sm font-bold text-slate-700">
@@ -353,7 +361,7 @@ const Navbar = () => {
             aria-label="Abrir menu"
             className="md:hidden h-11 w-11 text-slate-700"
           >
-            <Menu className="h-6 w-6" />
+            <Menu aria-hidden="true" className="h-6 w-6" />
           </Button>
         </div>
       </div>
@@ -392,7 +400,7 @@ const Navbar = () => {
                         const content = (
                           <>
                             <div className="w-10 h-10 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-[#B30F1F] shrink-0">
-                              <ItemIcon size={20} />
+                              <ItemIcon aria-hidden="true" size={20} />
                             </div>
                             <div className="flex-1 text-left">
                               <h5 className="font-bold text-slate-800">
@@ -403,6 +411,7 @@ const Navbar = () => {
                               </p>
                             </div>
                             <ChevronRight
+                              aria-hidden="true"
                               size={16}
                               className="text-slate-300"
                             />
@@ -441,7 +450,7 @@ const Navbar = () => {
                         className="flex items-center gap-3 p-3 min-h-11 bg-white rounded-xl border border-slate-100 shadow-sm active:scale-95 transition-transform"
                       >
                         <div className="w-10 h-10 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-[#B30F1F] shrink-0">
-                          <Tag size={20} />
+                          <Tag aria-hidden="true" size={20} />
                         </div>
                         <div className="flex-1 text-left">
                           <h5 className="font-bold text-slate-800">
@@ -454,7 +463,7 @@ const Navbar = () => {
                               : "produtos"}
                           </p>
                         </div>
-                        <ChevronRight size={16} className="text-slate-300" />
+                        <ChevronRight aria-hidden="true" size={16} className="text-slate-300" />
                       </Link>
 
                       {category.visibleSubcategories.length > 0 && (
