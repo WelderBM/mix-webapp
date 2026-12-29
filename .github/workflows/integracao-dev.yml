@@ -35,10 +35,12 @@ jobs:
     timeout-minutes: 5
     # No job (não no workflow) para que workflow_dispatch fora de dev não
     # entre na fila nem desloque um push legítimo de dev.
-    # Mesmo grupo para varredura e pull_request para serializar escritas no mesmo PR.
+    # Grupo único + queue: max serializa varredura e pull_request (evita escritas
+    # concorrentes no mesmo PR) sem cancelar varredura pendente quando chega pull_request.
     concurrency:
       group: integracao-dev
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v6
         with:

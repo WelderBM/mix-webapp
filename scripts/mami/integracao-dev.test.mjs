@@ -511,11 +511,12 @@ describe("integração com dev", () => {
     expect(enviarPrForkRemovido).toHaveBeenCalledTimes(2);
   });
 
-  it("workflow serializa varredura e pull_request no mesmo grupo de concurrency e exclui forks", () => {
+  it("workflow serializa varredura e pull_request em fila sem descarte e exclui forks", () => {
     const workflow = readFileSync(new URL("../../.github/workflows/integracao-dev.yml", import.meta.url), "utf8");
-    expect(workflow).toMatch(/^\s*group:\s*integracao-dev\s*$/m);
+    expect(workflow).toMatch(
+      /^\s*concurrency:\n\s*group:\s*integracao-dev\n\s*cancel-in-progress:\s*false\n\s*queue:\s*max\s*$/m,
+    );
     expect(workflow).not.toContain("integracao-dev-pr-");
-    expect(workflow).toMatch(/^\s*cancel-in-progress:\s*false\s*$/m);
     expect(workflow).toContain("github.event.pull_request.head.repo.full_name == github.repository");
   });
 });
