@@ -30,6 +30,29 @@ describe("BalloonBuilderTrigger", () => {
     vi.clearAllMocks();
   });
 
+  it("hides the non-focusable balloon SVG when there is no placeholder", () => {
+    (firestore.getDoc as any).mockResolvedValue({ exists: () => false });
+
+    const { container } = render(<BalloonBuilderTrigger />);
+
+    const balloon = container.querySelector('svg[focusable="false"]');
+    expect(balloon).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("names the link from visible text and hides the placeholder image", async () => {
+    (firestore.getDoc as any).mockResolvedValue({
+      exists: () => true,
+      data: () => ({ placeholderUrl: "https://example.com/balloon.png" }),
+    });
+
+    render(<BalloonBuilderTrigger />);
+
+    const image = await screen.findByTestId("safe-image");
+    expect(image.parentElement?.closest('[aria-hidden="true"]')).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /Balões Personalizados/ });
+    expect(link).toHaveAccessibleName(/Montar Agora$/);
+  });
+
   it("renders SafeImage with the fetched placeholderUrl when Firestore has one", async () => {
     (firestore.getDoc as any).mockResolvedValue({
       exists: () => true,
