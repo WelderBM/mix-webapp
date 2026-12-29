@@ -18,12 +18,32 @@ vi.mock("next/link", () => ({
   ),
 }));
 vi.mock("@/components/layout/StoreHeader", () => ({ StoreHeader: () => null }));
-vi.mock("@/components/features/BalloonBuilder", () => ({ BalloonBuilder: () => null }));
+let pendingBuilder: Promise<void> | null = null;
+vi.mock("@/components/features/BalloonBuilder", () => ({
+  BalloonBuilder: () => {
+    if (pendingBuilder != null) throw pendingBuilder;
+    return null;
+  },
+}));
 vi.mock("@/components/features/CustomBalloonShelf", () => ({ CustomBalloonShelf: () => null }));
 
 import BaloesPage from "./page";
 
-afterEach(cleanup);
+afterEach(() => {
+  pendingBuilder = null;
+  cleanup();
+});
+
+it("/baloes — anuncia o carregamento sem alterar o bloco visual (#987)", () => {
+  pendingBuilder = new Promise<void>(() => {});
+  render(<BaloesPage />);
+
+  const status = screen.getByRole("status");
+  expect(status.textContent).toContain("Carregando página de balões");
+  expect(status.querySelector(".sr-only")?.textContent).toBe("Carregando página de balões…");
+  expect(status.classList).toContain("min-h-screen");
+  expect(status.classList).toContain("bg-slate-50");
+});
 
 describe("/baloes — contraste sobre fundo #FDECEC (#669, #687)", () => {
   it("mantém texto normal em text-slate-600 (6,64:1 AA) sobre bg-[#FDECEC], nunca text-slate-500 (4,17:1)", () => {

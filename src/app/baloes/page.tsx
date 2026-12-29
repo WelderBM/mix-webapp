@@ -8,9 +8,17 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
+function BaloesPageFallback() {
+  return (
+    <div role="status" className="min-h-screen bg-slate-50">
+      <span className="sr-only">Carregando página de balões…</span>
+    </div>
+  );
+}
+
 export default function BaloesPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+    <Suspense fallback={<BaloesPageFallback />}>
       <main className="min-h-screen bg-slate-50 pb-20">
         <StoreHeader compact />
 
