@@ -142,3 +142,27 @@ describe("Footer — linha final com CNPJ e cadeado (#752)", () => {
     );
   });
 });
+
+describe("Footer — acessibilidade (#910)", () => {
+  it("avisa no nome dos links de contato e rota que abrem em nova aba", () => {
+    render(<Footer />);
+
+    for (const name of [
+      /CEP .*\(abre em nova aba\)/,
+      /98424-4194 \(abre em nova aba\)/,
+      /Como chegar \(abre em nova aba\)/,
+    ]) {
+      expect(screen.getByRole("link", { name }).getAttribute("target")).toBe("_blank");
+    }
+  });
+
+  it("oculta os ícones decorativos dos leitores de tela", () => {
+    const { container } = render(<Footer />);
+    const icons = container.querySelectorAll("footer svg");
+
+    expect(icons.length).toBeGreaterThan(0);
+    icons.forEach((icon) => {
+      expect(icon.getAttribute("aria-hidden")).toBe("true");
+    });
+  });
+});
