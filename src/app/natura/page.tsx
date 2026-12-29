@@ -126,6 +126,9 @@ export default async function NaturaPage() {
   ]);
 
   const activeSections = settings.sections?.filter((s) => s.isActive) || [];
+  const hasActiveSections = activeSections.length > 0;
+  const primaryCtaClass =
+    "h-14 px-8 text-lg font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-xl transition-all hover:scale-105";
   const whatsappUrl = storeWhatsAppUrl(
     whatsappNumber,
     pageHelloText(`${SITE_URL}/natura`)
@@ -153,13 +156,19 @@ export default async function NaturaPage() {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
-            <Button asChild className="h-14 px-8 text-lg font-bold rounded-full bg-[#E3141E] hover:bg-[#B30F1F] text-white shadow-xl transition-all hover:scale-105">
-              <a href="#produtos">Ver Produtos Natura</a>
-            </Button>
+            {hasActiveSections && (
+              <Button asChild className={primaryCtaClass}>
+                <a href="#produtos">Ver Produtos Natura</a>
+              </Button>
+            )}
             <Button
               asChild
-              variant="outline"
-              className="h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
+              variant={hasActiveSections ? "outline" : "default"}
+              className={
+                hasActiveSections
+                  ? "h-14 px-8 text-lg font-bold rounded-full text-[#6B0F1A] border-[#E3141E]/20 hover:bg-white hover:text-[#6B0F1A] hover:border-[#E3141E]/30 transition-all bg-transparent"
+                  : primaryCtaClass
+              }
             >
               <Link href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                 <Phone className="mr-2 h-5 w-5" /> Falar no WhatsApp
