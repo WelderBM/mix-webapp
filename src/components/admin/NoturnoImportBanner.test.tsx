@@ -24,6 +24,17 @@ describe("NoturnoImportBanner (#416)", () => {
     );
   });
 
+  it("mantém o título e a descrição no status e o link fora dele (#966)", async () => {
+    getDocMock.mockResolvedValue(snap(undefined));
+    render(<NoturnoImportBanner />);
+
+    const status = await screen.findByRole("status");
+    const link = screen.getByRole("link", { name: "Importar agora" });
+    expect(status.textContent).toContain("Hora de atualizar o estoque");
+    expect(status.textContent).toContain("ainda não foi importado");
+    expect(status.contains(link)).toBe(false);
+  });
+
   it("importado dentro do período: não mostra nada", async () => {
     getDocMock.mockResolvedValue(snap({ lastImportedAt: { seconds: (Date.now() - DAY / 2) / 1000 } }));
     const { container } = render(<NoturnoImportBanner periodDays={2} />);
@@ -53,7 +64,7 @@ describe("NoturnoImportBanner (#416)", () => {
     getDocMock.mockResolvedValue(snap(undefined));
     render(<NoturnoImportBanner />);
 
-    const banner = await screen.findByRole("status");
+    const banner = (await screen.findByRole("link", { name: "Importar agora" })).parentElement!;
     expect(banner.classList.contains("flex-row")).toBe(true);
     expect(banner.classList.contains("flex-col")).toBe(false);
     expect(banner.classList.contains("items-center")).toBe(true);

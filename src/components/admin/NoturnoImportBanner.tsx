@@ -46,7 +46,6 @@ export function NoturnoImportBanner({ periodDays }: { periodDays?: number }) {
 
   return (
     <div
-      role="status"
       className="flex flex-row items-center justify-between gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 md:gap-3 md:p-4"
     >
       <div className="flex min-w-0 items-start gap-2 md:gap-3">
@@ -54,7 +53,7 @@ export function NoturnoImportBanner({ periodDays }: { periodDays?: number }) {
           className="mt-0.5 size-4 shrink-0 text-amber-700 md:size-6"
           aria-hidden="true"
         />
-        <div className="min-w-0">
+        <div role="status" className="min-w-0">
           <p className="text-sm font-semibold leading-tight text-amber-900 md:text-base md:leading-normal">
             Hora de atualizar o estoque
           </p>
