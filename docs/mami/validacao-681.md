@@ -20,8 +20,8 @@ Registro documental dos cenários de validação ao vivo do `mami/gate`
 - Autor do PR como revisor-chefe.
 - Falta de autorização do executor.
 - SHA antigo no parecer.
+- Coincidência de papéis declarados no executor
+  (chefe = primeiro votante): publicação recusada, nada publicado.
 
 Atualização de registro (2026-12-30): os quatro cenários provados acima
-têm evidência registrada nos comentários da issue #681. Este PR descartável
-testa a divergência chefe = primeiro votante no executor: a publicação deve
-ser recusada e nada deve ser publicado pela App nesse despacho.
+têm evidência registrada nos comentários da issue #681.
