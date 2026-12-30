@@ -19,3 +19,6 @@ Registro documental dos cenários de validação ao vivo do `mami/gate`
 - Falta de autorização do executor.
 - SHA antigo no parecer.
 - Novo push invalidando parecer anterior.
+
+Atualização de registro (2026-12-30): os três cenários provados acima
+têm evidência registrada nos comentários da issue #681.
